@@ -1,24 +1,81 @@
 # PATCH CONTEXT
-# Why: Renders gradients in Display-P3 instead of Device RGB on
-#   iOS, matching the app-wide P3 color space set in AppDelegate
-#   via defaultColorSpace() -> .displayP3. Without this gradients
-#   color-mismatch the rest of the UI on P3 devices.
-# Upstream Issue: none filed yet — proposing P3 by default or via
-#   a `colorSpace` prop on <LinearGradient>.
+# Use React Native's color conversion and a Display P3 bitmap on iOS.
+# Expo's decoder and image context otherwise use sRGB, even when the
+# gradient itself uses P3. Preserve UIKit's scale and drawing coordinates
+# and keep 32-bit pixels to avoid increasing image memory.
 # Linear Issue: FEPLAT-96
-# Remove when: expo-linear-gradient ships P3 either by default or
-#   via a prop (and call sites are updated if applicable).
+# Remove when upstream honors RN's color space and preserves wide-color output.
 
 diff --git a/node_modules/expo-linear-gradient/ios/LinearGradientLayer.swift b/node_modules/expo-linear-gradient/ios/LinearGradientLayer.swift
-index 1234567..abcdefg 100644
 --- a/node_modules/expo-linear-gradient/ios/LinearGradientLayer.swift
 +++ b/node_modules/expo-linear-gradient/ios/LinearGradientLayer.swift
-@@ -76,7 +76,7 @@ final class LinearGradientLayer: CALayer {
- 
+@@ -59,22 +59,27 @@
+       return result || color.cgColor.alpha < 1.0
+     }
+
+-    UIGraphicsBeginImageContextWithOptions(bounds.size, !hasAlpha, 0.0)
+-
+-    guard let contextRef = UIGraphicsGetCurrentContext() else {
++    let scale = UIScreen.main.scale
++    let alphaInfo = hasAlpha ? CGImageAlphaInfo.premultipliedFirst : .noneSkipFirst
++    guard let context = CGContext(
++      data: nil,
++      width: Int(ceil(bounds.width * scale)),
++      height: Int(ceil(bounds.height * scale)),
++      bitsPerComponent: 8,
++      bytesPerRow: 0,
++      space: CGColorSpace(name: CGColorSpace.displayP3)!,
++      bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | alphaInfo.rawValue
++    ) else {
+       return
+     }
+
+-    draw(in: contextRef)
++    // Match UIKit's top-left origin at the rounded pixel height.
++    context.translateBy(x: 0, y: CGFloat(context.height))
++    context.scaleBy(x: scale, y: -scale)
++    draw(in: context)
+
+-    guard let image = UIGraphicsGetImageFromCurrentImageContext() else {
+-      return
+-    }
+-
+-    self.contents = image.cgImage
+-    self.contentsScale = image.scale
+-
+-    UIGraphicsEndImageContext()
++    self.contents = context.makeImage()
++    self.contentsScale = scale
+   }
+
+   override func draw(in ctx: CGContext) {
+@@ -82,7 +87,7 @@
+
      ctx.saveGState()
- 
+
 -    let colorSpace = CGColorSpaceCreateDeviceRGB()
 +    let colorSpace = CGColorSpace(name: CGColorSpace.displayP3)!
      let locations = colors.enumerated().map { (offset: Int, _: UIColor) -> CGFloat in
        if self.locations.count > offset {
          return self.locations[offset]
+diff --git a/node_modules/expo-linear-gradient/ios/LinearGradientModule.swift b/node_modules/expo-linear-gradient/ios/LinearGradientModule.swift
+--- a/node_modules/expo-linear-gradient/ios/LinearGradientModule.swift
++++ b/node_modules/expo-linear-gradient/ios/LinearGradientModule.swift
+@@ -2,14 +2,15 @@
+
+ import CoreGraphics
+ import ExpoModulesCore
++import React
+
+ public class LinearGradientModule: Module {
+   public func definition() -> ModuleDefinition {
+     Name("ExpoLinearGradient")
+
+     View(LinearGradientView.self) {
+-      Prop("colors") { (view: LinearGradientView, colors: [UIColor]) in
+-        view.gradientLayer.setColors(colors)
++      Prop("colors") { (view: LinearGradientView, colors: [Any]) in
++        view.gradientLayer.setColors(RCTConvert.uiColorArray(colors))
+       }
+
+       Prop("startPoint") { (view: LinearGradientView, startPoint: CGPoint?) in
