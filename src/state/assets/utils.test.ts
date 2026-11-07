@@ -4,6 +4,7 @@ import { getUniqueId } from '@/entities/assetId';
 import { type UnderlyingStock } from '@/entities/tokens';
 import { ChainId } from '@/features/network/types/backendNetworks';
 
+import { createUserAssetsStore } from './createUserAssetsStore';
 import { type Asset, type UserAsset, type UserAssetsState } from './types';
 import { setUserAssets } from './utils';
 
@@ -25,7 +26,7 @@ function userAsset(asset: Partial<Asset> = {}): UserAsset {
       price: { value: 1, changedAt: 0, relativeChange24h: 0 },
       bridging: { bridgeable: false, networks: {} },
       ...asset,
-    } as Asset,
+    },
     quantity: '1000000000000000000',
     value: '1',
     smallBalance: false,
@@ -33,13 +34,15 @@ function userAsset(asset: Partial<Asset> = {}): UserAsset {
   };
 }
 
-function emptyState() {
-  return { address: ADDRESS, userAssets: new Map(), hiddenAssets: new Set() } as unknown as UserAssetsState;
+function holdingsWithAsset(asset: UserAsset): UserAssetsState {
+  const store = createUserAssetsStore(ADDRESS);
+  store.setState(state => setUserAssets({ address: ADDRESS, state, userAssets: [asset], positionTokenAddresses: new Set() }));
+  return store.getState();
 }
 
 describe('setUserAssets', () => {
   it('accepts an asset whose networks map the API omitted', () => {
-    const next = setUserAssets({ address: ADDRESS, state: emptyState(), userAssets: [userAsset()], positionTokenAddresses: new Set() });
+    const next = holdingsWithAsset(userAsset());
 
     const parsed = [...next.userAssets.values()][0];
     expect(parsed.networks).toEqual({});
@@ -76,15 +79,10 @@ describe('setUserAssets', () => {
     ['no asset class', { underlyingAsset: NVIDIA }, undefined],
   ])('%s', (_, fields, underlyingStock) => {
     const address = '0x00000000000000000000000000000000000000bb';
-    const next = setUserAssets({
-      address: ADDRESS,
-      state: emptyState(),
-      userAssets: [userAsset({ address, name: 'NVIDIA • Robinhood Token', ...fields })],
-      positionTokenAddresses: new Set(),
-    });
-
+    const next = holdingsWithAsset(userAsset({ address, name: 'NVIDIA • Robinhood Token', ...fields }));
     const uniqueId = getUniqueId(address, ChainId.base);
-    for (const parsed of [next.userAssets.get(uniqueId), next.legacyUserAssets.find(asset => asset.uniqueId === uniqueId)]) {
+
+    for (const parsed of [next.getUserAsset(uniqueId), next.getLegacyUserAsset(uniqueId)]) {
       expect(parsed?.name).toBe('NVIDIA • Robinhood Token');
       expect(parsed?.underlyingStock).toEqual(underlyingStock);
     }
