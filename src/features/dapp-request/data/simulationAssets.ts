@@ -3,13 +3,14 @@ import type { Address } from 'viem';
 
 import { getUniqueId } from '@/entities/assetId';
 import type { NativeCurrencyKey } from '@/features/currency/types';
+import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import type { BackendNetwork, ChainId } from '@/features/network/types/backendNetworks';
 import type { Asset, DiscoveredAssets, Effect } from '@/features/simulation/types';
 import { mapWithConcurrency } from '@/framework/core/utils/mapWithConcurrency';
 import { getPlatformClient } from '@/resources/platform/client';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 import type { TokenData } from '@/state/liveTokens/types';
-import { getCachedNftCollection } from '@/state/nfts/nftsStoreManager';
+import { useNftsStore } from '@/state/nfts/nfts';
 import { getAccountAddress } from '@/state/wallets/walletsStore';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 
@@ -161,7 +162,10 @@ export class SimulationAssets {
     if (signal.aborted) return;
 
     const entry = this.detailsFor(collectionKey(contract));
-    const cached = getCachedNftCollection(account, chainId, contract);
+    const nfts = isLowerCaseMatch(account, getAccountAddress()) ? useNftsStore.getState() : undefined;
+    const network = backendNetworksActions.getChainsName()[chainId];
+    const cached = nfts?.getNftCollection(`${network}_${contract}`);
+
     if (cached?.name) entry.setState({ name: cached.name });
     this.loadIcon(entry, cached?.imageUrl);
     if (cached?.name && cached.imageUrl) return;
