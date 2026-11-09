@@ -2,10 +2,10 @@ import { createQueryStore, shallowEqual, type SetDataParams } from '@storesjs/st
 import { type Address } from 'viem';
 
 import type { NativeCurrencyKey } from '@/features/currency/types';
+import { useAppSettingsStore } from '@/features/settings/data/appSettingsStore';
 import { getVisibleWalletAddresses } from '@/features/wallet/utils/visibleWalletAddresses';
 import { time } from '@/framework/core/utils/time';
 import { getAddysHttpClient } from '@/resources/addys/client';
-import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
 
 // Each address in a /summary request costs a backend balances lookup, so only the selected
@@ -124,7 +124,7 @@ function toWalletSummaryBalance({ meta, summary }: WalletSummaryResponseAddress)
 }
 
 export const useWalletSummaryEntries = (): WalletSummaryEntries | undefined => {
-  const currency = userAssetsStoreManager(state => state.currency);
+  const currency = useAppSettingsStore(state => state.currency);
   return useWalletSummaryQueryStore(state => state.entries[currency]);
 };
 
@@ -137,7 +137,7 @@ export const useWalletSummaryQueryStore = createQueryStore<FetchedWalletSummary,
     fetcher: fetchWalletSummary,
     setData: setWalletSummary,
     params: {
-      currency: $ => $(userAssetsStoreManager).currency,
+      currency: $ => $(useAppSettingsStore, state => state.currency),
       selectedAddress: $ => $(useWalletsStore, state => state.accountAddress?.toLowerCase() || null),
       ownedAddresses: $ => $(useWalletsStore, state => getVisibleWalletAddresses(state.wallets).owned, shallowEqual),
       watchedAddresses: $ => $(useWalletsStore, state => getVisibleWalletAddresses(state.wallets).watched, shallowEqual),

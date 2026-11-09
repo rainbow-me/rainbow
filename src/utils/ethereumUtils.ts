@@ -16,6 +16,7 @@ import { type EthereumAddress } from '@/entities/wallet';
 import { type GasFee, type LegacySelectedGasFee, type SelectedGasFee } from '@/features/gas/types/gas';
 import { backendNetworksActions, useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type Network } from '@/features/network/types/backendNetworks';
+import { appSettingsActions } from '@/features/settings/data/appSettingsStore';
 import { isTestnetChain, toHex } from '@/handlers/web3';
 import { add, convertRawAmountToBalance, fromWei, greaterThan, subtract } from '@/helpers/utilities';
 import { logger, RainbowError } from '@/logger';
@@ -25,7 +26,6 @@ import ethUnits from '@/references/ethereum-units.json';
 import optimismGasOracleAbi from '@/references/optimism-gas-oracle-abi.json';
 import { externalTokenQueryKey, useExternalToken, type FormattedExternalAsset } from '@/resources/assets/externalAssetsQuery';
 import { userAssetsActions, useUserAssetsStore } from '@/state/assets/userAssets';
-import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { getAccountAddress } from '@/state/wallets/walletsStore';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 import { openInBrowser } from '@/utils/openInBrowser';
@@ -111,7 +111,7 @@ const getAsset = (accountAssets: Record<string, ParsedAddressAsset>, uniqueId: E
   return accountAssets[loweredUniqueId];
 };
 const getExternalAssetFromCache = (uniqueId: string) => {
-  const nativeCurrency = userAssetsStoreManager.getState().currency;
+  const nativeCurrency = appSettingsActions.getCurrency();
   const { address, chainId } = getAddressAndChainIdFromUniqueId(uniqueId);
 
   try {
@@ -160,7 +160,7 @@ const getAssetPrice = (
 };
 
 export const useNativeAsset = ({ chainId }: { chainId: ChainId }) => {
-  const nativeCurrency = userAssetsStoreManager.getState().currency;
+  const nativeCurrency = appSettingsActions.getCurrency();
   const address = (useBackendNetworksStore.getState().getChainsNativeAsset()[chainId]?.address || ETH_ADDRESS) as AddressOrEth;
 
   const { data: nativeAsset } = useExternalToken({
