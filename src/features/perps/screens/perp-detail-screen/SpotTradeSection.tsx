@@ -14,11 +14,11 @@ import { usePerpMarketLinksStore } from '@/features/perps/stores/perpMarketLinks
 import { type PerpMarket } from '@/features/perps/types';
 import { hasDisplayablePrice } from '@/features/perps/utils/hasDisplayablePrice';
 import { type PerpMarketLinks } from '@/features/perps/utils/perpMarketLinks';
+import { useAppSettingsStore } from '@/features/settings/data/appSettingsStore';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { useExternalToken, type FormattedExternalAsset } from '@/resources/assets/externalAssetsQuery';
-import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 
 const ENTERING = FadeIn.duration(160);
 const CARD_BG_DARK = 'rgba(255, 255, 255, 0.03)';
@@ -36,7 +36,7 @@ const SpotTokenCard = memo(function SpotTokenCard({
   token: FormattedExternalAsset;
 }) {
   const { isDarkMode } = useColorMode();
-  const currency = userAssetsStoreManager(state => state.currency);
+  const currency = useAppSettingsStore(state => state.currency);
   const borderColor = useForegroundColor('separatorTertiary');
   const chevronColor = useForegroundColor('labelQuaternary');
   const formatPrice = useCallback((price: string) => formatCurrency(price, { currency }), [currency]);
@@ -93,7 +93,7 @@ const SpotTradeContent = memo(function SpotTradeContent({
   underlyingName: string | undefined;
 }) {
   const iconColor = useForegroundColor('labelTertiary');
-  const currency = userAssetsStoreManager(state => state.currency);
+  const currency = useAppSettingsStore(state => state.currency);
   const expanded = useSharedValue(true);
   const { data: token } = useExternalToken({ address: spotToken.address, chainId: spotToken.chainId, currency });
 
