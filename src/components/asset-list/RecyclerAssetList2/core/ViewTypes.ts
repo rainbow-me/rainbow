@@ -79,12 +79,7 @@ export type NFTsOtherData = {
   type: CellType.NFTS_HEADER_SPACE_AFTER | CellType.NFT_SPACE_AFTER | CellType.NFTS_EMPTY | CellType.NFTS_LOADING;
 };
 
-export type AssetsHeaderExtraData = {
-  type: CellType.PROFILE_BALANCE_ROW;
-  value: string | undefined;
-  isLoadingBalance: boolean;
-};
-export type CoinExtraData = { type: CellType.COIN; uniqueId: string };
+export type CoinExtraData = { type: CellType.COIN; uniqueId: string; isPinned: boolean; isHidden: boolean };
 export type NFTExtraData = {
   type: CellType.NFT;
   asset: UniqueAsset | null;
@@ -133,6 +128,11 @@ export type PolymarketPositionExtraData = {
   position: PolymarketPosition;
   index: number;
 };
+export type PolymarketHeaderExtraData = {
+  type: CellType.POLYMARKET_HEADER;
+  hasContent: boolean;
+  totalValueNative: string;
+};
 export type PolymarketFeatureCardExtraData = {
   type: CellType.POLYMARKET_FEATURE_CARD;
 };
@@ -152,11 +152,6 @@ export type NftCollectionHeaderData = {
   image?: string;
 };
 
-export type ProfileActionButtonsRowExtraData = {
-  type: CellType.PROFILE_ACTION_BUTTONS_ROW | CellType.PROFILE_ACTION_BUTTONS_ROW_SPACE_AFTER;
-  value: string | undefined;
-};
-
 export type LoadingAssetsSection = {
   type: CellType.LOADING_ASSETS;
 };
@@ -173,7 +168,6 @@ export type CellExtraData =
   | CoinExtraData
   | NFTExtraData
   | NFTsOtherData
-  | AssetsHeaderExtraData
   | PositionExtraData
   | PositionHeaderExtraData
   | ClaimableExtraData
@@ -184,10 +178,10 @@ export type CellExtraData =
   | PerpsHeaderExtraData
   | PolymarketBalanceExtraData
   | PolymarketPositionExtraData
+  | PolymarketHeaderExtraData
   | PolymarketFeatureCardExtraData
   | RnbwFeatureCardExtraData
   | TokensHeaderExtraData
-  | ProfileActionButtonsRowExtraData
   | SpacerExtraData;
 
 export type CellTypes = BaseCellType & (CellExtraData | { type: Exclude<CellType, CellExtraData['type']> });
