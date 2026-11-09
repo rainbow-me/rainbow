@@ -9,16 +9,17 @@ import { getSolanaAccount, publishSolanaAccount, type EnabledSolanaAccount } fro
 import { getSeedPhrase } from '@/features/wallet/data/walletKeychain';
 import { type AccountRef } from '@/features/wallet/types';
 import { EthereumWalletType } from '@/helpers/walletTypes';
-import { useWalletsStore } from '@/state/wallets/walletsStore';
+import { getAccountAddress, getSelectedWallet } from '@/state/wallets/walletsStore';
 
 export type SolanaSource = AccountRef & { sourceEvmAddress: string };
 
 export function getSolanaSource(): SolanaSource {
   if (!useIsSolanaEnabled.getState()) throw new Error('Enable the Solana feature flag.');
-  const state = useWalletsStore.getState();
-  const wallet = state.selected && state.wallets[state.selected.id];
-  const account = wallet?.addresses.find(item => item.address.toLowerCase() === state.accountAddress.toLowerCase());
-  if (!state.walletReady || wallet?.type !== EthereumWalletType.mnemonic || !account?.visible || wallet.damaged) {
+
+  const wallet = getSelectedWallet();
+  const address = getAccountAddress().toLowerCase();
+  const account = wallet?.addresses.find(item => item.address.toLowerCase() === address);
+  if (wallet?.type !== EthereumWalletType.mnemonic || wallet.damaged || !account?.visible) {
     throw new Error('Select an accessible recovery phrase wallet.');
   }
   return { walletId: wallet.id, index: account.index, sourceEvmAddress: account.address };

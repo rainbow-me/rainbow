@@ -20,6 +20,7 @@ import { Bleed, Box, Columns, globalColors, Inline, Inset, Stack, Text, useBackg
 import { opacity } from '@/design-system/utils/opacity';
 import { getUniqueId } from '@/entities/assetId';
 import { TransactionStatus, type NewTransaction } from '@/entities/transactions';
+import { normalizeAddress } from '@/features/address/core/address';
 import { abbreviateAddress } from '@/features/address/core/formatAddress';
 import { useTransactionReverted } from '@/features/dapp-request/ui/signingPreviewQueries';
 import { SigningQueryProvider } from '@/features/dapp-request/ui/SigningQueryProvider';
@@ -362,9 +363,8 @@ function SigningRequest() {
       // we need to switch to that wallet before saving the tx
       InteractionManager.runAfterInteractions(async () => {
         if (!txSavedInCurrentWallet && !!txDetails) {
-          if (txDetails?.from) {
-            await switchWallet(txDetails?.from);
-          }
+          const address = txDetails.from ? normalizeAddress(txDetails.from) : null;
+          if (address) await switchWallet(address);
 
           addNewTransaction({
             transaction: txDetails,
