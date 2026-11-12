@@ -36,7 +36,7 @@ function userAsset(asset: Partial<Asset> = {}): UserAsset {
 
 function holdingsWithAsset(asset: UserAsset): UserAssetsState {
   const store = createUserAssetsStore(ADDRESS);
-  store.setState(state => setUserAssets({ address: ADDRESS, state, userAssets: [asset], positionTokenAddresses: new Set() }));
+  store.setState(state => setUserAssets({ state, userAssets: [asset] }));
   return store.getState();
 }
 
