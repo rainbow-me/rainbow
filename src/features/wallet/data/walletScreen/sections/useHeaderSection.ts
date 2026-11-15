@@ -30,7 +30,7 @@ const EMPTY_HEADER: CellTypes[] = [...PROFILE_HEADER, ACTION_BUTTONS, EMPTY_WALL
 
 export const useHeaderSection = createDerivedStore(
   $ => {
-    const hasTokens = $(useWalletAssetsStore, s => s.assets.size > 0);
+    const hasTokens = $(useWalletAssetsStore, s => s.assets.size > 0 || s.hiddenAssets.length > 0);
     const isLoadingUserAssets = $(useUserAssetsStore, s => s.isInitialLoad());
 
     if (hasTokens) return HEADER_WITH_TOKENS;
