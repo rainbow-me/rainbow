@@ -11,7 +11,6 @@ import { EasingGradient } from '@/components/easing-gradient/EasingGradient';
 import { BuyActionButton, SwapActionButton } from '@/components/sheet';
 import { Box, ColorModeProvider, Column, Columns, useColorMode } from '@/design-system';
 import { globalColors, type ColorMode } from '@/design-system/color/palettes';
-import type { ParsedAddressAsset } from '@/entities/tokens';
 import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { SendActionButton } from '@/features/transfer/components/SendActionButton';
@@ -133,17 +132,11 @@ export function SheetFooter() {
                     />
                   );
                 case 'send':
-                  return (
+                  return accountAsset ? (
                     <Column key={button} width="content">
-                      <SendActionButton
-                        asset={accountAsset as ParsedAddressAsset}
-                        color={accentColors.color}
-                        icon={SEND_ICON}
-                        isSquare
-                        size={BUTTON_SIZE}
-                      />
+                      <SendActionButton asset={accountAsset} color={accentColors.color} icon={SEND_ICON} isSquare size={BUTTON_SIZE} />
                     </Column>
-                  );
+                  ) : null;
                 case 'buy_eth':
                   return <BuyActionButton key={button} color={accentColors.color} size={BUTTON_SIZE} />;
                 case 'trade_perp':
