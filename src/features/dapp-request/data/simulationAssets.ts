@@ -162,9 +162,9 @@ export class SimulationAssets {
     if (signal.aborted) return;
 
     const entry = this.detailsFor(collectionKey(contract));
-    const nfts = isLowerCaseMatch(account, getAccountAddress()) ? useNftsStore.getState() : undefined;
+    const collections = isLowerCaseMatch(account, getAccountAddress()) ? useNftsStore.getState().collections : undefined;
     const network = backendNetworksActions.getChainsName()[chainId];
-    const cached = nfts?.getNftCollection(`${network}_${contract}`);
+    const cached = collections?.get(`${network}_${contract}`.toLowerCase());
 
     if (cached?.name) entry.setState({ name: cached.name });
     this.loadIcon(entry, cached?.imageUrl);
