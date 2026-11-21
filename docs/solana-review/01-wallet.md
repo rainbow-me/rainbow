@@ -14,7 +14,7 @@ An internal user with an existing mnemonic wallet can enable a Solana address fo
 
 ## Current validation responsibilities
 
-- `getSolanaSource` checks the selected wallet/account at entry. Enablement then verifies the mnemonic derives the captured EVM address.
+- `getSolanaSource` checks the selected wallet/account at entry. `getEnabledSolanaAccount` returns that account’s enabled Solana metadata or throws when unavailable. Enablement then verifies the mnemonic derives the captured EVM address.
 - `saveSolanaKey` writes directly, replacing an existing record. It does not decode the input key, check for an existing record, or read back the write. As with EVM, the shared setter does not surface a native `false` write result.
 - `getSolanaAccount` and `publishSolanaAccount` only look up or save metadata by wallet ID/index. They do not validate record contents, current wallet existence, eligibility or ownership. Metadata can remain readable, or be published after an in-flight enablement, when the original wallet has been deleted.
 - `readSolanaKey` still validates the secret record and its address. Later PRs retain signing source checks and enforce wallet eligibility in the balances caller; these protections do not come from the metadata store.
