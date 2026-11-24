@@ -136,7 +136,7 @@ export const buildBriefCoinsList = (
   nativeCurrency: NativeCurrencyKey,
   isCoinListEdited: boolean,
   pinnedCoins: BooleanMap,
-  hiddenAssets: Set<UniqueId>
+  hiddenAssets: Set<string>
 ) => {
   const { assets, smallBalancesValue, totalBalancesValue } = buildCoinsList(
     sortedAssets,

@@ -57,7 +57,7 @@ export type WalletSectionsState = {
   sortedAssets: Map<UniqueId, ParsedSearchAsset>;
   solanaBalances?: Pick<SolanaBalance, 'assetId' | 'value'>[];
   accountBalanceDisplay: string | undefined;
-  hiddenAssets: Set<UniqueId>;
+  hiddenAssets: Set<string>;
   isCoinListEdited: boolean;
   isLoadingUserAssets: boolean;
   isLoadingBalance: boolean;
@@ -436,13 +436,13 @@ const withBriefBalanceSection = (
   nativeCurrency: NativeCurrencyKey,
   isCoinListEdited: boolean,
   pinnedCoins: BooleanMap,
-  hiddenAssets: Set<UniqueId>,
+  hiddenAssets: Set<string>,
   collections: Map<CollectionId, Collection> | null,
   discoverEnabled: boolean,
   solanaBalances: Pick<SolanaBalance, 'assetId' | 'value'>[]
 ): BalanceSectionResult => {
   const assets: Map<UniqueId, CoinListAsset> =
-    solanaBalances.length && !isCoinListEdited
+    solanaBalances.length
       ? new Map([
           ...sortedAssets.values(),
           ...solanaBalances.map(balance => ({
