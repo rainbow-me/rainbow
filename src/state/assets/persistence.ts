@@ -2,6 +2,7 @@ import { type StorageValue } from '@storesjs/stores';
 
 import { type ParsedSearchAsset, type UniqueId } from '@/__swaps__/types/assets';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { migrateSolanaAssetId } from '@/features/solana/core/assetId';
 import { logger, RainbowError } from '@/logger';
 
 import { type QueryEnabledUserAssetsState, type UserAssetsState } from './types';
