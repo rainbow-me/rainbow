@@ -10,17 +10,12 @@ import { useWalletSummaryQueryStore } from '@/state/wallets/useWalletSummaryStor
 import { useWalletsStore } from '@/state/wallets/walletsStore';
 
 type WalletBalance = {
-  assetBalanceAmount: string;
-  assetBalanceDisplay: string;
-  positionsBalanceAmount: string;
-  positionsBalanceDisplay: string;
   totalBalanceAmount: string;
   totalBalanceDisplay: string;
 };
 
 type ExtendedRainbowAccount = RainbowAccount & {
   balances?: WalletBalance;
-  hiddenBalances?: string;
   balancesMinusHiddenBalances?: string;
 };
 
@@ -46,23 +41,20 @@ export const useWalletsWithBalancesAndNames = createDerivedStore<WalletWithBalan
       ...wallet,
       addresses: wallet.addresses.map(account => {
         const balance = entries[account.address.toLowerCase()]?.balance;
-        const hiddenBalances = hiddenAssetBalances[account.address];
-        if (!balance) return { ...account, hiddenBalances };
+        if (!balance) return account;
 
         const totalBalanceAmount = ((balance.assetValue ?? 0) + (balance.positionsValue ?? 0) + (balance.claimablesValue ?? 0)).toString();
 
         return {
           ...account,
-          hiddenBalances,
           balances: {
-            assetBalanceAmount: (balance.assetValue ?? 0).toString(),
-            assetBalanceDisplay: convertAmountToNativeDisplay((balance.assetValue ?? 0).toString(), currency),
-            positionsBalanceAmount: (balance.positionsValue ?? 0).toString(),
-            positionsBalanceDisplay: convertAmountToNativeDisplay((balance.positionsValue ?? 0).toString(), currency),
             totalBalanceAmount,
             totalBalanceDisplay: convertAmountToNativeDisplay(totalBalanceAmount, currency),
           },
-          balancesMinusHiddenBalances: convertAmountToNativeDisplay(subtract(totalBalanceAmount, hiddenBalances ?? '0'), currency),
+          balancesMinusHiddenBalances: convertAmountToNativeDisplay(
+            subtract(totalBalanceAmount, hiddenAssetBalances[account.address] ?? '0'),
+            currency
+          ),
         };
       }),
     }));
