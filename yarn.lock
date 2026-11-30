@@ -5829,7 +5829,7 @@ __metadata:
 
 "@rainbow-me/sdk@file:./rainbow-me-sdk-0.4.2.tgz::locator=Rainbow%40workspace%3A.":
   version: 0.4.2
-  resolution: "@rainbow-me/sdk@file:./rainbow-me-sdk-0.4.2.tgz#./rainbow-me-sdk-0.4.2.tgz::hash=1c0151&locator=Rainbow%40workspace%3A."
+  resolution: "@rainbow-me/sdk@file:./rainbow-me-sdk-0.4.2.tgz#./rainbow-me-sdk-0.4.2.tgz::hash=0c98c8&locator=Rainbow%40workspace%3A."
   dependencies:
     "@noble/ed25519": "npm:3.1.0"
     "@noble/hashes": "npm:2.2.0"
@@ -5853,7 +5853,7 @@ __metadata:
       optional: true
     react:
       optional: true
-  checksum: 10c0/c2b816da846556b98ce6d937e8b227f41032f4b72748e9a7b40aa81eb68830ed534c6864e6c5a5b210001e8cfe75dd2650508f7977897a7aabbfbcda5e4de940
+  checksum: 10c0/015ec0e8a4de29604a679cc30d3aaba8ff72203d66ef651df7f41f136eef043ace99221842f32c78d0f9ef5445bc9ead199113cafc273395fbdba5154460f051
   languageName: node
   linkType: hard
 
