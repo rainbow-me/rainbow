@@ -93,7 +93,7 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances[0]).toMatchObject({ iconUrl: undefined, relativeChange24h: 0, value: null });
+    expect(data.balances[0]).toMatchObject({ iconUrl: '', relativeChange24h: 0, value: null });
     expect(data.balances[1]).toMatchObject({ iconUrl: undefined, relativeChange24h: undefined });
   });
   it('uses exact quantities and sums only available valuations', () => {
@@ -113,9 +113,8 @@ describe('balances v2 boundary', () => {
     expect(() => parseSolanaBalances({ ...response(), result: { failedQueries: [{ accountId }] } }, address, 'USD')).toThrow();
     expect(() => parseSolanaBalances({ metadata: { success: true, currency: 'USD' } }, address, 'USD')).toThrow();
     expect(() => parseSolanaBalances({ ...response(), errors: ['upstream unavailable'] }, address, 'USD')).toThrow();
-    expect(parseSolanaBalances(response([{ ...sol, quantity: '0' }]), address, 'USD').balances).toEqual([]);
   });
-  it('rejects wrong accounts, currencies, chains, duplicates, and malformed amounts', () => {
+  it('rejects wrong accounts, currencies, chains, and malformed amounts', () => {
     for (const item of [
       { ...sol, accountId: accountId.toLowerCase() },
       { ...sol, quantity: '-1' },
@@ -125,7 +124,6 @@ describe('balances v2 boundary', () => {
       { ...sol, asset: { ...sol.asset, assetId: `${chain}/token:invalid` } },
     ])
       expect(() => parseSolanaBalances(response([item]), address, 'USD')).toThrow();
-    expect(() => parseSolanaBalances(response([sol, sol]), address, 'USD')).toThrow();
     expect(() => parseSolanaBalances(response(), address, 'EUR')).toThrow();
     expect(() => solanaBalanceAccountId(accountId)).toThrow();
   });
@@ -175,9 +173,4 @@ it('creates case-sensitive address_chainId IDs while retaining native and wrappe
       assetId: usdc.asset.assetId,
     })
   );
-});
-
-it('rejects backend entries that would collide after conversion to row IDs', () => {
-  const alias = { ...sol, asset: { ...sol.asset, assetId: `${chain}/token:So11111111111111111111111111111111111111111` } };
-  expect(() => parseSolanaBalances(response([sol, alias]), address, 'USD')).toThrow('Invalid Solana balance identity.');
 });

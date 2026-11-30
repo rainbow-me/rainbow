@@ -67,7 +67,7 @@ Earlier shared-row validation: 99 tests across 12 files passed, including mixed-
 
 ## Identifier and lowercasing audit
 
-The wallet list and row lookup now use `balance.uniqueId`; backend-facing swap matching still uses `balance.assetId`. Native SOL uses `So11111111111111111111111111111111111111111_1399811149`, and wrapped SOL uses `So11111111111111111111111111111111111111112_1399811149`. The parser rejects duplicate row IDs, including conflicting backend namespaces.
+The wallet list and row lookup now use `balance.uniqueId`; backend-facing swap matching still uses `balance.assetId`. Native SOL uses `So11111111111111111111111111111111111111111_1399811149`, and wrapped SOL uses `So11111111111111111111111111111111111111112_1399811149`. The parser relies on the backend to return unique assets with nonzero balances.
 
 | Location                                                                                                                                                                                  | Finding and treatment                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -79,7 +79,7 @@ The wallet list and row lookup now use `balance.uniqueId`; backend-facing swap m
 
 This is an audit of ID creation, balance rows, preferences, and likely future EVM lookup/search reuse. It is not a claim that every legacy EVM path supports Solana merely because its numeric ID fits the shared `UniqueId` type. Expanded sheets, normal token search, EVM RPC/signers and network registry adoption remain separate work.
 
-The identifier regressions cover native/wrapped SOL separation, duplicate row-ID rejection, and unchanged EVM pin normalization. Compatibility-only tests were removed; the existing ID-constructor test now lives in `src/entities/assetId.test.ts`. Native checks remain pending.
+The identifier regressions cover native/wrapped SOL separation and unchanged EVM pin normalization. Compatibility-only tests were removed; the existing ID-constructor test now lives in `src/entities/assetId.test.ts`. Native checks remain pending.
 
 After removing unused compatibility conversion: 102 focused tests across 13 files, TypeScript, and dependency checks passed. Native testing was not repeated.
 

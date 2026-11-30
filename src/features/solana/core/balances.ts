@@ -64,7 +64,6 @@ export function parseSolanaBalances(response: unknown, address: string, currency
   const parsed = responseSchema.parse(response);
   if (parsed.metadata.currency.toUpperCase() !== currency.toUpperCase()) throw new Error('Balances currency mismatch.');
   if (parsed.result.failedQueries.length || parsed.errors.length) throw new Error('Solana balances could not be refreshed.');
-  const ids = new Set<string>();
   const balances: SolanaBalance[] = [];
   let total = new BigNumber(0);
   for (const item of parsed.result.balances) {
@@ -81,10 +80,7 @@ export function parseSolanaBalances(response: unknown, address: string, currency
     )
       throw new Error('Invalid Solana balance identity.');
     const uniqueId: SolanaAssetId = `${reference}_${SOLANA_CHAIN_ID}`;
-    if (ids.has(uniqueId)) throw new Error('Invalid Solana balance identity.');
-    ids.add(uniqueId);
     const quantity = new BigNumber(item.quantity);
-    if (quantity.isZero()) continue;
     // A zero value without a price is the backend's missing-price placeholder, not a valuation.
     const value = item.value !== undefined && (new BigNumber(item.value).gt(0) || (asset.price?.value ?? 0) > 0) ? item.value : null;
     if (value !== null) total = total.plus(value);
@@ -93,7 +89,7 @@ export function parseSolanaBalances(response: unknown, address: string, currency
       uniqueId,
       name: asset.name,
       symbol: asset.symbol,
-      iconUrl: asset.iconUrl || undefined,
+      iconUrl: asset.iconUrl,
       relativeChange24h: asset.price?.relativeChange24h,
       amount: quantity.shiftedBy(-asset.decimals).toFixed(),
       value,
