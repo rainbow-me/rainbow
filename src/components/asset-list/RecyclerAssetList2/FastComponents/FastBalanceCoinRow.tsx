@@ -125,7 +125,7 @@ const MemoizedBalanceCoinRow = React.memo(
               <View style={sx.row}>
                 <View style={sx.textWrapper}>
                   <Text numberOfLines={1} color="primary (Deprecated)" size="16px / 22px (Deprecated)" weight="semibold">
-                    {item?.name}
+                    {item?.underlyingStock?.name ?? item?.name}
                   </Text>
                 </View>
                 <LiveTokenText
