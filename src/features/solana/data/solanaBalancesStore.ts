@@ -84,9 +84,7 @@ export const useSolanaWalletBalances = createDerivedStore($ => {
   const currency = $(userAssetsStoreManager).currency;
   const data = $(useSolanaBalancesStore, state => (address ? state.balancesByAddressAndCurrency[`${address}-${currency}`] : undefined));
   const isInitialLoad = $(useSolanaBalancesStore, state => state.getStatus('isInitialLoad'));
-  // Persisted balances remain visible during refreshes, but must match the current account/currency.
-  const current = address && data?.address === address && data.currency === currency ? data : null;
-  return { data: current, isLoading: !!address && isInitialLoad, currency };
+  return { data: data ?? null, isLoading: !!address && isInitialLoad, currency };
 });
 
 export const useSolanaBalanceList = createDerivedStore<Pick<SolanaBalance, 'uniqueId' | 'value'>[]>(
