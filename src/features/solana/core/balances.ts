@@ -48,7 +48,7 @@ export type SolanaBalance = {
   iconUrl?: string;
   relativeChange24h?: number;
   amount: string;
-  value: string | null;
+  value?: string;
 };
 export type SolanaBalances = {
   address: string;
@@ -73,9 +73,7 @@ export function parseSolanaBalances(response: unknown, address: string, currency
     const [, reference] = asset.assetId.slice(prefix.length).split(':');
     const uniqueId = `${reference}_${SOLANA_CHAIN_ID}` as SolanaAssetId;
     const quantity = new BigNumber(item.quantity);
-    // A zero value without a price is the backend's missing-price placeholder, not a valuation.
-    const value = item.value !== undefined && (new BigNumber(item.value).gt(0) || (asset.price?.value ?? 0) > 0) ? item.value : null;
-    if (value !== null) total = total.plus(value);
+    if (item.value !== undefined) total = total.plus(item.value);
     balances.push({
       assetId: asset.assetId,
       uniqueId,
@@ -84,7 +82,7 @@ export function parseSolanaBalances(response: unknown, address: string, currency
       iconUrl: asset.iconUrl,
       relativeChange24h: asset.price?.relativeChange24h,
       amount: quantity.shiftedBy(-asset.decimals).toFixed(),
-      value,
+      value: item.value,
     });
   }
   balances.sort((a, b) => new BigNumber(b.value ?? -1).comparedTo(a.value ?? -1) || a.assetId.localeCompare(b.assetId));

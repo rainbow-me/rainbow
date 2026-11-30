@@ -69,7 +69,7 @@ describe('Solana wallet list composition', () => {
     const rows = sections({
       nativeCurrency: 'JPY',
       sortedAssets: [evm('eth', '1000')],
-      solanaBalances: [sol, { uniqueId: unknownId, value: null }],
+      solanaBalances: [sol, { uniqueId: unknownId, value: undefined }],
     });
     expect(split(rows)).toMatchObject({ above: ['eth'], below: [solId, unknownId], divider: { value: '20' } });
   });
