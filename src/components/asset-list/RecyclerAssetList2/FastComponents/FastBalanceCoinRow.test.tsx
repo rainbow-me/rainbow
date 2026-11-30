@@ -91,6 +91,12 @@ it('renders Solana through the shared row with numeric chain ID and balance fall
   expect(row.some(item => item.type === 'Text' && item.props.children === '2 USDC')).toBe(true);
   expect(state.evmReads).not.toHaveBeenCalled();
 });
+it('renders a missing Solana symbol as empty text, like EVM balance formatting', () => {
+  state.balances = [{ ...balance, name: undefined, symbol: undefined }];
+  const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
+  expect(row.find(item => item.type === 'Icon')?.props.symbol).toBe('');
+  expect(row.some(item => item.type === 'Text' && item.props.children === '2 ')).toBe(true);
+});
 it('selects Solana by its case-sensitive ID through both the checkbox and row', () => {
   const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState(true) }));
   for (const button of row.filter(item => item.type === 'Button')) (button.props.onPress as () => void)();

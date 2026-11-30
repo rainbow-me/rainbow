@@ -27,11 +27,15 @@ const usdc = {
 const response = (balances: unknown[] = [sol, usdc]) => ({ metadata: { success: true, currency: 'USD' }, result: { balances } });
 
 describe('balances v2 boundary', () => {
-  it('handles the live response with absent SOL decimals, labels, and prices', () => {
-    const data = parseSolanaBalances(response(), address, 'USD');
+  it.each([undefined, ''])('preserves backend labels (%s) without synthesizing native or known token labels', label => {
+    const data = parseSolanaBalances(
+      response([sol, usdc].map(item => ({ ...item, asset: { ...item.asset, name: label, symbol: label } }))),
+      address,
+      'USD'
+    );
     expect(data.balances).toEqual([
-      expect.objectContaining({ name: 'Solana', symbol: 'SOL', amount: '0.003676013', value: null, rawUnits: false }),
-      expect.objectContaining({ name: 'USD Coin', symbol: 'USDC', amount: '0.179207', value: null, rawUnits: false }),
+      expect.objectContaining({ name: label, symbol: label, amount: '0.003676013', value: null, rawUnits: false }),
+      expect.objectContaining({ name: label, symbol: label, amount: '0.179207', value: null, rawUnits: false }),
     ]);
     expect(data.total).toBe('0');
   });
@@ -101,7 +105,7 @@ describe('balances v2 boundary', () => {
       'USD'
     );
     expect(data.total).toBe('0.3');
-    expect(data.balances.find(b => b.symbol === 'SOL')?.amount).toBe('9007199254.740993123');
+    expect(data.balances.find(b => b.assetId === sol.asset.assetId)?.amount).toBe('9007199254.740993123');
   });
   it('distinguishes failed accounts and absent responses from confirmed empty balances', () => {
     expect(parseSolanaBalances({ metadata: { success: true, currency: 'USD' }, result: {} }, address, 'USD').balances).toEqual([]);
@@ -138,7 +142,7 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances[0]).toMatchObject({ name: 'EXzw…6MNS', amount: '179207', rawUnits: true, value: null });
+    expect(data.balances[0]).toMatchObject({ name: undefined, symbol: undefined, amount: '179207', rawUnits: true, value: null });
   });
 });
 

@@ -45,8 +45,8 @@ const responseSchema = z.object({
 export type SolanaBalance = {
   assetId: string;
   uniqueId: SolanaAssetId;
-  name: string;
-  symbol: string;
+  name?: string;
+  symbol?: string;
   iconUrl?: string;
   relativeChange24h?: number;
   amount: string;
@@ -58,11 +58,6 @@ export type SolanaBalances = {
   currency: string;
   balances: SolanaBalance[];
   total: string;
-};
-
-const TOKEN_LABELS: Record<string, { name: string; symbol: string }> = {
-  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: { name: 'USD Coin', symbol: 'USDC' },
-  DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263: { name: 'Bonk', symbol: 'BONK' },
 };
 
 export function parseSolanaBalances(response: unknown, address: string, currency: string): SolanaBalances {
@@ -94,16 +89,14 @@ export function parseSolanaBalances(response: unknown, address: string, currency
     const decimals = native ? 9 : asset.decimals;
     const quantity = new BigNumber(item.quantity);
     if (quantity.isZero()) continue;
-    const fallback = native ? { name: 'Solana', symbol: 'SOL' } : TOKEN_LABELS[reference];
-    const shortAddress = `${reference.slice(0, 4)}…${reference.slice(-4)}`;
     // A zero value without a price is the backend's missing-price placeholder, not a valuation.
     const value = item.value !== undefined && (new BigNumber(item.value).gt(0) || (asset.price?.value ?? 0) > 0) ? item.value : null;
     if (value !== null) total = total.plus(value);
     balances.push({
       assetId: asset.assetId,
       uniqueId,
-      name: asset.name || fallback?.name || shortAddress,
-      symbol: asset.symbol || fallback?.symbol || shortAddress,
+      name: asset.name,
+      symbol: asset.symbol,
       iconUrl: asset.iconUrl || undefined,
       relativeChange24h: asset.price?.relativeChange24h,
       amount: quantity.shiftedBy(-(decimals ?? 0)).toFixed(),
