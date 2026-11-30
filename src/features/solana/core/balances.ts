@@ -6,6 +6,8 @@ import { logger, RainbowError } from '@/logger';
 
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from './chainId';
 
+const SOLANA_ASSET_ID_PREFIX = `${SOLANA_MAINNET_CHAIN}/`;
+
 export function solanaBalanceAccountId(address: string): string {
   return `${SOLANA_MAINNET_CHAIN}:${address}`;
 }
@@ -69,8 +71,7 @@ export function parseSolanaBalances(response: unknown, address: string, currency
   let total = new BigNumber(0);
   for (const item of parsed.result.balances) {
     const { asset } = item;
-    const prefix = `${SOLANA_MAINNET_CHAIN}/`;
-    const [, reference] = asset.assetId.slice(prefix.length).split(':');
+    const [, reference] = asset.assetId.slice(SOLANA_ASSET_ID_PREFIX.length).split(':');
     const uniqueId = `${reference}_${SOLANA_CHAIN_ID}` as SolanaAssetId;
     const quantity = new BigNumber(item.quantity);
     if (item.value !== undefined) total = total.plus(item.value);
