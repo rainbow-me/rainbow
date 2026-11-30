@@ -3,7 +3,7 @@ import { createDerivedStore, createQueryStore } from '@storesjs/stores';
 import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { type SolanaBalance, type SolanaBalances } from '@/features/solana/core/balances';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
-import { getSolanaAccount, useAccountMetadataStore } from '@/features/wallet/data/stores/accountMetadataStore';
+import { solanaAccountId, useAccountMetadataStore } from '@/features/wallet/data/stores/accountMetadataStore';
 import { time } from '@/framework/core/utils/time';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
@@ -14,11 +14,12 @@ import { fetchSolanaBalances } from './fetchSolanaBalances';
 export const useSolanaBalancesAddress = createDerivedStore($ => {
   const enabled = $(useIsSolanaEnabled);
   const state = $(useWalletsStore);
-  $(useAccountMetadataStore, state => state.accounts);
   if (!enabled || !state.selected) return null;
   const wallet = state.wallets[state.selected.id];
   const account = wallet?.addresses.find(item => item.address.toLowerCase() === state.accountAddress.toLowerCase());
-  return account ? (getSolanaAccount(state.selected.id, account.index)?.address ?? null) : null;
+  if (!account) return null;
+  const accountId = solanaAccountId(state.selected.id, account.index);
+  return $(useAccountMetadataStore, state => state.accounts[accountId]?.address ?? null);
 });
 
 type Params = { address: string | null; currency: SupportedCurrencyKey };
