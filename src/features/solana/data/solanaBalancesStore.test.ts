@@ -8,6 +8,7 @@ import { solanaAccountId, useAccountMetadataStore } from '@/features/wallet/data
 import { EncryptionType, type RainbowWallet } from '@/features/wallet/types';
 import { EthereumWalletType } from '@/helpers/walletTypes';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
+import { useConnectedToAnvilStore } from '@/state/connectedToAnvil';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { shallowEqual } from '@/worklets/comparisons';
 
@@ -81,6 +82,15 @@ afterEach(() => {
 });
 
 describe('isolated Solana balances lifecycle', () => {
+  it('fetches Solana balances while EVM is connected to Anvil', async () => {
+    const previous = useConnectedToAnvilStore.getState().connectedToAnvil;
+    onTestFinished(() => useConnectedToAnvilStore.setState({ connectedToAnvil: previous }));
+    useConnectedToAnvilStore.setState({ connectedToAnvil: true });
+    expect(useSolanaBalancesAddress.getState()).toBe(address);
+    await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
+    expect(fetchSolanaBalances).toHaveBeenCalledWith(address, 'USD', expect.any(AbortController));
+    expect(useSolanaWalletBalances.getState().data?.total).toBe('1.25');
+  });
   it('fetches the enabled address, keeps failed refresh data, and does not turn failure into zero', async () => {
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
     expect(fetchSolanaBalances).toHaveBeenCalledWith(address, 'USD', expect.any(AbortController));
