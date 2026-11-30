@@ -24,7 +24,7 @@ export function useSolanaSwapOptions(output: boolean) {
         const balance = data?.balances.get(
           getUniqueId(asset.asset.kind === 'native' ? 'So11111111111111111111111111111111111111111' : asset.asset.address, SOLANA_CHAIN_ID)
         );
-        return !!balance && !balance.rawUnits;
+        return !!balance;
       });
   return { query, options };
 }

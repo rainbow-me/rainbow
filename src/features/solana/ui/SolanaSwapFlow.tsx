@@ -93,7 +93,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
       const item = solanaBalances?.balances.get(
         getUniqueId(id.asset.kind === 'token' ? id.asset.address : 'So11111111111111111111111111111111111111111', SOLANA_CHAIN_ID)
       );
-      if (item?.value && !item.rawUnits && new BigNumber(item.amount).gt(0)) price = new BigNumber(item.value).div(item.amount);
+      if (item?.value && new BigNumber(item.amount).gt(0)) price = new BigNumber(item.value).div(item.amount);
     }
     return convertAmountToNativeDisplay(price.times(value || '0').toFixed(), currency);
   };
@@ -316,7 +316,6 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
     solanaBalances?.address === selection.address &&
     solanaBalances.currency.toUpperCase() === currency &&
     solBalance?.value &&
-    !solBalance.rawUnits &&
     new BigNumber(solBalance.amount).gt(0)
       ? new BigNumber(solBalance.value).div(solBalance.amount)
       : new BigNumber(0);

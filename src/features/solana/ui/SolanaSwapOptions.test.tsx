@@ -79,7 +79,7 @@ it('only offers owned, parsed balances for input searches and masks the entire l
   mocks.inputQuery = mint;
   mocks.results[mint] = [jup];
   expect(SolanaSwapOptions({ output: false })).toBeNull();
-  mocks.balances.set(`${mint}_${SOLANA_CHAIN_ID}`, { rawUnits: false });
+  mocks.balances.set(`${mint}_${SOLANA_CHAIN_ID}`, {});
   const tree = SolanaSwapOptions({ output: false });
   if (!tree) throw new Error('Expected owned input search results');
   const [row] = tree.props.children;

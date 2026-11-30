@@ -325,7 +325,6 @@ it.each(['USD', 'EUR'])('uses SOL pricing only when balances match the selected 
           name: 'Solana',
           amount: '0.1',
           value: '20',
-          rawUnits: false,
         },
       ],
     ]),
