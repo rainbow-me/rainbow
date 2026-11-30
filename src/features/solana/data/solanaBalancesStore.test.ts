@@ -82,6 +82,28 @@ afterEach(() => {
 });
 
 describe('isolated Solana balances lifecycle', () => {
+  it('does not rescan accounts for unrelated wallet or metadata updates', () => {
+    expect(useSolanaBalancesAddress.getState()).toBe(address);
+    const currentWallet = useWalletsStore.getState().wallets[wallet.id];
+    const findAccount = vi.spyOn(currentWallet.addresses, 'find');
+    onTestFinished(() => findAccount.mockRestore());
+
+    useWalletsStore.setState({
+      selected: { ...currentWallet, name: 'Renamed wallet' },
+      wallets: {
+        [wallet.id]: { ...currentWallet, name: 'Renamed wallet' },
+        other: { ...wallet, id: 'other', name: 'Other wallet' },
+      },
+    });
+    expect(useSolanaBalancesAddress.getState()).toBe(address);
+
+    const accounts = useAccountMetadataStore.getState().accounts;
+    useAccountMetadataStore.setState({
+      accounts: { ...accounts, [solanaAccountId('other', 0)]: { ...accounts[solanaAccountId(wallet.id, 0)], walletId: 'other' } },
+    });
+    expect(useSolanaBalancesAddress.getState()).toBe(address);
+    expect(findAccount).not.toHaveBeenCalled();
+  });
   it('fetches Solana balances while EVM is connected to Anvil', async () => {
     const previous = useConnectedToAnvilStore.getState().connectedToAnvil;
     onTestFinished(() => useConnectedToAnvilStore.setState({ connectedToAnvil: previous }));
