@@ -79,11 +79,13 @@ export const useSolanaBalancesStore = createQueryStore<
 );
 
 export const useSolanaWalletBalances = createDerivedStore($ => {
-  const address = $(useSolanaBalancesAddress);
+  const solanaAddress = $(useSolanaBalancesAddress);
   const currency = $(userAssetsStoreManager).currency;
-  const data = $(useSolanaBalancesStore, state => (address ? state.balancesByAddressAndCurrency[`${address}-${currency}`] : undefined));
+  const data = $(useSolanaBalancesStore, state =>
+    solanaAddress ? state.balancesByAddressAndCurrency[`${solanaAddress}-${currency}`] : undefined
+  );
   const isInitialLoad = $(useSolanaBalancesStore, state => state.getStatus('isInitialLoad'));
-  return { data: data ?? null, isLoading: !!address && isInitialLoad, currency };
+  return { data, isLoading: !!solanaAddress && isInitialLoad, currency };
 });
 
 export const useSolanaBalanceList = createDerivedStore<Pick<SolanaBalance, 'uniqueId' | 'value'>[]>(
