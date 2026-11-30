@@ -21,6 +21,70 @@ and this project adheres to [Semantic Versioning](http://semver.org/)
 
 ### Testing
 
+## [2.0.50](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.50)
+
+### Added
+
+- Add matchup title and hide the empty scoreboard in game sheets in Sports (https://github.com/rainbow-me/rainbow/pull/7944)
+- Show the Polymarket value and wallet switcher in the Sports header (https://github.com/rainbow-me/rainbow/pull/7948)
+- Label perp markets and show platform and deployer in About in Perps (https://github.com/rainbow-me/rainbow/pull/7953)
+
+### Changed
+
+- Drop spreads from game cards and show the payout multiple in Sports (https://github.com/rainbow-me/rainbow/pull/7945)
+- Require review for token identity changes and auto-approve version bumps in Cubic (https://github.com/rainbow-me/rainbow/pull/7943)
+- Bump iOS and Android to v2.0.50 (https://github.com/rainbow-me/rainbow/pull/7942)
+
+### Fixed
+
+- Read the RNBW staking exit fee in its own store (https://github.com/rainbow-me/rainbow/pull/7941)
+- Show the matchup title for games outside the sports catalog (https://github.com/rainbow-me/rainbow/pull/7949)
+- Remove the grey band inside light game cards on Android (https://github.com/rainbow-me/rainbow/pull/7950)
+- Open the Predictions sheet directly on the requested tab (https://github.com/rainbow-me/rainbow/pull/7952)
+- Skip swap gas simulation on chains where the backend can't simulate (https://github.com/rainbow-me/rainbow/pull/7954)
+- Show Simulation Unavailable when the backend simulation fails (https://github.com/rainbow-me/rainbow/pull/7955)
+
+## [2.0.49](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.49)
+
+### Added
+
+- Restore builder attribution in Polymarket (https://github.com/rainbow-me/rainbow/pull/7937)
+- Search tokens to buy through token search v2 behind its flag in swap (https://github.com/rainbow-me/rainbow/pull/7931)
+
+### Changed
+
+- Consolidate ENS queries and registration state (https://github.com/rainbow-me/rainbow/pull/7912)
+- Use UIKit child containment for sheet screens on iOS (https://github.com/rainbow-me/rainbow/pull/7921)
+- Commit Info.plists in the format pod install writes (https://github.com/rainbow-me/rainbow/pull/7939)
+- Bump iOS and Android to v2.0.49 (https://github.com/rainbow-me/rainbow/pull/7936)
+
+### Fixed
+
+- Support native iOS interruptible sheet navigation and polish scroll tracking (https://github.com/rainbow-me/rainbow/pull/7920)
+- Handle user assets without a networks map (https://github.com/rainbow-me/rainbow/pull/7940)
+
+## [2.0.48](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.48)
+
+### Added
+
+- Add v2 search data layer for token search behind a flag (https://github.com/rainbow-me/rainbow/pull/7929)
+- Enable searching tokens through token search v2 behind its flag in discover (https://github.com/rainbow-me/rainbow/pull/7930)
+- Support Protocol V2 for Polymarket and rework order execution and account state (https://github.com/rainbow-me/rainbow/pull/7917)
+- Support optimistic position and balance updates for Polymarket (https://github.com/rainbow-me/rainbow/pull/7924)
+- Update Polymarket positions on order acceptance (https://github.com/rainbow-me/rainbow/pull/7925)
+- Apply position redemptions on relay acceptance for Polymarket (https://github.com/rainbow-me/rainbow/pull/7926)
+
+### Changed
+
+- Bump Android version code to 327 (https://github.com/rainbow-me/rainbow/pull/7919)
+- Bump iOS and Android to v2.0.48 (https://github.com/rainbow-me/rainbow/pull/7928)
+- Bump SDK to 0.4.2 for Elysium (https://github.com/rainbow-me/rainbow/pull/7934)
+
+### Fixed
+
+- Prevent `getHighContrastColor` from throwing due to invalid colors (https://github.com/rainbow-me/rainbow/pull/7933)
+- Fix stale currency conversion for perps and Polymarket balances (https://github.com/rainbow-me/rainbow/pull/7935)
+
 ## [2.0.47](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.47)
 
 ### Added

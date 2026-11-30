@@ -343,14 +343,6 @@
       "claim": "Claim"
     },
     "cards": {
-      "ens_create_profile": {
-        "title": "Create your ENS profile",
-        "body": "Replace your wallet address with a profile owned entirely by you."
-      },
-      "ens_search": {
-        "mini_title": "ENS",
-        "title": "Register a .eth name"
-      },
       "eth": {
         "today": "today"
       },
@@ -1472,6 +1464,10 @@
       "about": {
         "title": "About",
         "read_more": "Read more",
+        "asset_type": "Asset Type",
+        "perp": "Perp",
+        "platform": "Platform",
+        "market_deployer": "Market Deployer",
         "volume_24h": "24h Volume",
         "open_interest": "Open Interest",
         "funding": "Funding"
@@ -1854,8 +1850,6 @@
         "name_placeholder": "Add a display name",
         "notice": "Notice",
         "notice_placeholder": "Add a notice",
-        "pronouns": "Pronouns",
-        "pronouns_placeholder": "Add pronouns",
         "reddit": "Reddit",
         "remove": "Remove",
         "review": "Review",
@@ -3366,6 +3360,11 @@
       }
     },
     "predictions": {
+      "portfolio_button": {
+        "label": "Predictions portfolio, %{value}",
+        "label_positions_singular": "Predictions portfolio, %{value}, 1 open position",
+        "label_positions_plural": "Predictions portfolio, %{value}, %{count} open positions"
+      },
       "feature_card": {
         "title": "Predictions",
         "subtitle": "Bet on real-world events"

@@ -3,6 +3,7 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { Canvas, Path, Shadow } from '@shopify/react-native-skia';
 import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated';
 
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { foregroundColors, globalColors } from '@/design-system/color/palettes';
@@ -12,6 +13,7 @@ import { Text } from '@/design-system/components/Text/Text';
 import { TextIcon } from '@/design-system/components/TextIcon/TextIcon';
 import { getSquirclePath } from '@/design-system/layout/shapes';
 import { BetButton } from '@/features/polymarket/components/BetButton';
+import { formatPayoutMultiple } from '@/features/polymarket/utils/formatPayoutMultiple';
 import { formatProbability } from '@/features/polymarket/utils/formatProbability';
 import { type SportsCatalog, type SportsScope } from '@/features/sports/core/catalog';
 import {
@@ -21,10 +23,9 @@ import {
   type Game,
   type Participant,
   type PolymarketOutcome,
-  type Spread,
 } from '@/features/sports/core/generated/external/sports/payload';
+import { getParticipantDisplayName } from '@/features/sports/core/participants';
 import { useSportsStore } from '@/features/sports/data/sportsStore';
-import { SPORTS_BACKGROUND_COLOR_LIGHT } from '@/features/sports/ui/colors';
 import { GameScore } from '@/features/sports/ui/GameScore';
 import { sportsIcons } from '@/features/sports/ui/sportsIcons';
 import { SportsBadge, SportsImage } from '@/features/sports/ui/SportsImage';
@@ -58,9 +59,6 @@ const STATUS_LABELS: Partial<
   [GameStatus.GAME_STATUS_CANCELLED]: i18n.l.sports.cancelled,
   [GameStatus.GAME_STATUS_POSTPONED]: i18n.l.sports.postponed,
 };
-
-const LIGHT_CARD_FILL = [white(0.68), white(0.96)] as const;
-const LIGHT_BADGE_FILL = [white(0.54), white(0.81)] as const;
 
 // ============ GameCard ======================================================= //
 
@@ -128,10 +126,8 @@ export const GameCard = memo(function GameCard({
                     <GameScore score={game.scoreColumns} participantIndex={index} />
                   </View>
 
-                  <ParticipantBetButtons
+                  <MoneylineBetButton
                     gameId={gameId}
-                    participantIndex={index}
-                    spread={game.spread}
                     moneylineOutcome={participant.moneylineOutcome}
                     color={participant.color ?? sportsIcons[competitionId]?.color ?? competition?.color}
                     isDarkMode={isDarkMode}
@@ -173,22 +169,25 @@ function GameCardSurface({
     2 * (styles.row.height + styles.divider.height) +
     (threeWay ? styles.divider.height + styles.drawRow.height : CARD_BOTTOM_PADDING);
 
-  const backgroundColor = isDarkMode ? globalColors.grey100 : undefined;
-  const backdropColor = backgroundColor ?? SPORTS_BACKGROUND_COLOR_LIGHT;
+  const backgroundColor = isDarkMode ? globalColors.grey100 : globalColors.white100;
 
   return (
     <View style={[styles.surface, { width, height, backgroundColor }]} testID={testID}>
       <SurfaceShadow
-        backdropColor={backdropColor}
+        backdropColor={backgroundColor}
         borderRadius={CARD_BORDER_RADIUS}
         color={globalColors.grey100}
         opacity={0.06}
         radius={12}
         y={isDarkMode ? 4 : 2}
       />
-      {isDarkMode ? null : (
+      {isDarkMode ? (
+        <View pointerEvents="none" style={styles.cardBackground}>
+          <CardInnerShadow width={width} height={height} />
+        </View>
+      ) : (
         <SurfaceShadow
-          backdropColor={backdropColor}
+          backdropColor={backgroundColor}
           borderRadius={CARD_BORDER_RADIUS}
           color={globalColors.grey100}
           opacity={0.02}
@@ -196,13 +195,6 @@ function GameCardSurface({
           y={2}
         />
       )}
-      <View pointerEvents="none" style={styles.cardBackground}>
-        {isDarkMode ? (
-          <CardInnerShadow width={width} height={height} />
-        ) : (
-          <LinearGradient colors={LIGHT_CARD_FILL} style={StyleSheet.absoluteFill} />
-        )}
-      </View>
       {children}
       <Border borderRadius={CARD_BORDER_RADIUS} borderWidth={2} borderColor={{ custom: white(isDarkMode ? 0.03 : 1) }} enableInLightMode />
     </View>
@@ -309,9 +301,6 @@ function GameBadge({ children, isDarkMode }: { children: ReactNode; isDarkMode: 
             radius={3}
             y={2}
           />
-          <View pointerEvents="none" style={styles.badgeBackground}>
-            <LinearGradient colors={LIGHT_BADGE_FILL} style={StyleSheet.absoluteFill} />
-          </View>
         </>
       )}
 
@@ -410,11 +399,10 @@ const GameParticipant = memo(function GameParticipant({
   participant: Participant;
   sportId?: string;
 }) {
-  const { name, shortName } = participant;
+  const { name } = participant;
+  const { displayName, prefix } = getParticipantDisplayName(participant);
   const compact = sportId === 'tennis' || sportId === 'esports';
   const imageSize = sportId === 'tennis' ? 24 : sportId === 'esports' ? 32 : 36;
-  const hasPrefix = shortName && name.endsWith(` ${shortName}`);
-  const subtitle = hasPrefix ? name.slice(0, -shortName.length).trim() : undefined;
 
   return (
     <>
@@ -429,79 +417,47 @@ const GameParticipant = memo(function GameParticipant({
       </View>
 
       <View style={styles.name}>
-        {subtitle ? (
+        {prefix ? (
           <Text color="labelTertiary" size="13pt" weight="bold" numberOfLines={1}>
-            {subtitle}
+            {prefix}
           </Text>
         ) : null}
 
-        <Text color="label" size="17pt" weight="bold" numberOfLines={subtitle ? 1 : 2}>
-          {hasPrefix ? shortName : name}
+        <Text color="label" size="17pt" weight="bold" numberOfLines={prefix ? 1 : 2}>
+          {displayName}
         </Text>
       </View>
     </>
   );
 });
 
-const ParticipantBetButtons = memo(function ParticipantBetButtons({
+const MoneylineBetButton = memo(function MoneylineBetButton({
   isDarkMode,
   gameId,
-  participantIndex,
-  spread,
   moneylineOutcome,
   color,
   onPress,
 }: {
   gameId: string;
-  participantIndex: 0 | 1;
-  spread?: Spread;
   moneylineOutcome?: PolymarketOutcome;
   color?: string;
   isDarkMode: boolean;
   onPress: SportsGamePress;
 }) {
-  const outcome = spread?.outcomes[participantIndex];
-
-  return (
-    <View style={styles.betButtons}>
-      {spread && outcome ? (
-        <BetButton
-          isDarkMode={isDarkMode}
-          key={outcome.tokenId}
-          liveTokenId={getPolymarketTokenId(outcome.tokenId, 'midpoint')}
-          fallbackPrice={outcome.priceUsd}
-          color={color}
-          scoreAdjustment={Number(outcome.scoreAdjustment)}
-          onPress={badgeColor =>
-            onPress(gameId, {
-              outcome: {
-                eventId: spread.eventId,
-                marketId: spread.marketId,
-                tokenId: outcome.tokenId,
-                outcomeIndex: outcome.outcomeIndex,
-              },
-              badgeColor,
-            })
-          }
-        />
-      ) : null}
-
-      {moneylineOutcome ? (
-        <BetButton
-          isDarkMode={isDarkMode}
-          key={moneylineOutcome.tokenId}
-          liveTokenId={getPolymarketTokenId(moneylineOutcome.tokenId, 'midpoint')}
-          fallbackPrice={moneylineOutcome.priceUsd}
-          color={color}
-          onPress={badgeColor => onPress(gameId, { outcome: moneylineOutcome, badgeColor })}
-        />
-      ) : (
-        <View style={styles.unavailable}>
-          <Text color="labelQuaternary" size="17pt" weight="heavy">
-            —
-          </Text>
-        </View>
-      )}
+  return moneylineOutcome ? (
+    <BetButton
+      isDarkMode={isDarkMode}
+      key={moneylineOutcome.tokenId}
+      liveTokenId={getPolymarketTokenId(moneylineOutcome.tokenId, 'midpoint')}
+      fallbackPrice={moneylineOutcome.priceUsd}
+      color={color}
+      onPress={badgeColor => onPress(gameId, { outcome: moneylineOutcome, badgeColor })}
+    />
+  ) : (
+    <View style={styles.unavailable}>
+      <Text color="labelQuaternary" size="17pt" weight="heavy">
+        —
+      </Text>
     </View>
   );
 });
@@ -517,23 +473,32 @@ const GameDrawRow = memo(function GameDrawRow({
 }) {
   const liveTokenId = tokenId ? getPolymarketTokenId(tokenId, 'midpoint') : undefined;
   const price = useStoreSharedValue(useLiveTokensStore, s => (liveTokenId ? s.tokens[liveTokenId]?.price : undefined));
+  const multiple = useDerivedValue(() => formatPayoutMultiple(price.value ?? fallbackPrice));
+  const multipleStyle = useAnimatedStyle(() => ({ display: multiple.value ? 'flex' : 'none' }));
 
   return (
     <View style={styles.drawRow}>
       <View style={styles.drawLabel}>
         <GameBadge isDarkMode={isDarkMode}>
-          <AnimatedText
-            align="center"
-            color="labelTertiary"
-            size="13pt"
-            weight="bold"
-            selector={price => {
-              'worklet';
-              return formatProbability(price.value ?? fallbackPrice);
-            }}
-          >
-            {price}
-          </AnimatedText>
+          <View style={styles.drawOdds}>
+            <AnimatedText
+              align="center"
+              color="labelTertiary"
+              size="13pt"
+              weight="bold"
+              selector={price => {
+                'worklet';
+                return formatProbability(price.value ?? fallbackPrice);
+              }}
+            >
+              {price}
+            </AnimatedText>
+            <Animated.View style={[styles.drawMultiple, multipleStyle]}>
+              <AnimatedText align="center" color="labelQuaternary" size="11pt" weight="bold">
+                {multiple}
+              </AnimatedText>
+            </Animated.View>
+          </View>
         </GameBadge>
         <Text color="labelQuaternary" size="13pt" weight="bold">
           {i18n.t(i18n.l.sports.chance_of_draw)}
@@ -599,14 +564,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderCurve: 'continuous',
   },
-  badgeBackground: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 8,
-    borderCurve: 'continuous',
-    overflow: 'hidden',
-  },
   darkBadge: { backgroundColor: white(0.07) },
-  lightBadge: { elevation: 4 },
+  lightBadge: { backgroundColor: globalColors.white100, elevation: 4 },
   dot: { opacity: 0.7 },
   row: {
     height: 52,
@@ -631,11 +590,6 @@ const styles = StyleSheet.create({
   },
   compactLogo: { width: 32, height: 28 },
   name: { flex: 1, gap: 8 },
-  betButtons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   unavailable: {
     width: 60,
     height: 40,
@@ -653,6 +607,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   drawLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  drawOdds: { flexDirection: 'row', alignItems: 'center' },
+  drawMultiple: { marginLeft: 4 },
   divider: { height: 2, paddingLeft: 2 },
   darkDivider: { flex: 1 },
   lightDivider: { marginRight: 8 },
