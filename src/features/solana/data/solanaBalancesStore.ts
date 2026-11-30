@@ -16,10 +16,9 @@ export const useSolanaBalancesAddress = createDerivedStore($ => {
   if (!enabled) return null;
   const walletId = $(useWalletsStore, state => state.selected?.id);
   if (!walletId) return null;
-  const address = $(useWalletsStore, state => state.accountAddress);
+  const normalizedEvmAddress = $(useWalletsStore, state => state.accountAddress.toLowerCase());
   const accounts = $(useWalletsStore, state => state.wallets[walletId]?.addresses);
-  const normalizedAddress = address.toLowerCase();
-  const account = accounts?.find(item => item.address.toLowerCase() === normalizedAddress);
+  const account = accounts?.find(item => item.address.toLowerCase() === normalizedEvmAddress);
   if (!account) return null;
   const accountId = solanaAccountId(walletId, account.index);
   return $(useAccountMetadataStore, state => state.accounts[accountId]?.address ?? null);
