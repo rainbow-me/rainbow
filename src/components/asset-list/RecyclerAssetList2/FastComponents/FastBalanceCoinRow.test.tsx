@@ -63,7 +63,6 @@ const balance: SolanaBalance = {
   name: 'USD Coin',
   symbol: 'USDC',
   amount: '2',
-  rawUnits: false,
   value: '2',
   iconUrl: 'https://example.com/usdc.png',
   relativeChange24h: 0,

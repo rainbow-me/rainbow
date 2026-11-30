@@ -148,7 +148,6 @@ describe('isolated Solana balances lifecycle', () => {
       name: 'Solana',
       symbol: 'SOL',
       amount: '1',
-      rawUnits: false,
       value: '100',
     };
     vi.mocked(fetchSolanaBalances).mockImplementation(async (_, currency) => {
@@ -212,7 +211,6 @@ it('isolates rows and updates list placement only for IDs or values', async () =
     name: 'Solana',
     symbol: 'SOL',
     amount: '1',
-    rawUnits: false,
     value: '100',
   };
   const bonk: SolanaBalance = {
@@ -221,7 +219,6 @@ it('isolates rows and updates list placement only for IDs or values', async () =
     name: 'Bonk',
     symbol: 'BONK',
     amount: '1000',
-    rawUnits: false,
     value: '1',
   };
   async function publish(balances: SolanaBalance[]) {
@@ -298,7 +295,6 @@ describe('Solana balance persistence', () => {
       name: 'Solana',
       symbol: 'SOL',
       amount: '1',
-      rawUnits: false,
       value: '100',
     };
     vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, balances: [balance], total: '100' });

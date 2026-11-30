@@ -22,7 +22,7 @@ const balanceSchema = z.object({
     name: z.string().optional(),
     symbol: z.string().optional(),
     iconUrl: z.string().optional(),
-    decimals: z.number().int().min(0).max(255).optional(),
+    decimals: z.number().int().min(0).max(255),
     price: z
       .object({
         value: z.number().finite().nonnegative().optional(),
@@ -50,7 +50,6 @@ export type SolanaBalance = {
   iconUrl?: string;
   relativeChange24h?: number;
   amount: string;
-  rawUnits: boolean;
   value: string | null;
 };
 export type SolanaBalances = {
@@ -84,9 +83,6 @@ export function parseSolanaBalances(response: unknown, address: string, currency
     const uniqueId: SolanaAssetId = `${reference}_${SOLANA_CHAIN_ID}`;
     if (ids.has(uniqueId)) throw new Error('Invalid Solana balance identity.');
     ids.add(uniqueId);
-    const native = namespace === 'native';
-    if (native && asset.decimals !== undefined && asset.decimals !== 9) throw new Error('Invalid SOL decimals.');
-    const decimals = native ? 9 : asset.decimals;
     const quantity = new BigNumber(item.quantity);
     if (quantity.isZero()) continue;
     // A zero value without a price is the backend's missing-price placeholder, not a valuation.
@@ -99,8 +95,7 @@ export function parseSolanaBalances(response: unknown, address: string, currency
       symbol: asset.symbol,
       iconUrl: asset.iconUrl || undefined,
       relativeChange24h: asset.price?.relativeChange24h,
-      amount: quantity.shiftedBy(-(decimals ?? 0)).toFixed(),
-      rawUnits: decimals === undefined,
+      amount: quantity.shiftedBy(-asset.decimals).toFixed(),
       value,
     });
   }

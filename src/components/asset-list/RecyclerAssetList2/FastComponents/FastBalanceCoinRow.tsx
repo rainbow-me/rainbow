@@ -128,7 +128,7 @@ const MemoizedSolanaBalanceCoinRow = React.memo(function SolanaBalanceCoinRow({
     name: balance.name,
     symbol: balance.symbol,
     icon_url: balance.iconUrl,
-    balance: { amount: balance.amount, display: `${balance.amount} ${balance.rawUnits ? 'base units' : balance.symbol || ''}` },
+    balance: { amount: balance.amount, display: `${balance.amount} ${balance.symbol || ''}` },
     native: {
       balance: { display: convertAmountToNativeDisplay(balance.value ?? '0', nativeCurrency) },
       change: balance.relativeChange24h?.toString(),

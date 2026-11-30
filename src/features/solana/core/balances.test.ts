@@ -12,6 +12,7 @@ const sol = {
   asset: {
     assetId: `${chain}/native:So11111111111111111111111111111111111111111`,
     chainId: chain,
+    decimals: 9,
   },
 };
 const usdc = {
@@ -34,8 +35,8 @@ describe('balances v2 boundary', () => {
       'USD'
     );
     expect(data.balances).toEqual([
-      expect.objectContaining({ name: label, symbol: label, amount: '0.003676013', value: null, rawUnits: false }),
-      expect.objectContaining({ name: label, symbol: label, amount: '0.179207', value: null, rawUnits: false }),
+      expect.objectContaining({ name: label, symbol: label, amount: '0.003676013', value: null }),
+      expect.objectContaining({ name: label, symbol: label, amount: '0.179207', value: null }),
     ]);
     expect(data.total).toBe('0');
   });
@@ -120,7 +121,7 @@ describe('balances v2 boundary', () => {
       { ...sol, quantity: '-1' },
       { ...sol, value: 'NaN' },
       { ...sol, asset: { ...sol.asset, chainId: 'eip155:1' } },
-      { ...sol, asset: { ...sol.asset, decimals: 6 } },
+      { ...sol, asset: { ...sol.asset, decimals: undefined } },
       { ...sol, asset: { ...sol.asset, assetId: `${chain}/token:invalid` } },
     ])
       expect(() => parseSolanaBalances(response([item]), address, 'USD')).toThrow();
@@ -128,7 +129,20 @@ describe('balances v2 boundary', () => {
     expect(() => parseSolanaBalances(response(), address, 'EUR')).toThrow();
     expect(() => solanaBalanceAccountId(accountId)).toThrow();
   });
-  it('does not guess unknown token decimals or prices', () => {
+  it.each([
+    [0, '1'],
+    [6, '0.000001'],
+    [9, '0.000000001'],
+    [24, '0.000000000000000000000001'],
+  ])('uses backend decimals %i for native and token balances', (decimals, amount) => {
+    const data = parseSolanaBalances(
+      response([sol, usdc].map(item => ({ ...item, quantity: '1', asset: { ...item.asset, decimals } }))),
+      address,
+      'USD'
+    );
+    expect(data.balances.map(balance => balance.amount)).toEqual([amount, amount]);
+  });
+  it('uses backend decimals for tokens with missing labels and prices', () => {
     const data = parseSolanaBalances(
       response([
         {
@@ -136,13 +150,14 @@ describe('balances v2 boundary', () => {
           asset: {
             assetId: `${chain}/token:${address}`,
             chainId: chain,
+            decimals: 6,
           },
         },
       ]),
       address,
       'USD'
     );
-    expect(data.balances[0]).toMatchObject({ name: undefined, symbol: undefined, amount: '179207', rawUnits: true, value: null });
+    expect(data.balances[0]).toMatchObject({ name: undefined, symbol: undefined, amount: '0.179207', value: null });
   });
 });
 
