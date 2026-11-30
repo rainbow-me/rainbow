@@ -94,3 +94,20 @@ RPC endpoints have not been supplied or verified.
 
 Reader bytecode is compiled from `internal/ContractReader.sol` with Solidity 0.8.30,
 optimizer runs 200, EVM Paris, and `metadata.bytecodeHash: 'none'`.
+
+## Running the invariant tests
+
+`yarn test src/features/simulation` runs the wallet accounting and permission cases
+without a node. To include the execution cases, start a disposable local Geth and
+run the same suite in a second terminal:
+
+```sh
+geth --dev --http --http.addr 127.0.0.1 --ipcdisable
+```
+
+```sh
+SIMULATION_GETH_RPC_URL=http://127.0.0.1:8545 yarn test src/features/simulation
+```
+
+The test simulates a token constructor against the dev chain; it does not fork a
+network, require a key, or broadcast a transaction. Stop Geth with Ctrl-C.
