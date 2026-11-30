@@ -91,7 +91,7 @@ On November 24, 2026, fresh balances returned SOL and BONK icon URLs hosted by `
 
 Solana matches the EVM user-assets store configuration: `staleTime: time.minutes(1)` and no explicit `cacheTime` (the installed stores library defaults to seven days). Forced refreshes still use `staleTime: 0`.
 
-Like EVM, Solana uses `setData` to retain processed balances separately from the expiring query cache. `balancesByAddress` holds the latest indexed balances, ordered list, total and currency for each Solana address. The standard store persistence writes this state to MMKV under `solanaBalances`, version 1; the stores library's built-in serializer restores nested Maps. Query bookkeeping is handled by the query store itself. No key material is included.
+Like EVM, Solana uses `setData` to retain processed balances separately from the expiring query cache. `balancesByAddressAndCurrency` holds the latest indexed balances, ordered list, total and currency for each `${address}-${currency}` key. Switching back to a fresh query restores its matching snapshot without refetching or hiding balances. The standard store persistence writes this state to MMKV under `solanaBalances`, version 1; the stores library's built-in serializer restores nested Maps. Query bookkeeping is handled by the query store itself. No key material is included.
 
 After restarting, saved balances are available immediately while the store refreshes. A failed refresh preserves them, even after query-cache expiry. The selected address, currency, feature flag and wallet eligibility still gate display; a successful response replaces the saved balances, including an empty response. The existing EVM storage and fetch paths are unchanged.
 

@@ -73,7 +73,7 @@ beforeEach(() => {
     },
   });
   vi.mocked(fetchSolanaBalances).mockReset().mockResolvedValue(data);
-  useSolanaBalancesStore.setState({ balancesByAddress: {}, queryCache: {}, lastFetchedAt: null });
+  useSolanaBalancesStore.setState({ balancesByAddressAndCurrency: {}, queryCache: {}, lastFetchedAt: null });
   unsubscribe = useSolanaWalletBalances.subscribe(() => undefined);
 });
 afterEach(() => {
@@ -99,7 +99,7 @@ describe('isolated Solana balances lifecycle', () => {
       rejectRequest = reject;
     });
     vi.mocked(fetchSolanaBalances).mockReturnValue(pending);
-    useSolanaBalancesStore.setState({ balancesByAddress: {}, queryCache: {}, lastFetchedAt: null });
+    useSolanaBalancesStore.setState({ balancesByAddressAndCurrency: {}, queryCache: {}, lastFetchedAt: null });
     const request = useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
     expect(useSolanaWalletBalances.getState().isLoading).toBe(true);
     expect(useSolanaWalletBalances.getState().data).toBeNull();
@@ -136,6 +136,41 @@ describe('isolated Solana balances lifecycle', () => {
     userAssetsStoreManager.setState({ currency: 'EUR' });
     expect(useSolanaWalletBalances.getState().data).toBeNull();
     expect(useSolanaBalanceList.getState()).toEqual([]);
+  });
+  it('restores cached USD balances after USD → EUR → USD within the freshness window without refetching', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const balance: SolanaBalance = {
+      assetId: 'sol',
+      uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
+      name: 'Solana',
+      symbol: 'SOL',
+      amount: '1',
+      rawUnits: false,
+      value: '100',
+    };
+    vi.mocked(fetchSolanaBalances).mockImplementation(async (_, currency) => {
+      const value = currency === 'USD' ? '100' : '90';
+      return { ...data, currency, total: value, balances: [{ ...balance, value }] };
+    });
+    await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
+    expect(useSolanaWalletBalances.getState().data?.total).toBe('100');
+    const callsBeforeSwitch = vi.mocked(fetchSolanaBalances).mock.calls.length;
+
+    userAssetsStoreManager.setState({ currency: 'EUR' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(useSolanaWalletBalances.getState().data?.total).toBe('90');
+    expect(selectSolanaBalance(useSolanaWalletBalances.getState(), balance.uniqueId)?.value).toBe('90');
+    expect(fetchSolanaBalances).toHaveBeenCalledTimes(callsBeforeSwitch + 1);
+
+    userAssetsStoreManager.setState({ currency: 'USD' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(useSolanaWalletBalances.getState().data?.total).toBe('100');
+    expect(selectSolanaBalance(useSolanaWalletBalances.getState(), balance.uniqueId)?.value).toBe('100');
+    expect(useSolanaBalanceList.getState()).toEqual([{ uniqueId: balance.uniqueId, value: '100' }]);
+    expect(fetchSolanaBalances).toHaveBeenCalledTimes(callsBeforeSwitch + 1);
   });
   it('makes no requests while flag-off, even through manual fetch, and clears visible holdings', async () => {
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
@@ -272,13 +307,13 @@ describe('Solana balance persistence', () => {
     if (!name || !storage) throw new Error('Solana balance persistence is not configured');
     await vi.advanceTimersByTimeAsync(5000);
     const saved = await storage.getItem(name);
-    expect(saved?.state.balancesByAddress[address].balances).toBeInstanceOf(Map);
-    expect(saved?.state.balancesByAddress[address].balances.get(balance.uniqueId)).toEqual(balance);
-    expect(saved?.state.balancesByAddress[address].balances.get(balance.uniqueId)).not.toBe(balance);
+    expect(saved?.state.balancesByAddressAndCurrency[`${address}-USD`].balances).toBeInstanceOf(Map);
+    expect(saved?.state.balancesByAddressAndCurrency[`${address}-USD`].balances.get(balance.uniqueId)).toEqual(balance);
+    expect(saved?.state.balancesByAddressAndCurrency[`${address}-USD`].balances.get(balance.uniqueId)).not.toBe(balance);
 
     vi.setSystemTime(Date.now() + 8 * 24 * 60 * 60 * 1000);
     unsubscribe();
-    useSolanaBalancesStore.setState({ balancesByAddress: {}, queryCache: {}, lastFetchedAt: null });
+    useSolanaBalancesStore.setState({ balancesByAddressAndCurrency: {}, queryCache: {}, lastFetchedAt: null });
     expect(useSolanaWalletBalances.getState().data).toBeNull();
     await storage.setItem(name, { ...useSolanaBalancesStore.getState(), ...saved?.state }, version);
     await vi.advanceTimersByTimeAsync(5000);
@@ -322,7 +357,7 @@ describe('Solana balance persistence', () => {
     await vi.advanceTimersByTimeAsync(5000);
     const saved = await storage.getItem(name);
     unsubscribe();
-    useSolanaBalancesStore.setState({ balancesByAddress: {}, queryCache: {}, lastFetchedAt: null });
+    useSolanaBalancesStore.setState({ balancesByAddressAndCurrency: {}, queryCache: {}, lastFetchedAt: null });
     await storage.setItem(name, { ...useSolanaBalancesStore.getState(), ...saved?.state }, version);
     await vi.advanceTimersByTimeAsync(5000);
     await useSolanaBalancesStore.persist.rehydrate();
