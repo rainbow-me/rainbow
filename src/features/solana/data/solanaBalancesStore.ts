@@ -49,7 +49,6 @@ export const useSolanaBalancesStore = createQueryStore<
     },
     enabled: $ => !!$(useSolanaBalancesAddress),
     fetcher: (params, abortController) => {
-      // Manual fetches must obey the same flag/account gate as automatic fetches.
       if (!params.address || params.address !== useSolanaBalancesAddress.getState()) return Promise.resolve(null);
       return fetchSolanaBalances(params.address, params.currency, abortController);
     },
