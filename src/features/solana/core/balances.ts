@@ -2,31 +2,29 @@ import BigNumber from 'bignumber.js';
 import { z } from 'zod';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
+import { logger, RainbowError } from '@/logger';
 
-import { isSolanaAddress } from './address';
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from './chainId';
 
 export function solanaBalanceAccountId(address: string): string {
-  if (!isSolanaAddress(address)) throw new Error('Invalid Solana balances address.');
   return `${SOLANA_MAINNET_CHAIN}:${address}`;
 }
 
-const decimal = z.string().regex(/^\d+(\.\d+)?$/);
 const balanceSchema = z.object({
   accountId: z.string(),
-  quantity: z.string().regex(/^\d+$/),
-  value: decimal.optional(),
+  quantity: z.string(),
+  value: z.string().optional(),
   asset: z.object({
     assetId: z.string(),
     chainId: z.string(),
     name: z.string().optional(),
     symbol: z.string().optional(),
     iconUrl: z.string().optional(),
-    decimals: z.number().int().min(0).max(255),
+    decimals: z.number(),
     price: z
       .object({
-        value: z.number().finite().nonnegative().optional(),
-        relativeChange24h: z.number().finite().optional(),
+        value: z.number().optional(),
+        relativeChange24h: z.number().optional(),
       })
       .nullish(),
   }),
@@ -60,26 +58,20 @@ export type SolanaBalances = {
 };
 
 export function parseSolanaBalances(response: unknown, address: string, currency: string): SolanaBalances {
-  const accountId = solanaBalanceAccountId(address);
   const parsed = responseSchema.parse(response);
-  if (parsed.metadata.currency.toUpperCase() !== currency.toUpperCase()) throw new Error('Balances currency mismatch.');
-  if (parsed.result.failedQueries.length || parsed.errors.length) throw new Error('Solana balances could not be refreshed.');
+  if (parsed.result.failedQueries.length || parsed.errors.length) {
+    logger.error(new RainbowError('[solanaBalances]: Failed to fetch some balances'), {
+      errors: parsed.errors,
+      failedQueries: parsed.result.failedQueries,
+    });
+  }
   const balances: SolanaBalance[] = [];
   let total = new BigNumber(0);
   for (const item of parsed.result.balances) {
     const { asset } = item;
     const prefix = `${SOLANA_MAINNET_CHAIN}/`;
-    const [namespace, reference, extra] = asset.assetId.slice(prefix.length).split(':');
-    if (
-      item.accountId !== accountId ||
-      asset.chainId !== SOLANA_MAINNET_CHAIN ||
-      !asset.assetId.startsWith(prefix) ||
-      !['native', 'token'].includes(namespace) ||
-      extra !== undefined ||
-      !isSolanaAddress(reference)
-    )
-      throw new Error('Invalid Solana balance identity.');
-    const uniqueId: SolanaAssetId = `${reference}_${SOLANA_CHAIN_ID}`;
+    const [, reference] = asset.assetId.slice(prefix.length).split(':');
+    const uniqueId = `${reference}_${SOLANA_CHAIN_ID}` as SolanaAssetId;
     const quantity = new BigNumber(item.quantity);
     // A zero value without a price is the backend's missing-price placeholder, not a valuation.
     const value = item.value !== undefined && (new BigNumber(item.value).gt(0) || (asset.price?.value ?? 0) > 0) ? item.value : null;
