@@ -4564,7 +4564,7 @@ PODS:
     - SocketRocket
     - Yoga
   - RNInputMask (4.1.0)
-  - RNInteractionPrimitives (0.6.0):
+  - RNInteractionPrimitives (0.6.3):
     - boost
     - DoubleConversion
     - fast_float
@@ -5660,7 +5660,7 @@ SPEC CHECKSUMS:
   RNFS: 3557d4b8e51925b011e787094600d6e05dca414e
   RNGestureHandler: 8f419c0cb781bcb722f7118e7c177a313278fa5c
   RNInputMask: 815461ebdf396beb62cf58916c35cf6930adb991
-  RNInteractionPrimitives: 914f95fded5572e243f1f0975ab00a110fea92a5
+  RNInteractionPrimitives: 02e3fa04f0188b375a7aaf9fede3a4bf6c246158
   RNKeychain: d9571527e40c1616307e6d213628b266fee8485b
   RNNotifee: 8768d065bf1e2f9f8f347b4bd79147431c7eacd6
   RNOS: 5589ece6158813d4a9b7e098c8cbd35162f63fae
