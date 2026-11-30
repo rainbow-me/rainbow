@@ -128,7 +128,7 @@ const MemoizedSolanaBalanceCoinRow = React.memo(function SolanaBalanceCoinRow({
     name: balance.name,
     symbol: balance.symbol,
     icon_url: balance.iconUrl,
-    balance: { amount: balance.amount, display: `${balance.amount} ${balance.rawUnits ? 'base units' : balance.symbol}` },
+    balance: { amount: balance.amount, display: `${balance.amount} ${balance.rawUnits ? 'base units' : balance.symbol || ''}` },
     native: {
       balance: { display: convertAmountToNativeDisplay(balance.value ?? '0', nativeCurrency) },
       change: balance.relativeChange24h?.toString(),
@@ -148,7 +148,10 @@ const MemoizedSolanaBalanceCoinRow = React.memo(function SolanaBalanceCoinRow({
   );
 });
 
-type BalanceCoinRowAsset = Pick<ParsedAddressAsset, 'chainId' | 'name' | 'symbol' | 'icon_url' | 'colors' | 'balance' | 'native' | 'price'>;
+type BalanceCoinRowAsset = Pick<ParsedAddressAsset, 'chainId' | 'icon_url' | 'colors' | 'balance' | 'native' | 'price'> & {
+  name?: string;
+  symbol?: string;
+};
 
 const BalanceCoinRowContent = React.memo(function BalanceCoinRowContent({
   uniqueId,
