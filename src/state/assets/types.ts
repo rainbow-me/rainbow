@@ -90,6 +90,12 @@ export type Asset = {
   transferable: boolean;
   probableSpam?: boolean;
   creationDate?: string;
+  assetClass?: 'ASSET_CLASS_CRYPTO' | 'ASSET_CLASS_STABLECOIN' | 'ASSET_CLASS_TOKENIZED_EQUITY';
+  underlyingAsset?: {
+    name: string;
+    ticker?: string;
+    iconUrl?: string;
+  };
   colors: {
     primary: string;
     fallback?: string;

@@ -1,6 +1,7 @@
 import type { Address } from 'viem';
 
 import { type SearchAsset } from '@/__swaps__/types/search';
+import { type UnderlyingStock } from '@/entities/tokens';
 import { type ChainId, type ChainName } from '@/features/network/types/backendNetworks';
 import type { ETH_ADDRESS } from '@/references/constants';
 import { type ResponseByTheme } from '@/theme/types';
@@ -51,6 +52,7 @@ export interface ParsedAsset {
   icon_url?: string;
   type?: AssetType;
   smallBalance?: boolean;
+  underlyingStock?: UnderlyingStock;
   standard?: 'erc-721' | 'erc-1155';
   networks?: AssetApiResponse['networks'];
   bridging?: {

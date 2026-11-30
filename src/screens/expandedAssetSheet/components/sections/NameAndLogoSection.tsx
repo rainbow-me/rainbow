@@ -7,18 +7,26 @@ import { RainbowCoinEffect } from '@/components/rainbow-coin-effect/RainbowCoinE
 import { Box, Text, TextShadow, useColorMode } from '@/design-system';
 import { RAINBOW_COIN_EFFECT } from '@/features/config/constants/experimental';
 import { useExperimentalFlag } from '@/features/config/hooks/experimentalHooks';
+import * as i18n from '@/languages';
 
 import { useExpandedAssetSheetContext } from '../../context/ExpandedAssetSheetContext';
+import { type AssetClassification } from '../../utils/assetClassification';
 import { AssetContextMenu } from '../AssetContextMenu';
 
 const PILL_ENTERING = FadeIn.duration(160);
 
 export const NameAndLogoSection = memo(function NameAndLogoSection() {
-  const { basicAsset: asset, isRainbowToken, accentColors, assetClassification } = useExpandedAssetSheetContext();
+  const { basicAsset: asset, accountAsset, isRainbowToken, accentColors, assetClassification } = useExpandedAssetSheetContext();
   const shouldUseRainbowCoinEffect = useExperimentalFlag(RAINBOW_COIN_EFFECT);
   const { isDarkMode } = useColorMode();
-  const name = assetClassification?.header?.name ?? asset.name;
-  const iconUrl = assetClassification?.header?.iconUrl ?? asset.iconUrl;
+  // A held stock is already known from the wallet's balances: use it until the token metadata arrives,
+  // or if it fails, so the header doesn't change on load and matches the wallet row
+  const stock = accountAsset?.underlyingStock;
+  const classification: Pick<AssetClassification, 'header' | 'label'> | undefined =
+    assetClassification ?? (stock ? { header: stock, label: i18n.t(i18n.l.expanded_state.asset_type.stock_label) } : undefined);
+  const name = classification?.header?.name ?? asset.name;
+  const iconUrl = classification?.header?.iconUrl ?? asset.iconUrl;
+  const label = classification?.label;
 
   return (
     <Box gap={20}>
@@ -51,7 +59,7 @@ export const NameAndLogoSection = memo(function NameAndLogoSection() {
             </Text>
           </TextShadow>
         </Box>
-        {assetClassification && (
+        {label && (
           <Animated.View entering={PILL_ENTERING}>
             <Box
               paddingHorizontal="6px"
@@ -64,7 +72,7 @@ export const NameAndLogoSection = memo(function NameAndLogoSection() {
               borderColor={{ custom: accentColors.opacity6 }}
             >
               <Text align="center" color={{ custom: isDarkMode ? accentColors.opacity56 : accentColors.color }} size="15pt" weight="heavy">
-                {assetClassification.label}
+                {label}
               </Text>
             </Box>
           </Animated.View>
