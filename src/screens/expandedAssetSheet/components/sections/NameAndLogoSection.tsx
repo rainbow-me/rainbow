@@ -18,7 +18,8 @@ export const NameAndLogoSection = memo(function NameAndLogoSection() {
   const { basicAsset: asset, accountAsset, isRainbowToken, accentColors, assetClassification } = useExpandedAssetSheetContext();
   const shouldUseRainbowCoinEffect = useExperimentalFlag(RAINBOW_COIN_EFFECT);
   const { isDarkMode } = useColorMode();
-  // The wallet's balances know a held stock before the token metadata arrives, and when it fails, so the title matches the wallet row
+  // A held stock is already known from the wallet's balances: use it until the token metadata arrives,
+  // or if it fails, so the header doesn't change on load and matches the wallet row
   const stock = accountAsset?.underlyingStock;
   const classification =
     assetClassification ?? (stock ? { header: stock, label: i18n.t(i18n.l.expanded_state.asset_type.stock_label) } : undefined);
