@@ -6,7 +6,6 @@ import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { getSolanaAccount, useAccountMetadataStore } from '@/features/wallet/data/stores/accountMetadataStore';
 import { time } from '@/framework/core/utils/time';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
-import { useConnectedToAnvilStore } from '@/state/connectedToAnvil';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { deepEqual } from '@/worklets/comparisons';
 
@@ -14,10 +13,9 @@ import { fetchSolanaBalances } from './fetchSolanaBalances';
 
 export const useSolanaBalancesAddress = createDerivedStore($ => {
   const enabled = $(useIsSolanaEnabled);
-  const anvil = $(useConnectedToAnvilStore, state => state.connectedToAnvil);
   const state = $(useWalletsStore);
   $(useAccountMetadataStore, state => state.accounts);
-  if (!enabled || anvil || !state.selected) return null;
+  if (!enabled || !state.selected) return null;
   const wallet = state.wallets[state.selected.id];
   const account = wallet?.addresses.find(item => item.address.toLowerCase() === state.accountAddress.toLowerCase());
   return account ? (getSolanaAccount(state.selected.id, account.index)?.address ?? null) : null;
