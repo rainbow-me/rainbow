@@ -2,6 +2,7 @@ import { PLATFORM_API_KEY, PLATFORM_BASE_URL } from 'react-native-dotenv';
 
 import { parseSolanaBalances, solanaBalanceAccountId } from '@/features/solana/core/balances';
 import { RainbowFetchClient } from '@/framework/data/http/rainbowFetch';
+import { logger, RainbowError } from '@/logger';
 
 // Independent of the existing v1 client and its production consumers.
 const client = new RainbowFetchClient({
@@ -10,13 +11,18 @@ const client = new RainbowFetchClient({
 });
 
 export async function fetchSolanaBalances(address: string, currency: string, abortController: AbortController | null) {
-  const { data } = await client.post<unknown>(
-    '/balances/GetBalances',
-    {
-      accounts: [solanaBalanceAccountId(address)],
-      currency,
-    },
-    { abortController }
-  );
-  return parseSolanaBalances(data, address, currency);
+  try {
+    const { data } = await client.post<unknown>(
+      '/balances/GetBalances',
+      {
+        accounts: [solanaBalanceAccountId(address)],
+        currency,
+      },
+      { abortController }
+    );
+    return parseSolanaBalances(data, address, currency);
+  } catch (error) {
+    logger.error(new RainbowError('[solanaBalances]: Failed to fetch balances', error));
+  }
+  return null;
 }

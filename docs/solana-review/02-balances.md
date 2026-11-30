@@ -43,13 +43,13 @@ This guide and its listed implementation/configuration/test files define this la
 
 ## Current-develop compatibility
 
-The newer HTTP client forwards cancellation through its own signal; tests now verify cancellation behavior rather than signal identity. Stores 0.13 rebuilds unlocked derived dependencies; the balances view has unconditional dependencies, so it locks them to retain the query subscription and avoid immediate refetch on failed refresh. The regression checks preserved data/query errors and one new request per forced refresh.
+The newer HTTP client forwards cancellation through its own signal; tests now verify cancellation behavior rather than signal identity. Stores 0.13 rebuilds unlocked derived dependencies; the balances view has unconditional dependencies, so it locks them to retain the query subscription and avoid immediate refetch on failed refresh. The regression checks preserved data and one new request per forced refresh.
 
 Validation: 25 focused tests, TypeScript and dependency checks passed. Native rendering checks remain pending.
 
 Balance requests use the shared Solana feature gate regardless of store installation. The regression verifies an enabled store build can fetch and that disabling the flag blocks further requests and hides holdings.
 
-Solana loading participates in the existing wallet asset-list skeleton behavior. There is no Solana-specific loading/error text row. Failed refreshes retain matching cached balances; request errors and pull-to-refresh retry remain available in the query layer.
+Solana loading participates in the existing wallet asset-list skeleton behavior. There is no Solana-specific loading/error text row. Fetch and parsing errors are logged and return null, matching EVM. These failures preserve matching cached balances, count as successful queries for freshness, and do not trigger query retries; pull-to-refresh can force another request.
 
 Solana recycler items carry asset IDs, matching the EVM row contract. The query transform indexes each fetched response as a `balances` map keyed by case-sensitive `uniqueId`, alongside an `orderedBalances` list of IDs and values for placement. Rows use map lookups. A derived store exposes the ordered list and preserves its array reference when those fields are equal. Like EVM, `setData` retains both structures in persisted asset state, keyed by address and gated by the current currency. The list reads that stored array directly; memoized rows subscribe to their own flat balance record with shallow equality and receive currency from the existing recycler state. Equal values in fresh responses do not invalidate unrelated row subscriptions.
 
