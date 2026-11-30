@@ -86,17 +86,20 @@ describe('isolated Solana balances lifecycle', () => {
     expect(fetchSolanaBalances).toHaveBeenCalledWith(address, 'USD', expect.any(AbortController));
     expect(useSolanaWalletBalances.getState().data?.total).toBe('1.25');
     const callsBeforeFailure = vi.mocked(fetchSolanaBalances).mock.calls.length;
-    vi.mocked(fetchSolanaBalances).mockRejectedValue(new Error('upstream failed'));
+    vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
     expect(useSolanaWalletBalances.getState().data?.total).toBe('1.25');
     expect(useSolanaWalletBalances.getState().isLoading).toBe(false);
-    expect(useSolanaBalancesStore.getState().status).toBe('error');
+    expect(useSolanaBalancesStore.getState().status).toBe('success');
+    expect(useSolanaBalancesStore.getState().error).toBeNull();
+    expect(useSolanaBalancesStore.getState().isStale()).toBe(false);
+    await useSolanaBalancesStore.getState().fetch();
     expect(fetchSolanaBalances).toHaveBeenCalledTimes(callsBeforeFailure + 1);
   });
   it('reports initial loading and stops loading after an initial failure', async () => {
-    let rejectRequest: (error: Error) => void = () => undefined;
-    const pending = new Promise<SolanaBalances>((_, reject) => {
-      rejectRequest = reject;
+    let completeRequest: (value: null) => void = () => undefined;
+    const pending = new Promise<null>(resolve => {
+      completeRequest = resolve;
     });
     vi.mocked(fetchSolanaBalances).mockReturnValue(pending);
     useSolanaBalancesStore.setState({ balancesByAddressAndCurrency: {}, queryCache: {}, lastFetchedAt: null });
@@ -104,7 +107,7 @@ describe('isolated Solana balances lifecycle', () => {
     expect(useSolanaWalletBalances.getState().isLoading).toBe(true);
     expect(useSolanaWalletBalances.getState().data).toBeNull();
     expect(useSolanaBalanceList.getState()).toEqual([]);
-    rejectRequest(new Error('upstream failed'));
+    completeRequest(null);
     await request;
     expect(useSolanaWalletBalances.getState().isLoading).toBe(false);
     expect(useSolanaWalletBalances.getState().data).toBeNull();
@@ -317,7 +320,7 @@ describe('Solana balance persistence', () => {
     expect(selectSolanaBalance(useSolanaWalletBalances.getState(), balance.uniqueId)).toEqual(balance);
     expect(useSolanaBalanceList.getState()).toEqual([{ uniqueId: balance.uniqueId, value: '100' }]);
 
-    vi.mocked(fetchSolanaBalances).mockClear().mockRejectedValue(new Error('offline'));
+    vi.mocked(fetchSolanaBalances).mockClear().mockResolvedValue(null);
     onTestFinished(useSolanaWalletBalances.subscribe(() => undefined));
     await vi.waitFor(() => expect(fetchSolanaBalances).toHaveBeenCalledWith(address, 'USD', expect.any(AbortController)));
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
@@ -331,6 +334,7 @@ describe('Solana balance persistence', () => {
     expect(useSolanaWalletBalances.getState().data).toBeNull();
     vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, balances: [], total: '0' });
     flags.setState(true, true);
+    await vi.waitFor(() => expect(useSolanaBalancesAddress.getState()).toBe(address));
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
     await vi.waitFor(() => expect(useSolanaWalletBalances.getState().data?.total).toBe('0'));
     expect(useSolanaBalanceList.getState()).toEqual([]);
@@ -358,7 +362,7 @@ describe('Solana balance persistence', () => {
     await vi.advanceTimersByTimeAsync(5000);
     await useSolanaBalancesStore.persist.rehydrate();
     expect(useSolanaWalletBalances.getState().data?.total).toBe('2');
-    vi.mocked(fetchSolanaBalances).mockRejectedValue(new Error('offline'));
+    vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
     onTestFinished(useSolanaWalletBalances.subscribe(() => undefined));
     useAccountMetadataStore.setState({ accounts: mappings });
     expect(useSolanaWalletBalances.getState().data?.total).toBe('1.25');
