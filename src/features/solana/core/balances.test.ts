@@ -40,8 +40,8 @@ describe('balances v2 boundary', () => {
       'USD'
     );
     expect(data.balances).toEqual([
-      expect.objectContaining({ name: label, symbol: label, amount: '0.003676013', value: null }),
-      expect.objectContaining({ name: label, symbol: label, amount: '0.179207', value: null }),
+      expect.objectContaining({ name: label, symbol: label, amount: '0.003676013', value: '0' }),
+      expect.objectContaining({ name: label, symbol: label, amount: '0.179207', value: '0' }),
     ]);
     expect(data.total).toBe('0');
   });
@@ -98,7 +98,7 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances[0]).toMatchObject({ iconUrl: '', relativeChange24h: 0, value: null });
+    expect(data.balances[0]).toMatchObject({ iconUrl: '', relativeChange24h: 0, value: '0' });
     expect(data.balances[1]).toMatchObject({ iconUrl: undefined, relativeChange24h: undefined });
   });
   it('uses exact quantities and sums only available valuations', () => {
@@ -167,11 +167,12 @@ describe('balances v2 boundary', () => {
     );
     expect(data.balances.map(balance => balance.amount)).toEqual([amount, amount]);
   });
-  it('uses backend decimals for tokens with missing labels and prices', () => {
+  it('uses backend decimals and preserves missing labels, prices, and valuations', () => {
     const data = parseSolanaBalances(
       response([
         {
           ...usdc,
+          value: undefined,
           asset: {
             assetId: `${chain}/token:${address}`,
             chainId: chain,
@@ -182,7 +183,8 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances[0]).toMatchObject({ name: undefined, symbol: undefined, amount: '0.179207', value: null });
+    expect(data.total).toBe('0');
+    expect(data.balances[0]).toMatchObject({ name: undefined, symbol: undefined, amount: '0.179207', value: undefined });
   });
 });
 
