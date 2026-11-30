@@ -42,12 +42,11 @@ export const SimulatedEventRow = ({ amount, asset, eventType, price }: Simulated
     const nftFallbackSymbol = parseFloat(amount) > 1 ? 'NFTs' : 'NFT';
     const assetDisplayName =
       asset?.type === TransactionAssetType.Nft ? asset?.name || asset?.symbol || nftFallbackSymbol : asset?.symbol || asset?.name;
-    const shortenedDisplayName = assetDisplayName.length > 12 ? `${assetDisplayName.slice(0, 12).trim()}…` : assetDisplayName;
 
     const displayAmount =
       asset?.decimals === 0
-        ? `${amount}${shortenedDisplayName ? ' ' + shortenedDisplayName : ''}`
-        : convertRawAmountToBalance(amount, { decimals: asset?.decimals || 18, symbol: shortenedDisplayName }, 3, true).display;
+        ? `${amount}${assetDisplayName ? ' ' + assetDisplayName : ''}`
+        : convertRawAmountToBalance(amount, { decimals: asset?.decimals || 18, symbol: assetDisplayName }, 3, true).display;
 
     const unlimitedApproval = `${i18n.t(i18n.l.walletconnect.simulation.simulation_card.event_row.unlimited)} ${asset?.symbol}`;
 
@@ -65,21 +64,21 @@ export const SimulatedEventRow = ({ amount, asset, eventType, price }: Simulated
 
   return (
     <Box justifyContent="center" height={{ custom: CARD_ROW_HEIGHT }} width="full">
-      <Inline alignHorizontal="justify" alignVertical="center" space="20px" wrap={false}>
+      <Inline alignHorizontal="justify" alignVertical="center" space="12px" wrap={false}>
         <Inline alignVertical="center" space="12px" wrap={false}>
           <EventIcon eventType={eventType} />
           <Inline alignVertical="bottom" space="6px" wrap={false}>
-            <Text color="label" size="17pt" weight="bold">
+            <Text color="label" numberOfLines={1} size="17pt" weight="bold">
               {eventInfo.label}
             </Text>
             {showUSD && (
-              <Text color="labelQuaternary" size="13pt" weight="bold">
+              <Text color="labelQuaternary" numberOfLines={1} size="13pt" weight="bold">
                 {formattedPrice}
               </Text>
             )}
           </Inline>
         </Inline>
-        <Inline alignVertical="center" space={{ custom: 7 }} wrap={false}>
+        <Box flexDirection="row" alignItems="center" flexShrink={1} gap={7}>
           <Bleed vertical="6px">
             {asset?.type !== TransactionAssetType.Nft ? (
               <RainbowCoinIcon
@@ -94,10 +93,12 @@ export const SimulatedEventRow = ({ amount, asset, eventType, price }: Simulated
               <Image source={{ uri: url }} style={{ borderRadius: 4.5, height: 16, width: 16 }} />
             )}
           </Bleed>
-          <Text align="right" color={eventInfo.textColor} numberOfLines={1} size="17pt" weight="bold">
-            {formattedAmount}
-          </Text>
-        </Inline>
+          <Box flexShrink={1}>
+            <Text align="right" color={eventInfo.textColor} numberOfLines={1} size="17pt" weight="bold">
+              {formattedAmount}
+            </Text>
+          </Box>
+        </Box>
       </Inline>
     </Box>
   );

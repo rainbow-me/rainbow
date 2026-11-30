@@ -3072,6 +3072,11 @@
             "malicious": "Signing this transaction could result in losing access to everything in your wallet."
           },
           "event_row": {
+            "all": "All",
+            "base_units": "%{amount} base units",
+            "reduce_approval_to": "Reduce approval to",
+            "approval_unavailable": "Approval unavailable: %{asset}",
+            "balance_unavailable": "Balance change unavailable: %{asset}",
             "unlimited": "Unlimited",
             "types": {
               "send": "Send",

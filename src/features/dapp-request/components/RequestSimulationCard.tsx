@@ -23,6 +23,7 @@ import {
 import { EventIcon, IconContainer } from '@/components/Transactions/TransactionIcons';
 import { Box, Inline, Stack, Text } from '@/design-system';
 import { type TextColor } from '@/design-system/color/palettes';
+import type { NativeCurrencyKey } from '@/features/currency/types';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import {
@@ -32,6 +33,8 @@ import {
 } from '@/graphql/__generated__/metadataPOST';
 import * as i18n from '@/languages';
 
+import type { SimulationRow as Row } from '../data/simulationAssets';
+import { SimulationRow } from '../ui/SimulationRow';
 import { SimulatedEventRow } from './SimulatedEventRow';
 
 interface RequestSimulationCardProps {
@@ -42,6 +45,8 @@ interface RequestSimulationCardProps {
   txSimulationApiError: unknown;
   isPersonalSignRequest: boolean;
   noChanges: boolean;
+  rows: Row[] | undefined;
+  currency: NativeCurrencyKey;
   simulation: TransactionSimulationResult | undefined;
   simulationError: TransactionErrorType | undefined;
   simulationScanResult: TransactionScanResultType | undefined;
@@ -56,6 +61,8 @@ export const RequestSimulationCard = ({
   txSimulationApiError,
   isPersonalSignRequest,
   noChanges,
+  rows,
+  currency,
   simulation,
   simulationError,
   simulationScanResult,
@@ -101,6 +108,8 @@ export const RequestSimulationCard = ({
   const renderSimulationEventRows = useMemo(() => {
     if (isBalanceEnough === false) return null;
 
+    if (rows) return rows.map((row, index) => <SimulationRow key={index} row={row} currency={currency} />);
+
     return (
       <>
         {simulation?.approvals?.map(change => {
@@ -137,7 +146,7 @@ export const RequestSimulationCard = ({
         })}
       </>
     );
-  }, [isBalanceEnough, simulation]);
+  }, [rows, currency, isBalanceEnough, simulation]);
 
   const titleColor: TextColor = useMemo(() => {
     if (isLoading) {
@@ -197,9 +206,9 @@ export const RequestSimulationCard = ({
       return false;
     }
     const shouldExpandOnLoad =
-      isBalanceEnough === false || (!isEmpty(simulation) && !noChanges) || !!simulationError || !!txSimulationApiError;
+      isBalanceEnough === false || !!rows?.length || (!isEmpty(simulation) && !noChanges) || !!simulationError || !!txSimulationApiError;
     return shouldExpandOnLoad;
-  }, [isBalanceEnough, isLoading, isPersonalSignRequest, noChanges, simulation, simulationError, txSimulationApiError]);
+  }, [rows, isBalanceEnough, isLoading, isPersonalSignRequest, noChanges, simulation, simulationError, txSimulationApiError]);
 
   return (
     <FadedScrollCard
@@ -215,7 +224,7 @@ export const RequestSimulationCard = ({
             {!isLoading &&
             (simulationError ||
               isBalanceEnough === false ||
-              (!txSimulationApiError && simulationScanResult !== TransactionScanResultType.Ok)) ? (
+              (!txSimulationApiError && simulationScanResult && simulationScanResult !== TransactionScanResultType.Ok)) ? (
               <EventIcon
                 eventType={
                   simulationScanResult && simulationScanResult !== TransactionScanResultType.Ok

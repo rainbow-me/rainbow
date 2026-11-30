@@ -5,6 +5,7 @@ import { isAddress } from '@ethersproject/address';
 import { type Transaction } from '@ethersproject/transactions';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { toChecksumAddress } from 'ethereumjs-util';
+import { uniqueId } from 'lodash';
 import { AnimatePresence, MotiView } from 'moti';
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
@@ -29,6 +30,7 @@ import { type ParsedAddressAsset } from '@/entities/tokens';
 import { TransactionStatus, type NewTransaction } from '@/entities/transactions';
 import { SigningQueryProvider } from '@/features/dapp-request/ui/SigningQueryProvider';
 import { useSigningDapp } from '@/features/dapp-request/ui/useSigningDapp';
+import { useSimulation } from '@/features/dapp-request/ui/useSimulation';
 import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import { useCalculateGasLimit } from '@/features/gas/hooks/useCalculateGasLimit';
 import useGas from '@/features/gas/hooks/useGas';
@@ -47,7 +49,6 @@ import { sendTransaction, signPersonalMessage, signTransaction, signTypedDataMes
 import { useNavigation } from '@/navigation/Navigation';
 import type Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
-import { useSimulation } from '@/resources/transactions/transactionSimulation';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { addNewTransaction } from '@/state/pendingTransactions/addNewTransaction';
 import { executeFn, TimeToSignOperation } from '@/state/performance/performance';
@@ -66,6 +67,7 @@ import { useNonceForDisplay } from '../hooks/useNonceForDisplay';
 import { useTransactionSubmission } from '../hooks/useSubmitTransaction';
 import { useTransactionSetup } from '../hooks/useTransactionSetup';
 import { RequestSource, type RequestData } from '../types';
+import { useSimulationIcons } from '../ui/SimulationEffectIcon';
 import {
   isMessageDisplayType,
   isPersonalSign,
@@ -145,8 +147,8 @@ export function SignTransactionSheet() {
 function SigningRequest() {
   const { goBack } = useNavigation();
   const { colors, isDarkMode } = useTheme();
-  const nativeCurrency = userAssetsStoreManager(state => state.currency);
   const accountAddress = useAccountAddress();
+  const currency = userAssetsStoreManager(state => state.currency);
 
   const { params } = useRoute<RouteProp<RootStackParamList, typeof Routes.CONFIRM_REQUEST>>();
   const wallets = useWallets();
@@ -232,25 +234,20 @@ function SigningRequest() {
     chainId,
   });
 
+  // Navigation can reuse this sheet for a new request, even an identical transaction.
+  const simulationRequest = useMemo(() => {
+    const preview = { previewId: uniqueId('signing:'), address: addressToUse, chainId };
+
+    return isMessageRequest
+      ? { ...preview, method: transactionDetails.payload.method, message: request.message, domain: transactionDetails.dappUrl }
+      : { ...preview, transaction: req, rpcUrl: provider.connection.url, nativeCurrency: nativeAsset };
+  }, [addressToUse, chainId, isMessageRequest, nativeAsset, provider.connection.url, req, request.message, transactionDetails]);
+  const { prepareIcon, preload } = useSimulationIcons();
   const {
     data: simulationResult,
-    isLoading: txSimulationLoading,
+    isInitialLoading: txSimulationLoading,
     error: txSimulationApiError,
-  } = useSimulation(
-    {
-      address: addressToUse,
-      chainId,
-      isMessageRequest,
-      nativeCurrency,
-      req,
-      requestMessage: request.message,
-      simulationUnavailable: isPersonalSignRequest,
-      transactionDetails,
-    },
-    {
-      enabled: !isPersonalSignRequest,
-    }
-  );
+  } = useSimulation(simulationRequest, currency, prepareIcon);
 
   const itemCount =
     (simulationResult?.simulationData?.in?.length || 0) +
@@ -258,7 +255,8 @@ function SigningRequest() {
     (simulationResult?.simulationData?.approvals?.length || 0);
 
   const noChanges =
-    !!(simulationResult?.simulationData && itemCount === 0) && simulationResult?.simulationScanResult === TransactionScanResultType.Ok;
+    simulationResult?.rows?.length === 0 ||
+    (!!simulationResult?.simulationData && itemCount === 0 && simulationResult.simulationScanResult === TransactionScanResultType.Ok);
 
   const accountInfo = useMemo(() => {
     const selectedWallet = wallets ? getWalletWithAccount(addressToUse) : undefined;
@@ -679,7 +677,9 @@ function SigningRequest() {
                 </Inset>
 
                 <Box style={{ gap: 14, zIndex: 2 }}>
+                  {preload}
                   <RequestSimulationCard
+                    key={simulationRequest.previewId}
                     chainId={chainId}
                     expandedCardBottomInset={expandedCardBottomInset}
                     isBalanceEnough={isBalanceEnough}
@@ -687,6 +687,8 @@ function SigningRequest() {
                     isLoading={txSimulationLoading}
                     txSimulationApiError={txSimulationApiError}
                     noChanges={noChanges}
+                    rows={simulationResult?.rows}
+                    currency={currency}
                     simulation={simulationResult?.simulationData}
                     simulationError={simulationResult?.simulationError}
                     simulationScanResult={simulationResult?.simulationScanResult}

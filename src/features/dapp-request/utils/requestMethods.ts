@@ -5,19 +5,29 @@ export const SIGN_TRANSACTION = 'eth_signTransaction';
 export const SIGN_TYPED_DATA = 'eth_signTypedData';
 export const SIGN_TYPED_DATA_V4 = 'eth_signTypedData_v4';
 
-const displayTypes = {
+const DISPLAY_TYPES = {
   message: [SIGN, PERSONAL_SIGN, SIGN_TYPED_DATA, SIGN_TYPED_DATA_V4],
   transaction: [SEND_TRANSACTION, SIGN_TRANSACTION],
 };
 
-const allTypes = displayTypes.message.concat(displayTypes.transaction);
+const ALL_TYPES = DISPLAY_TYPES.message.concat(DISPLAY_TYPES.transaction);
 
-export const isSigningMethod = (method: string) => allTypes.includes(method);
+export function isSigningMethod(method: string): boolean {
+  return ALL_TYPES.includes(method);
+}
 
-export const isMessageDisplayType = (method: string) => displayTypes.message.includes(method);
+export function isMessageDisplayType(method: string): boolean {
+  return DISPLAY_TYPES.message.includes(method);
+}
 
-export const isTransactionDisplayType = (method: string) => displayTypes.transaction.includes(method);
+export function isTransactionDisplayType(method: string): boolean {
+  return DISPLAY_TYPES.transaction.includes(method);
+}
 
-export const isSignTypedData = (method: string) => method.startsWith(SIGN_TYPED_DATA);
+export function isSignTypedData(method: string): boolean {
+  return method.startsWith(SIGN_TYPED_DATA);
+}
 
-export const isPersonalSign = (method: string) => method === PERSONAL_SIGN;
+export function isPersonalSign(method: string): boolean {
+  return method === PERSONAL_SIGN;
+}
