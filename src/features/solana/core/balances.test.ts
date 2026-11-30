@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { logger } from '@/logger';
 
 import { parseSolanaBalances, solanaBalanceAccountId } from './balances';
 import { SOLANA_MAINNET_CHAIN as chain } from './chainId';
+
+vi.mock('@/logger', () => ({ logger: { error: vi.fn() }, RainbowError: Error }));
+beforeEach(() => vi.clearAllMocks());
 
 const address = 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS';
 const accountId = solanaBalanceAccountId(address);
@@ -108,24 +113,46 @@ describe('balances v2 boundary', () => {
     expect(data.total).toBe('0.3');
     expect(data.balances.find(b => b.assetId === sol.asset.assetId)?.amount).toBe('9007199254.740993123');
   });
-  it('distinguishes failed accounts and absent responses from confirmed empty balances', () => {
+  it('requires response structure and field types', () => {
     expect(parseSolanaBalances({ metadata: { success: true, currency: 'USD' }, result: {} }, address, 'USD').balances).toEqual([]);
-    expect(() => parseSolanaBalances({ ...response(), result: { failedQueries: [{ accountId }] } }, address, 'USD')).toThrow();
-    expect(() => parseSolanaBalances({ metadata: { success: true, currency: 'USD' } }, address, 'USD')).toThrow();
-    expect(() => parseSolanaBalances({ ...response(), errors: ['upstream unavailable'] }, address, 'USD')).toThrow();
-  });
-  it('rejects wrong accounts, currencies, chains, and malformed amounts', () => {
+    for (const data of [
+      undefined,
+      { metadata: { success: true, currency: 'USD' } },
+      { ...response(), metadata: { success: false, currency: 'USD' } },
+      { ...response(), metadata: { success: true, currency: 123 } },
+      { ...response(), errors: [123] },
+      { ...response(), result: { balances: {} } },
+    ])
+      expect(() => parseSolanaBalances(data, address, 'USD')).toThrow();
     for (const item of [
-      { ...sol, accountId: accountId.toLowerCase() },
-      { ...sol, quantity: '-1' },
-      { ...sol, value: 'NaN' },
-      { ...sol, asset: { ...sol.asset, chainId: 'eip155:1' } },
+      { ...sol, accountId: 123 },
+      { ...sol, quantity: 123 },
+      { ...sol, value: 123 },
       { ...sol, asset: { ...sol.asset, decimals: undefined } },
-      { ...sol, asset: { ...sol.asset, assetId: `${chain}/token:invalid` } },
+      { ...sol, asset: { ...sol.asset, decimals: '9' } },
+      { ...sol, asset: { ...sol.asset, assetId: 123 } },
+      { ...sol, asset: { ...sol.asset, price: { value: '1' } } },
     ])
       expect(() => parseSolanaBalances(response([item]), address, 'USD')).toThrow();
-    expect(() => parseSolanaBalances(response(), address, 'EUR')).toThrow();
-    expect(() => solanaBalanceAccountId(accountId)).toThrow();
+  });
+  it('logs backend errors and still processes the supplied balances', () => {
+    const data = { ...response(), result: { balances: [sol], failedQueries: [{ accountId }] }, errors: ['upstream unavailable'] };
+    expect(parseSolanaBalances(data, address, 'USD').balances).toHaveLength(1);
+    expect(logger.error).toHaveBeenCalledWith(expect.any(Error), {
+      errors: data.errors,
+      failedQueries: data.result.failedQueries,
+    });
+  });
+  it('trusts backend identity, currency, and numeric values after checking their types', () => {
+    const item = {
+      ...sol,
+      accountId: 'different-account',
+      quantity: '-1',
+      asset: { ...sol.asset, chainId: 'different-chain', assetId: `${chain}/other:backend-reference`, decimals: 256, price: { value: -1 } },
+    };
+    const data = parseSolanaBalances(response([item]), 'requested-address', 'EUR');
+    expect(data).toMatchObject({ address: 'requested-address', currency: 'EUR' });
+    expect(data.balances[0]).toMatchObject({ uniqueId: 'backend-reference_1399811149', amount: `-0.${'0'.repeat(255)}1` });
   });
   it.each([
     [0, '1'],
