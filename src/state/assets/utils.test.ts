@@ -55,11 +55,15 @@ describe('setUserAssets', () => {
       { assetClass: 'ASSET_CLASS_TOKENIZED_EQUITY', underlyingAsset: { ...NVIDIA, iconUrl: ICON } },
       { name: NVIDIA.name, iconUrl: ICON },
     ],
-    ['tokenized stock without an icon', { assetClass: 'ASSET_CLASS_TOKENIZED_EQUITY', underlyingAsset: NVIDIA }, { name: NVIDIA.name }],
+    [
+      'tokenized stock without an icon',
+      { assetClass: 'ASSET_CLASS_TOKENIZED_EQUITY', underlyingAsset: NVIDIA },
+      { name: NVIDIA.name, iconUrl: undefined },
+    ],
     [
       'tokenized stock with an empty icon',
       { assetClass: 'ASSET_CLASS_TOKENIZED_EQUITY', underlyingAsset: { ...NVIDIA, iconUrl: '' } },
-      { name: NVIDIA.name },
+      { name: NVIDIA.name, iconUrl: undefined },
     ],
     ['tokenized stock without an underlying asset', { assetClass: 'ASSET_CLASS_TOKENIZED_EQUITY' }, undefined],
     [

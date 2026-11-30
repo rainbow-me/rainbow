@@ -43,7 +43,7 @@ export interface AssetContract {
 
 export type UnderlyingStock = {
   name: string;
-  iconUrl?: string;
+  iconUrl: string | undefined;
 };
 
 // Represents fields in `RainbowToken` that are not present in `Asset`. These

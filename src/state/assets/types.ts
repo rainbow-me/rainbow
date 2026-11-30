@@ -93,7 +93,7 @@ export type Asset = {
   assetClass?: 'ASSET_CLASS_CRYPTO' | 'ASSET_CLASS_STABLECOIN' | 'ASSET_CLASS_TOKENIZED_EQUITY';
   underlyingAsset?: {
     name: string;
-    ticker: string;
+    ticker?: string;
     iconUrl?: string;
   };
   colors: {

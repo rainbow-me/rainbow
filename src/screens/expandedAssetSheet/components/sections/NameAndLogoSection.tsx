@@ -10,6 +10,7 @@ import { useExperimentalFlag } from '@/features/config/hooks/experimentalHooks';
 import * as i18n from '@/languages';
 
 import { useExpandedAssetSheetContext } from '../../context/ExpandedAssetSheetContext';
+import { type AssetClassification } from '../../utils/assetClassification';
 import { AssetContextMenu } from '../AssetContextMenu';
 
 const PILL_ENTERING = FadeIn.duration(160);
@@ -21,7 +22,7 @@ export const NameAndLogoSection = memo(function NameAndLogoSection() {
   // A held stock is already known from the wallet's balances: use it until the token metadata arrives,
   // or if it fails, so the header doesn't change on load and matches the wallet row
   const stock = accountAsset?.underlyingStock;
-  const classification =
+  const classification: Pick<AssetClassification, 'header' | 'label'> | undefined =
     assetClassification ?? (stock ? { header: stock, label: i18n.t(i18n.l.expanded_state.asset_type.stock_label) } : undefined);
   const name = classification?.header?.name ?? asset.name;
   const iconUrl = classification?.header?.iconUrl ?? asset.iconUrl;
