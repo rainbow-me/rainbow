@@ -197,10 +197,21 @@ describe('isolated Solana balances lifecycle', () => {
     expect(fetchSolanaBalances).not.toHaveBeenCalled();
     expect(useSolanaBalancesAddress.getState()).toBeNull();
   });
-  it('disables removed mappings and damaged wallets', async () => {
-    useWalletsStore.setState({ wallets: { [wallet.id]: { ...wallet, damaged: true } } });
-    expect(useSolanaBalancesAddress.getState()).toBeNull();
-    useWalletsStore.setState({ wallets: { [wallet.id]: { ...wallet } } });
+  it('reads mapped balances without signing eligibility checks and disables removed mappings', async () => {
+    useWalletsStore.setState({
+      walletReady: false,
+      wallets: {
+        [wallet.id]: {
+          ...wallet,
+          type: EthereumWalletType.readOnly,
+          damaged: true,
+          addresses: wallet.addresses.map(account => ({ ...account, visible: false })),
+        },
+      },
+    });
+    expect(useSolanaBalancesAddress.getState()).toBe(address);
+    await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
+    expect(fetchSolanaBalances).toHaveBeenCalledWith(address, 'USD', expect.any(AbortController));
     useAccountMetadataStore.setState({ accounts: {} });
     expect(useSolanaBalancesAddress.getState()).toBeNull();
   });
