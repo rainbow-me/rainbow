@@ -6,7 +6,7 @@ Depends on wallet enablement only. No preview SDK, relay configuration, or swap 
 
 ## Reading order (15–20 minutes)
 
-1. `core/balances.ts` validates the backend response; read its parser tests and `fetchSolanaBalances` request tests.
+1. `core/balances.ts` validates response structure and field types, trusts backend values and identities, and logs reported errors while processing supplied balances; read its parser tests and `fetchSolanaBalances` request tests.
 2. `solanaBalancesStore.ts` gates requests, maps selection and currency, and suppresses stale account data; read its store tests.
 3. `buildWalletSections.tsx` and the section/balance/refresh hooks append Solana data to existing wallet behavior. `buildWalletSections.solana.test.ts` covers section assembly.
 4. `FastBalanceCoinRow` shares presentation and selection controls between EVM and Solana. Separate per-asset subscriptions feed the shared content; EVM still uses `useAccountAsset`. `RainbowCoinIcon` and `ChainImage` recognize the backend numeric Solana ID and preserve the bundled badge. Solana icons use the same image proxy and error fallback as EVM icons.
