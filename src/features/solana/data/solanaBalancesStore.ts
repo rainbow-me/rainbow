@@ -33,7 +33,7 @@ export type SolanaBalancesData = Omit<SolanaBalances, 'balances'> & {
 };
 
 type SolanaBalancesState = {
-  balancesByAddress: Record<string, SolanaBalancesData>;
+  balancesByAddressAndCurrency: Record<string, SolanaBalancesData>;
 };
 
 export const useSolanaBalancesStore = createQueryStore<
@@ -63,15 +63,18 @@ export const useSolanaBalancesStore = createQueryStore<
       };
     },
     setData: ({ data, set }) => {
-      if (data) set(state => ({ balancesByAddress: { ...state.balancesByAddress, [data.address]: data } }));
+      if (data)
+        set(state => ({
+          balancesByAddressAndCurrency: { ...state.balancesByAddressAndCurrency, [`${data.address}-${data.currency}`]: data },
+        }));
     },
     keepPreviousData: true,
     staleTime: time.minutes(1),
     retry: 2,
   },
-  () => ({ balancesByAddress: {} }),
+  () => ({ balancesByAddressAndCurrency: {} }),
   {
-    partialize: state => ({ balancesByAddress: state.balancesByAddress }),
+    partialize: state => ({ balancesByAddressAndCurrency: state.balancesByAddressAndCurrency }),
     storageKey: 'solanaBalances',
     version: 1,
   }
@@ -80,7 +83,7 @@ export const useSolanaBalancesStore = createQueryStore<
 export const useSolanaWalletBalances = createDerivedStore($ => {
   const address = $(useSolanaBalancesAddress);
   const currency = $(userAssetsStoreManager).currency;
-  const data = $(useSolanaBalancesStore, state => (address ? state.balancesByAddress[address] : undefined));
+  const data = $(useSolanaBalancesStore, state => (address ? state.balancesByAddressAndCurrency[`${address}-${currency}`] : undefined));
   const isInitialLoad = $(useSolanaBalancesStore, state => state.getStatus('isInitialLoad'));
   // Persisted balances remain visible during refreshes, but must match the current account/currency.
   const current = address && data?.address === address && data.currency === currency ? data : null;
