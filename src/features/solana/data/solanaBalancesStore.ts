@@ -70,7 +70,6 @@ export const useSolanaBalancesStore = createQueryStore<
     },
     keepPreviousData: true,
     staleTime: time.minutes(1),
-    retry: 2,
   },
   () => ({ balancesByAddressAndCurrency: {} }),
   {

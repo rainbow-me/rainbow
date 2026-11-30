@@ -1,4 +1,6 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { logger } from '@/logger';
 
 import { fetchSolanaBalances } from './fetchSolanaBalances';
 
@@ -8,7 +10,11 @@ vi.mock('react-native-dotenv', () => ({
   PLATFORM_API_KEY: 'test-only',
   PLATFORM_BASE_URL: 'https://platform.example.invalid',
 }));
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => vi.spyOn(logger, 'error').mockImplementation(() => undefined));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it('uses the configured platform v2 endpoint and raw-address-to-CAIP boundary', async () => {
   const fetch = vi.fn().mockResolvedValue(
@@ -47,5 +53,16 @@ it('forwards caller cancellation through the request-scoped signal', async () =>
   const result = fetchSolanaBalances('EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS', 'USD', controller);
   expect(fetch).toHaveBeenCalled();
   controller.abort();
-  await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+  await expect(result).resolves.toBeNull();
+  expect(logger.error).toHaveBeenCalled();
+});
+
+it.each(['request', 'parsing'])('logs %s failures and returns null', async failure => {
+  const fetch =
+    failure === 'request'
+      ? vi.fn().mockRejectedValue(new Error('offline'))
+      : vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetch);
+  await expect(fetchSolanaBalances('EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS', 'USD', null)).resolves.toBeNull();
+  expect(logger.error).toHaveBeenCalled();
 });
