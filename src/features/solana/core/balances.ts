@@ -73,7 +73,7 @@ export function parseSolanaBalances(response: unknown, address: string, currency
     const { asset } = item;
     const [, reference] = asset.assetId.slice(SOLANA_ASSET_ID_PREFIX.length).split(':');
     const uniqueId = `${reference}_${SOLANA_CHAIN_ID}` as SolanaAssetId;
-    const quantity = new BigNumber(item.quantity);
+    const quantity = new BigNumber(item.quantity).shiftedBy(-asset.decimals).toFixed();
     if (item.value !== undefined) total = total.plus(item.value);
     balances.push({
       assetId: asset.assetId,
@@ -82,7 +82,7 @@ export function parseSolanaBalances(response: unknown, address: string, currency
       symbol: asset.symbol,
       iconUrl: asset.iconUrl,
       relativeChange24h: asset.price?.relativeChange24h,
-      amount: quantity.shiftedBy(-asset.decimals).toFixed(),
+      amount: quantity,
       value: item.value,
     });
   }
