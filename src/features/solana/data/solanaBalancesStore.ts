@@ -13,12 +13,15 @@ import { fetchSolanaBalances } from './fetchSolanaBalances';
 
 export const useSolanaBalancesAddress = createDerivedStore($ => {
   const enabled = $(useIsSolanaEnabled);
-  const state = $(useWalletsStore);
-  if (!enabled || !state.selected) return null;
-  const wallet = state.wallets[state.selected.id];
-  const account = wallet?.addresses.find(item => item.address.toLowerCase() === state.accountAddress.toLowerCase());
+  if (!enabled) return null;
+  const walletId = $(useWalletsStore, state => state.selected?.id);
+  if (!walletId) return null;
+  const address = $(useWalletsStore, state => state.accountAddress);
+  const accounts = $(useWalletsStore, state => state.wallets[walletId]?.addresses);
+  const normalizedAddress = address.toLowerCase();
+  const account = accounts?.find(item => item.address.toLowerCase() === normalizedAddress);
   if (!account) return null;
-  const accountId = solanaAccountId(state.selected.id, account.index);
+  const accountId = solanaAccountId(walletId, account.index);
   return $(useAccountMetadataStore, state => state.accounts[accountId]?.address ?? null);
 });
 
