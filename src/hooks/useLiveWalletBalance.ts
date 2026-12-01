@@ -1,10 +1,11 @@
 import { createDerivedStore } from '@storesjs/stores';
 
+import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { useHyperliquidBalance } from '@/features/perps/stores/derived/useHyperliquidBalance';
 import { usePolymarketAccountValueSummary } from '@/features/polymarket/stores/derived/usePolymarketAccountValueSummary';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
-import { useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
+import { useSolanaBalancesAddress, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { useWalletAssetsStore } from '@/features/wallet/data/walletAssetsStore';
 import { add, greaterThan, multiply, subtract } from '@/helpers/utilities';
 import type { UserAssetsState } from '@/state/assets/types';
@@ -15,6 +16,8 @@ import { useLiveTokensStore } from '@/state/liveTokens/liveTokensStore';
 import type { LiveTokensData } from '@/state/liveTokens/types';
 import { isTrustedLiveToken } from '@/state/liveTokens/utils';
 
+let previousBalance: { address: string; solanaAddress: string | null; currency: SupportedCurrencyKey; display: string } | undefined;
+
 export const useLiveWalletBalance = createDerivedStore(
   $ => {
     const liveTokens = $(useLiveTokensStore, s => s.tokens);
@@ -23,21 +26,33 @@ export const useLiveWalletBalance = createDerivedStore(
     const isInitialLoad = $(useUserAssetsStore, s => s.isInitialLoad());
     const hiddenAssets = $(useUserAssetsStore, s => s.hiddenAssets);
     const nativeCurrency = $(userAssetsStoreManager, s => s.currency);
+    const isFetching = $(useUserAssetsStore, state => state.status === 'loading');
+    const address = $(useUserAssetsStore, state => state.address);
+    const solanaAddress = $(useSolanaBalancesAddress);
+    const solanaBalance = $(useSolanaWalletBalances, state => state.data?.total);
 
     const perpsBalanceNative = $(useHyperliquidBalance);
     const claimablesBalance = $(useClaimablesStore, s => s.getBalance());
     const positionsBalance = $(usePositionsStore, s => s.getBalance());
     const polymarketAccountValue = $(usePolymarketAccountValueSummary, s => s.totalValueNative);
 
-    const solanaBalance = $(useSolanaWalletBalances, state => state.data?.total ?? '0');
+    if (previousBalance && (previousBalance.address !== address || previousBalance.solanaAddress !== solanaAddress)) {
+      previousBalance = undefined;
+    }
+    // Keep the whole formatted total until the new currency is ready, without mixing currency values.
+    if (solanaAddress && previousBalance && previousBalance.currency !== nativeCurrency && (solanaBalance === undefined || isFetching)) {
+      return previousBalance.display;
+    }
 
     if (!initialBalance && isInitialLoad) return null;
 
     const liveAssetBalance = initialBalance ? add(initialBalance, calculateDifference(liveTokens, userAssets, hiddenAssets)) : '0';
     const otherBalances = add(add(add(positionsBalance, claimablesBalance), perpsBalanceNative), polymarketAccountValue);
-    const totalBalanceAmount = add(add(liveAssetBalance, otherBalances), solanaBalance);
+    const totalBalanceAmount = add(add(liveAssetBalance, otherBalances), solanaBalance ?? '0');
 
-    return convertAmountToNativeDisplay(totalBalanceAmount, nativeCurrency);
+    const display = convertAmountToNativeDisplay(totalBalanceAmount, nativeCurrency);
+    previousBalance = { address, solanaAddress, currency: nativeCurrency, display };
+    return display;
   },
 
   { debounce: 250, lockDependencies: true }
