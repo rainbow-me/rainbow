@@ -136,11 +136,10 @@ describe('balances v2 boundary', () => {
       expect(() => parseSolanaBalances(response([item]), address, 'USD')).toThrow();
   });
   it('logs backend errors and still processes the supplied balances', () => {
-    const data = { ...response(), result: { balances: [sol], failedQueries: [{ accountId }] }, errors: ['upstream unavailable'] };
+    const data = { ...response(), result: { balances: [sol] }, errors: ['upstream unavailable'] };
     expect(parseSolanaBalances(data, address, 'USD').balances).toHaveLength(1);
     expect(logger.error).toHaveBeenCalledWith(expect.any(Error), {
       errors: data.errors,
-      failedQueries: data.result.failedQueries,
     });
   });
   it('trusts backend identity, currency, and numeric values after checking their types', () => {

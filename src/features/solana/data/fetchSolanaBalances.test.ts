@@ -54,7 +54,7 @@ it('forwards caller cancellation through the request-scoped signal', async () =>
   expect(fetch).toHaveBeenCalled();
   controller.abort();
   await expect(result).resolves.toBeNull();
-  expect(logger.error).toHaveBeenCalled();
+  expect(logger.error).not.toHaveBeenCalled();
 });
 
 it.each(['request', 'parsing'])('logs %s failures and returns null', async failure => {
@@ -65,4 +65,25 @@ it.each(['request', 'parsing'])('logs %s failures and returns null', async failu
   vi.stubGlobal('fetch', fetch);
   await expect(fetchSolanaBalances('EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS', 'USD', null)).resolves.toBeNull();
   expect(logger.error).toHaveBeenCalled();
+});
+
+it('returns null and logs once when a successful response reports a failed account query', async () => {
+  const address = 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          metadata: { success: true, currency: 'USD' },
+          result: {
+            balances: [],
+            failedQueries: [{ accountId: `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp:${address}`, code: 'UPSTREAM_UNAVAILABLE' }],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    )
+  );
+  await expect(fetchSolanaBalances(address, 'USD', null)).resolves.toBeNull();
+  expect(logger.error).toHaveBeenCalledTimes(1);
 });
