@@ -121,7 +121,7 @@ it('preserves EVM lookup, normal navigation and edit selection', () => {
   expect(state.toggle).toHaveBeenCalledWith('0x1_1');
   expect(state.navigate).not.toHaveBeenCalled();
 });
-it('refreshes the data when the recycler changes the Solana asset ID', () => {
+it('renders the balance for the current Solana asset ID', () => {
   state.balances.push({ ...balance, assetId: 'other', uniqueId: 'other' as SolanaAssetId, name: 'Other', symbol: 'OTHER' });
   const row = elements(FastBalanceCoinRow({ uniqueId: 'other', isSolana: true, extendedState: extendedState() }));
   expect(row.find(item => item.type === 'Icon')?.props.symbol).toBe('OTHER');
