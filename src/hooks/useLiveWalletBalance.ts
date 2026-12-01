@@ -5,7 +5,8 @@ import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDi
 import { useHyperliquidBalance } from '@/features/perps/stores/derived/useHyperliquidBalance';
 import { usePolymarketAccountValueSummary } from '@/features/polymarket/stores/derived/usePolymarketAccountValueSummary';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
-import { useSolanaBalancesAddress, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
+import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
+import { useSolanaWalletBalance } from '@/features/solana/data/solanaWalletBalanceStore';
 import { useWalletAssetsStore } from '@/features/wallet/data/walletAssetsStore';
 import { add, greaterThan, multiply, subtract } from '@/helpers/utilities';
 import type { UserAssetsState } from '@/state/assets/types';
@@ -29,7 +30,7 @@ export const useLiveWalletBalance = createDerivedStore(
     const isFetching = $(useUserAssetsStore, state => state.status === 'loading');
     const address = $(useUserAssetsStore, state => state.address);
     const solanaAddress = $(useSolanaBalancesAddress);
-    const solanaBalance = $(useSolanaWalletBalances, state => state.data?.total);
+    const solanaBalance = $(useSolanaWalletBalance);
 
     const perpsBalanceNative = $(useHyperliquidBalance);
     const claimablesBalance = $(useClaimablesStore, s => s.getBalance());
