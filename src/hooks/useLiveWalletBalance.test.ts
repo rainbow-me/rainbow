@@ -60,9 +60,8 @@ const solanaBalances = useSolanaWalletBalances as unknown as ReturnType<
 >;
 const SOL_ID = 'So11111111111111111111111111111111111111111_1399811149';
 const SPL_ID = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263_1399811149';
-const balanceData = (total: string) => ({
-  total,
-  balances: new Map<string, { uniqueId: string; value?: string }>([[SOL_ID, { uniqueId: SOL_ID, value: total }]]),
+const balanceData = (value: string) => ({
+  balances: new Map<string, { uniqueId: string; value?: string }>([[SOL_ID, { uniqueId: SOL_ID, value }]]),
 });
 
 let unsubscribe: () => void;
@@ -110,7 +109,7 @@ it('keeps the previous display after a failed currency refresh, then accepts a s
   useUserAssetsStore.setState({ getTotalBalance: () => 90 });
   solanaBalances.setState({ data: undefined, isLoading: false });
   expect(displayedBalance()).toBe('USD 150');
-  solanaBalances.setState({ data: { total: '0', balances: new Map() } });
+  solanaBalances.setState({ data: { balances: new Map() } });
   expect(displayedBalance()).toBe('EUR 90');
 });
 
