@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { useQueries } from '@tanstack/react-query';
-import { useDispatch, useSelector } from 'react-redux';
+import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 
 import { analytics } from '@/analytics';
 import type { ParsedAddressAsset } from '@/entities/tokens';
@@ -159,7 +159,8 @@ export default function useGas({
       selectedGasFee,
       selectedGasFeeOption: selectedGasFee.option,
       chainId,
-    })
+    }),
+    shallowEqual
   );
 
   useFetchNativePrices();
