@@ -314,7 +314,6 @@ it.each(['USD', 'EUR'])('uses SOL pricing only when balances match the selected 
     address: selection.address,
     currency: balanceCurrency,
     total: '20',
-    orderedBalances: [],
     balances: new Map([
       [
         'So11111111111111111111111111111111111111111_1399811149',
