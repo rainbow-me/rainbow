@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   baseBalance: vi.fn(),
   fee: vi.fn(),
   feeRequest: vi.fn(),
+  gasless: true,
 }));
 vi.mock('@rainbow-me/solana-sdk', async original => ({
   ...(await original<typeof import('@rainbow-me/solana-sdk')>()),
@@ -57,6 +58,7 @@ const executionId = `0x${'01'.repeat(32)}` as const;
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.gasless = true;
   vi.mocked(fetchExternalToken).mockResolvedValue({ price: { value: 2000 } } as Awaited<ReturnType<typeof fetchExternalToken>>);
   useSolanaMvpExecutionStore.setState({ attempt: null });
   vi.mocked(getEnabledSolanaAccount).mockReturnValue(account);
@@ -92,7 +94,7 @@ beforeEach(() => {
     kind: 'route.managed',
     executionId,
     review: {
-      gasless: params.source.asset.location === 'evm',
+      gasless: params.source.asset.location === 'evm' || mocks.gasless,
       sponsorship: 'full',
       feeEstimate: { totalAmountUsd: 0.5, sponsoredAmountUsd: 0.5 },
       inputAmount: params.source.amount.input,
@@ -175,20 +177,18 @@ describe('MVP SDK entry points', () => {
     expect(loadWallet).not.toHaveBeenCalled();
   });
 
-  it.each([0n, SOL_TO_BASE_AMOUNT - 1n, SOL_TO_BASE_AMOUNT])(
-    'rejects SOL balance %s without room for fees before preparing',
-    async balance => {
-      mocks.balance.mockResolvedValue({ value: balance });
-      await expect(prepareMvpTrade('solToBase')).rejects.toThrow('SOL for network fees');
-      expect(mocks.prepare).not.toHaveBeenCalled();
-      expect(withSolanaSigner).not.toHaveBeenCalled();
-    }
-  );
-
-  it('requires SOL for fees even when swapping BONK', async () => {
-    mocks.balance.mockResolvedValue({ value: 0n });
-    await expect(prepareMvpTrade('sell')).rejects.toThrow('SOL for network fees');
+  it.each([0n, SOL_TO_BASE_AMOUNT - 1n])('rejects SOL balance %s below the swap amount before preparing', async balance => {
+    mocks.balance.mockResolvedValue({ value: balance });
+    await expect(prepareMvpTrade('solToBase')).rejects.toThrow('Insufficient SOL');
     expect(mocks.prepare).not.toHaveBeenCalled();
+    expect(withSolanaSigner).not.toHaveBeenCalled();
+  });
+
+  it('prepares sponsored BONK without SOL and sponsored SOL with exactly the swap amount', async () => {
+    mocks.balance.mockResolvedValue({ value: 0n });
+    await expect(prepareMvpTrade('sell')).resolves.toBeDefined();
+    mocks.balance.mockResolvedValue({ value: SOL_TO_BASE_AMOUNT });
+    await expect(prepareMvpTrade('solToBase')).resolves.toBeDefined();
     expect(withSolanaSigner).not.toHaveBeenCalled();
   });
 
@@ -298,12 +298,32 @@ describe('normal swap UI SDK entry points', () => {
     expect(mocks.execute).not.toHaveBeenCalled();
     expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
   });
-  it('requires SOL fee reserve for native and token sources', async () => {
+  it('prepares sponsored token swaps with no SOL and native swaps using the full balance', async () => {
+    mocks.balance.mockResolvedValue({ value: 0n });
+    expect((await prepareSwapTrade('bonk', 'usdc', '1')).networkFeeLamports).toBe(0n);
+    mocks.balance.mockResolvedValue({ value: 1000000n });
+    const trade = await prepareSwapTrade('sol', 'bonk', '0.001');
+    expect(trade.networkFeeLamports).toBe(0n);
+    const sign = vi.fn().mockResolvedValue(new Uint8Array(64));
+    vi.mocked(withSolanaSigner).mockImplementation(async (_account, operation) =>
+      operation({ address: address(account.address), signTransactionMessage: sign })
+    );
+    mocks.execute.mockImplementation(async (_prepared, client) =>
+      client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1]) })
+    );
+    await executeMvpTrade(trade);
+    expect(sign).toHaveBeenCalledOnce();
+    expect(mocks.fee).not.toHaveBeenCalled();
     mocks.balance.mockResolvedValue({ value: 999999n });
-    await expect(prepareSwapTrade('bonk', 'usdc', '1')).rejects.toThrow('0.001 SOL');
-    mocks.balance.mockResolvedValue({ value: 1000001n });
-    await expect(prepareSwapTrade('sol', 'bonk', '0.001')).rejects.toThrow('0.001 SOL');
-    expect(mocks.prepare).not.toHaveBeenCalled();
+    useSolanaMvpExecutionStore.setState({ attempt: null });
+    await expect(prepareSwapTrade('sol', 'bonk', '0.001')).rejects.toThrow('Insufficient SOL');
+  });
+  it('does not fall back to wallet-paid fees when the sponsor is unavailable', async () => {
+    mocks.prepare.mockRejectedValueOnce(new Error('Solana source fee sponsorship is not configured'));
+    await expect(prepareSwapTrade('sol', 'bonk', '0.001')).rejects.toThrow('sponsorship is not configured');
+    expect(mocks.prepare).toHaveBeenCalledOnce();
+    expect(mocks.prepare.mock.calls[0][0].sponsorship).toBe('required');
+    expect(withSolanaSigner).not.toHaveBeenCalled();
   });
   it('blocks identity swaps, excessive precision, and token amounts above the balance', async () => {
     await expect(prepareSwapTrade('sol', 'sol', '1')).rejects.toThrow('different tokens');
@@ -322,6 +342,7 @@ describe('normal swap UI SDK entry points', () => {
     expect(loadWallet).not.toHaveBeenCalled();
   });
   it('uses the Solana signer and validates the actual fee before signing the reviewed message', async () => {
+    mocks.gasless = false;
     const sign = vi.fn().mockResolvedValue(new Uint8Array(64));
     vi.mocked(withSolanaSigner).mockImplementation(async (_account, operation) =>
       operation({ address: address(account.address), signTransactionMessage: sign })
@@ -339,6 +360,7 @@ describe('normal swap UI SDK entry points', () => {
     expect(loadWallet).not.toHaveBeenCalled();
   });
   it('does not sign when the actual fee exceeds the remaining SOL, and releases the unsigned attempt', async () => {
+    mocks.gasless = false;
     const sign = vi.fn();
     vi.mocked(withSolanaSigner).mockImplementation(async (_account, operation) =>
       operation({ address: address(account.address), signTransactionMessage: sign })
@@ -408,6 +430,7 @@ it.each([
 });
 
 it('estimates the reviewed Solana message fee, ignoring the sponsored provider subtotal', async () => {
+  mocks.gasless = false;
   mocks.fee.mockResolvedValueOnce({ value: 15000n }).mockResolvedValueOnce({ value: 25000n });
   const first = await prepareSwapTrade('bonk', 'sol', '100000');
   const second = await prepareSwapTrade('bonk', 'sol', '100000');
@@ -424,6 +447,7 @@ it('reports zero user-paid network fees for the required gasless Base route with
 });
 
 it.each([null, new Error('RPC unavailable')])('does not offer a Solana review with an unknown fee: %s', async value => {
+  mocks.gasless = false;
   if (value instanceof Error) mocks.fee.mockRejectedValueOnce(value);
   else mocks.fee.mockResolvedValueOnce({ value });
   await expect(prepareSwapTrade('bonk', 'sol', '100000')).rejects.toThrow();

@@ -5867,9 +5867,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rainbow-me/solana-sdk@file:./rainbow-me-sdk-solana-mvp-0.5.0.tgz::locator=Rainbow%40workspace%3A.":
-  version: 0.5.0
-  resolution: "@rainbow-me/solana-sdk@file:./rainbow-me-sdk-solana-mvp-0.5.0.tgz#./rainbow-me-sdk-solana-mvp-0.5.0.tgz::hash=b163b8&locator=Rainbow%40workspace%3A."
+"@rainbow-me/solana-sdk@file:./rainbow-me-sdk-0.5.0-solana.b9edb57.tgz::locator=Rainbow%40workspace%3A.":
+  version: 0.5.0-solana.b9edb57
+  resolution: "@rainbow-me/solana-sdk@file:./rainbow-me-sdk-0.5.0-solana.b9edb57.tgz#./rainbow-me-sdk-0.5.0-solana.b9edb57.tgz::hash=ae1fe9&locator=Rainbow%40workspace%3A."
   dependencies:
     "@noble/ed25519": "npm:3.1.0"
     "@noble/hashes": "npm:2.2.0"
@@ -5893,7 +5893,7 @@ __metadata:
       optional: true
     react:
       optional: true
-  checksum: 10c0/29682edea16611f164d365f4b8d5df1b5ef39181326dd7cab6c2a07ae6e748c499e8ac63583390260974baea21cb5a52c286233ffdc26d555842bbec67c6ae67
+  checksum: 10c0/a27955d9bd9b94e16fd3f352dd853a1d617c0bd188fb3e422ea8b8812484d4cb14abe48a73609323639973b31c702c0df93a711d7b45edc948ecb87d9aea920f
   languageName: node
   linkType: hard
 
@@ -9876,7 +9876,7 @@ __metadata:
     "@rainbow-me/provider": "npm:0.1.2"
     "@rainbow-me/react-native-animated-number": "npm:0.0.2"
     "@rainbow-me/sdk": "npm:0.4.2"
-    "@rainbow-me/solana-sdk": "file:./rainbow-me-sdk-solana-mvp-0.5.0.tgz"
+    "@rainbow-me/solana-sdk": "file:./rainbow-me-sdk-0.5.0-solana.b9edb57.tgz"
     "@rainbow-me/swaps": "npm:0.41.0"
     "@rainbow-me/token-launcher": "npm:0.3.0"
     "@react-native-async-storage/async-storage": "npm:1.23.1"

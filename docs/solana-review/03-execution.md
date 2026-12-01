@@ -10,11 +10,11 @@ This layer adds execution services and tests, without exposing swap controls. Ex
 2. `mvpRoutes.ts`, `swap.ts` and `swapTypes.ts` define supported assets, amounts, fee reserve, minimum output and quote expiry checks; compare their tests. Existing fixed-route helper APIs remain for compatibility/testing, but only SOL → Base USDC gets a developer action in the final layer.
 3. `mvpSdk.ts` isolates preview configuration/cache and retains bounded prepared messages for fee estimation; read configuration tests.
 4. `mvpTrades.ts` handles funds checks, exact prepared-object submission, sponsorship, source fees and uncertain outcomes; read its tests before reviewing success/error paths.
-5. `package.json`, `yarn.lock`, Metro and the preview patch/tarball establish the build boundary. The tarball and patch are byte-identical to the preserved working branch. The SDK source counterpart is https://github.com/rainbow-me/sdk/tree/jin/solana-source-fee-guard; its worker guard is not deployed by this PR.
+5. `package.json`, `yarn.lock`, Metro and the preview tarball establish the build boundary. The preview bundle is built from Christian's `@christian/solana` revision `b9edb57d97affd8633ab0cf0d25f044957f59b76` ([SDK PR #14](https://github.com/rainbow-me/sdk/pull/14)), with package version `0.5.0-solana.b9edb57`. No SDK source patches are applied: upstream v3.2 permits and fee-payer checks supersede our diagnostic permit patch and source-fee guard.
 
 ## Runtime configuration and limits
 
-Internal mainnet testing uses `RAINBOW_RELAY_URL`, `RAINBOW_RELAY_API_KEY`, and `RAINBOW_RELAY_QUOTE_SIGNER` for Christian's Cloudflare v2 relay. Do not commit their values. Public Solana mainnet RPC and the preview package are internal-MVP choices requiring review before broader rollout. Solana source fees are wallet-paid; full provider sponsorship does not mean source gas is free. No network service is deployed by this stack.
+Internal mainnet testing uses `RAINBOW_RELAY_URL`, `RAINBOW_RELAY_API_KEY`, and `RAINBOW_RELAY_QUOTE_SIGNER` for Christian's Cloudflare v2 relay. Do not commit their values. Public Solana mainnet RPC and the preview package are internal-MVP choices requiring review before broader rollout. The app currently requires full sponsorship, including Solana source network fees. Fee display and signing checks use the verified SDK `review.gasless` result; wallet-paid fee calculation remains available for future unsponsored flows, but the app does not silently fall back. Sponsored Max uses the full balance and token swaps do not require a SOL fee reserve. No network service is deployed by this stack.
 
 Native bundle verification, device authentication, service availability and funded swaps are not established by unit tests.
 
@@ -22,8 +22,7 @@ Native bundle verification, device authentication, service availability and fund
 
 - `metro.config.js`
 - `package.json`
-- `patches/@rainbow-me+solana-sdk+0.5.0.patch`
-- `rainbow-me-sdk-solana-mvp-0.5.0.tgz`
+- `rainbow-me-sdk-0.5.0-solana.b9edb57.tgz`
 - `src/features/solana/core/mvpRoutes.test.ts`
 - `src/features/solana/core/mvpRoutes.ts`
 - `src/features/solana/core/swap.test.ts`
@@ -37,6 +36,10 @@ Native bundle verification, device authentication, service availability and fund
 - `src/features/wallet/data/solanaWallet.test.ts`
 - `yarn.lock`
 
-This guide and its listed 16 implementation/configuration/test files define this layer.
+This guide and its listed 15 implementation/configuration/test files define this layer.
 
-Validation: 158 wallet/balances/execution tests, TypeScript and dependency checks passed. The tarball and preview patch match the preserved branch byte-for-byte. Existing EVM swap tests also pass (149 tests) before presentation extraction.
+Validation: 158 wallet/balances/execution tests, TypeScript and dependency checks passed. Existing EVM swap tests also pass (149 tests) before presentation extraction.
+
+## Preview bundle provenance
+
+Build the pinned SDK revision with Node 22.17.0 and its dependencies: `yarn build`. Set only the packaging metadata to version `0.5.0-solana.b9edb57` and `gitHead` to the full revision above, then run `npm pack --ignore-scripts`. The package keeps its upstream name and is installed under the existing `@rainbow-me/solana-sdk` alias; the production `@rainbow-me/sdk` remains at 0.4.2. The relay worker must run compatible v3.2 permit and Solana sponsorship code; this mobile change does not deploy it.

@@ -20,14 +20,7 @@ import {
   validateMvpReview,
   type MvpRoute,
 } from '@/features/solana/core/mvpRoutes';
-import {
-  SOL_FEE_RESERVE,
-  SWAP_ASSETS,
-  swapInputAmount,
-  validateSwapReview,
-  type SolanaSwapAssetId,
-  type SwapAssetId,
-} from '@/features/solana/core/swap';
+import { SWAP_ASSETS, swapInputAmount, validateSwapReview, type SolanaSwapAssetId, type SwapAssetId } from '@/features/solana/core/swap';
 import { configureSolanaMvpSdk, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
 import { assertSolanaSource, getEnabledSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
@@ -122,8 +115,7 @@ export async function prepareMvpTrade(route: MvpRoute): Promise<MvpTrade> {
   } else {
     const input = route === 'solToBase' ? SOL_TO_BASE_AMOUNT : sellAmount(await tokenBalance(account.address, BONK));
     const solBalance = (await rpc.getBalance(address(account.address), { commitment: 'confirmed' }).send()).value;
-    if (solBalance <= (route === 'solToBase' ? input : 0n))
-      throw new Error('This test requires SOL for network fees in addition to the swap amount.');
+    if (route === 'solToBase' && solBalance < input) throw new Error('Insufficient SOL for this swap.');
     assertAccount(account);
     const prepared = await execute.prepare.route({
       account: address(account.address),
@@ -201,14 +193,16 @@ export async function executeMvpTrade(trade: MvpTrade | PreparedSwap): Promise<v
                   signTransactionMessage: async request => {
                     validateSwapReview(trade);
                     await assertSwapFunds(trade.account, trade.inputAsset, trade.input);
-                    const message = getBase64Decoder().decode(request.messageBytes) as TransactionMessageBytesBase64;
-                    const [fee, balance] = await Promise.all([
-                      rpc.getFeeForMessage(message, { commitment: 'confirmed' }).send(),
-                      rpc.getBalance(address(trade.account.address), { commitment: 'confirmed' }).send(),
-                    ]);
-                    if (fee.value === null) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
-                    if (balance.value < fee.value + (trade.inputAsset === 'sol' ? trade.input : 0n))
-                      throw new Error('Insufficient SOL for the swap and network fee.');
+                    if (!trade.prepared.review.gasless) {
+                      const message = getBase64Decoder().decode(request.messageBytes) as TransactionMessageBytesBase64;
+                      const [fee, balance] = await Promise.all([
+                        rpc.getFeeForMessage(message, { commitment: 'confirmed' }).send(),
+                        rpc.getBalance(address(trade.account.address), { commitment: 'confirmed' }).send(),
+                      ]);
+                      if (fee.value === null) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
+                      if (balance.value < fee.value + (trade.inputAsset === 'sol' ? trade.input : 0n))
+                        throw new Error('Insufficient SOL for the swap and network fee.');
+                    }
                     assertAccount(trade.account);
                     validateSwapReview(trade);
                     const signature = await signer.signTransactionMessage(request);
@@ -269,7 +263,6 @@ async function assertSwapFunds(account: EnabledSolanaAccount, asset: SwapAssetId
     const sol = (await rpc.getBalance(address(account.address), { commitment: 'confirmed' }).send()).value;
     const balance = asset === 'sol' ? sol : await tokenBalance(account.address, SWAP_ASSETS[asset].asset.address);
     if (balance < amount) throw new Error(`Insufficient ${SWAP_ASSETS[asset].symbol} for this swap.`);
-    if (sol < SOL_FEE_RESERVE + (asset === 'sol' ? amount : 0n)) throw new Error('Keep at least 0.001 SOL available for network fees.');
   }
   assertAccount(account);
 }
@@ -301,9 +294,13 @@ export async function prepareSwapTrade(inputAsset: SwapAssetId, outputAsset: Sol
       sponsorship: 'required',
     });
     const message = takeSolanaRouteMessage(prepared.executionId);
-    const fee = await rpc.getFeeForMessage(message, { commitment: 'confirmed' }).send();
-    if (fee.value === null) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
-    trade = { route: 'swap', account, inputAsset, outputAsset, input, prepared, networkFeeLamports: fee.value };
+    let networkFeeLamports = 0n;
+    if (!prepared.review.gasless) {
+      const fee = await rpc.getFeeForMessage(message, { commitment: 'confirmed' }).send();
+      if (fee.value === null) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
+      networkFeeLamports = fee.value;
+    }
+    trade = { route: 'swap', account, inputAsset, outputAsset, input, prepared, networkFeeLamports };
   }
   assertAccount(account);
   assertNoPendingAttempt();

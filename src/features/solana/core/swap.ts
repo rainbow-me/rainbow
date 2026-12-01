@@ -19,8 +19,6 @@ export const SWAP_ASSETS = {
 export type SwapAssetId = keyof typeof SWAP_ASSETS;
 export type SolanaSwapAssetId = Exclude<SwapAssetId, 'base-eth'>;
 export const SOLANA_SWAP_OUTPUTS = ['sol', 'usdc', 'bonk'] as const;
-// shortcut: retain a conservative SOL buffer for internal Max; replace with a pre-quote fee/rent estimate before rollout.
-export const SOL_FEE_RESERVE = 1_000_000n;
 
 export type SwapReview = {
   inputAsset: SwapAssetId;
@@ -39,8 +37,7 @@ export function swapInputAmount(value: string, asset: SwapAssetId): bigint {
 }
 
 export function swapMaxAmount(asset: SwapAssetId, balance: bigint): string {
-  const spendable = asset === 'sol' ? balance - SOL_FEE_RESERVE : balance;
-  return formatUnits(spendable > 0n ? spendable : 0n, SWAP_ASSETS[asset].decimals);
+  return formatUnits(balance > 0n ? balance : 0n, SWAP_ASSETS[asset].decimals);
 }
 
 export function validateSwapReview(trade: SwapReview): void {

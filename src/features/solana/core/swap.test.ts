@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   editSwapAmount,
-  SOL_FEE_RESERVE,
   SOLANA_SWAP_OUTPUTS,
   SWAP_ASSETS,
   swapInputAmount,
@@ -39,9 +38,9 @@ describe('normal Solana swap constraints', () => {
     for (const amount of ['0', '-1', 'NaN', '1e5', '.5', '1.0000001', ' 1', '18446744073709551616'])
       expect(() => swapInputAmount(amount, 'usdc')).toThrow();
   });
-  it('reserves SOL for Max without reducing token or sponsored Base ETH amounts', () => {
-    expect(swapMaxAmount('sol', SOL_FEE_RESERVE - 1n)).toBe('0');
-    expect(swapMaxAmount('sol', 3000000n)).toBe('0.002');
+  it('uses the full balance for sponsored swaps', () => {
+    expect(swapMaxAmount('sol', 0n)).toBe('0');
+    expect(swapMaxAmount('sol', 3000000n)).toBe('0.003');
     expect(swapMaxAmount('bonk', 123456n)).toBe('1.23456');
     expect(swapMaxAmount('base-eth', 1n)).toBe('0.000000000000000001');
   });
@@ -76,8 +75,8 @@ describe('normal Solana swap constraints', () => {
 
 describe('shared swap amount controls', () => {
   it('uses the exact spendable balance at 0, 25, 50, 75 and 100 percent', () => {
-    expect([0, 0.25, 0.5, 0.75, 1].map(p => swapPercentageAmount('sol', 1001000000n, p))).toEqual(['0', '0.25', '0.5', '0.75', '1']);
-    expect(swapPercentageAmount('sol', 500000n, 1)).toBe('0');
+    expect([0, 0.25, 0.5, 0.75, 1].map(p => swapPercentageAmount('sol', 1000000000n, p))).toEqual(['0', '0.25', '0.5', '0.75', '1']);
+    expect(swapPercentageAmount('sol', 500000n, 1)).toBe('0.0005');
   });
   it('rounds token units down and preserves precision beyond Number safe integers', () => {
     expect(swapPercentageAmount('bonk', 123n, 0.5)).toBe('0.00061');
