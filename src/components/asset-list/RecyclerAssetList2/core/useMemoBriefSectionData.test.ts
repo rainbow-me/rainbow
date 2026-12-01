@@ -12,7 +12,9 @@ vi.mock('@/hooks/useWalletSectionsData', () => ({ default: vi.fn() }));
 vi.mock('@/hooks/useOpenClaimables', () => ({ default: () => ({ isClaimablesOpen: true }) }));
 vi.mock('@/hooks/useOpenPolymarket', () => ({ default: () => ({ isPolymarketOpen: true }) }));
 vi.mock('@/hooks/useOpenPositionCards', () => ({ default: () => ({ isPositionCardsOpen: true }) }));
-vi.mock('@/state/assets/userAssets', () => ({ useUserAssetsStore: () => state.hidden }));
+vi.mock('@/state/assets/userAssets', () => ({
+  useUserAssetsStore: (selector: (state: { hiddenAssets: Set<string> }) => unknown) => selector({ hiddenAssets: state.hidden }),
+}));
 vi.mock('@/state/nfts/openCollectionsStore', () => ({ useOpenCollectionsStore: () => ({}) }));
 vi.mock('@/state/wallets/smallBalancesStore', () => ({ useOpenSmallBalances: () => ({ isSmallBalancesOpen: state.open }) }));
 
