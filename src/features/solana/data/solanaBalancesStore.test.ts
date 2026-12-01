@@ -145,6 +145,39 @@ describe('isolated Solana balances lifecycle', () => {
     expect(useSolanaWalletBalances.getState().data).toBeUndefined();
     expect(useSolanaBalanceList.getState()).toEqual([]);
   });
+  it.each([true, false])('treats a cached snapshot as available during initial refresh (funded: %s)', async funded => {
+    const balances: SolanaBalance[] = funded
+      ? [{ assetId: 'sol', uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId, amount: '1', value: '100' }]
+      : [];
+    const snapshot = {
+      ...data,
+      total: funded ? '100' : '0',
+      balances: new Map(balances.map(balance => [balance.uniqueId, balance])),
+      orderedBalances: balances.map(({ uniqueId, value }) => ({ uniqueId, value })),
+    };
+    let complete: (value: null) => void = () => undefined;
+    vi.mocked(fetchSolanaBalances).mockReturnValue(
+      new Promise(resolve => {
+        complete = resolve;
+      })
+    );
+    useSolanaBalancesStore.setState({
+      balancesByAddressAndCurrency: { [`${address}-USD`]: snapshot },
+      queryCache: {},
+      lastFetchedAt: null,
+    });
+    const request = useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
+    try {
+      expect(useSolanaBalancesStore.getState().getStatus('isInitialLoad')).toBe(true);
+      expect(useSolanaBalancesStore.getState().status).toBe('loading');
+      expect(useSolanaWalletBalances.getState().data).toBe(snapshot);
+      expect(useSolanaWalletBalances.getState().isLoading).toBe(false);
+    } finally {
+      complete(null);
+      await request;
+    }
+    expect(useSolanaWalletBalances.getState().data).toBe(snapshot);
+  });
   it('ignores an in-flight response after the selected account changes', async () => {
     let complete: (value: SolanaBalances) => void = () => undefined;
     vi.mocked(fetchSolanaBalances).mockImplementationOnce(
@@ -171,6 +204,7 @@ describe('isolated Solana balances lifecycle', () => {
     userAssetsStoreManager.setState({ currency: 'EUR' });
     expect(useSolanaWalletBalances.getState().data).toBeUndefined();
     expect(useSolanaBalanceList.getState()).toEqual([]);
+    expect(useSolanaWalletBalances.getState().isLoading).toBe(true);
   });
   it('restores cached USD balances after USD → EUR → USD within the freshness window without refetching', async () => {
     vi.useFakeTimers();
