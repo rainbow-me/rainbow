@@ -9524,7 +9524,7 @@ __metadata:
     react-native-animateable-text: "npm:0.17.1"
     react-native-appsflyer: "npm:6.18.0"
     react-native-ble-plx: "npm:3.4.0"
-    react-native-blur-view: "christianbaroni/react-native-blur-view#bc7ab6b42796806130e75fb0708ba5f289f9ba35"
+    react-native-blur-view: "christianbaroni/react-native-blur-view#ed0ac5ada637919a4f28cab01a762e009cb79917"
     react-native-bootsplash: "npm:6.3.7"
     react-native-branch: "npm:5.3.1"
     react-native-change-icon: "npm:5.0.0"
@@ -9540,7 +9540,7 @@ __metadata:
     react-native-get-random-values: "npm:1.5.0"
     react-native-image-colors: "npm:2.5.1"
     react-native-indicators: "npm:0.17.0"
-    react-native-interaction-primitives: "npm:0.6.0"
+    react-native-interaction-primitives: "npm:0.6.3"
     react-native-ios-context-menu: "npm:1.15.3"
     react-native-keyboard-controller: "npm:1.21.7"
     react-native-keychain: "npm:10.0.0"
@@ -21961,13 +21961,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-native-blur-view@christianbaroni/react-native-blur-view#bc7ab6b42796806130e75fb0708ba5f289f9ba35":
+"react-native-blur-view@christianbaroni/react-native-blur-view#ed0ac5ada637919a4f28cab01a762e009cb79917":
   version: 1.0.0
-  resolution: "react-native-blur-view@https://github.com/christianbaroni/react-native-blur-view.git#commit=bc7ab6b42796806130e75fb0708ba5f289f9ba35"
+  resolution: "react-native-blur-view@https://github.com/christianbaroni/react-native-blur-view.git#commit=ed0ac5ada637919a4f28cab01a762e009cb79917"
   peerDependencies:
     react: "*"
     react-native: "*"
-  checksum: 10c0/2c7d3e9457ad3aed6ec8b1fde3b5117524d64a9048ee28a2ac1d00fa6947169e03f85aec78043cea3b4bb078b091619ec9e092f8929dde8cf6c9b2af5b5afdaa
+  checksum: 10c0/472cfbc6cd1c1eae983742ccf7943850f4be83a42ee62eb80945ac83b6073c481049c966bad343b08298fa30d10537710f2f397a8e12dfdcf18286c37367eb25
   languageName: node
   linkType: hard
 
@@ -22179,9 +22179,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-native-interaction-primitives@npm:0.6.0":
-  version: 0.6.0
-  resolution: "react-native-interaction-primitives@npm:0.6.0"
+"react-native-interaction-primitives@npm:0.6.3":
+  version: 0.6.3
+  resolution: "react-native-interaction-primitives@npm:0.6.3"
   peerDependencies:
     react: ">=18.2.0"
     react-native: ">=0.81.0"
@@ -22189,7 +22189,7 @@ __metadata:
   peerDependenciesMeta:
     react-native-reanimated:
       optional: true
-  checksum: 10c0/42e1ec4f2e33d123eb31f45b57ac7cf93820dd73a01271c7339db3c496d78035c96e85c5d0adfc915a023f284dcd39e9eeecd816e32260e1b7808a378f506207
+  checksum: 10c0/0b3b033dd821699fe37ac2713ddea9de2dffcef595d682368406e7dcc6456f00149629479186bea056f250ba8592b64974626000c3361d0b5d0040dd5e5b2b49
   languageName: node
   linkType: hard
 
