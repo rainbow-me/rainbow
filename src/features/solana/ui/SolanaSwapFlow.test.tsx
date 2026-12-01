@@ -313,7 +313,6 @@ it.each(['USD', 'EUR'])('uses SOL pricing only when balances match the selected 
   mocks.balancesData = {
     address: selection.address,
     currency: balanceCurrency,
-    total: '20',
     balances: new Map([
       [
         'So11111111111111111111111111111111111111111_1399811149',
