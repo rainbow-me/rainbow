@@ -1,0 +1,55 @@
+# Rainbow Solana session handoff
+
+Start here when continuing the Solana project. This is the entry point to the current implementation, decisions, review stack and historical proposals; it is not a replacement for checking current code and PR discussions.
+
+## Working checkout
+
+The full stack is in `/Users/jin/rainbow_studio/frontend/rainbow-worktrees/solana-review-stack`, on `jin/solana-review-5-swap-flow`. The December 1, 2026 context check observed code revision `71c5eb954199b294c598aec3ff2a635eeaebe464`; this is an orientation snapshot, not a claim that new tests were run at that revision. Verify current HEAD and remote PR heads before working.
+
+The older `solana-derivation-simulator` checkout is not the current full-stack reference. The canonical mobile repository is `/Users/jin/rainbow_studio/frontend/rainbow`.
+
+## Read in order
+
+1. [Global working preferences](/Users/jin/.codex/AGENTS.md) and this checkout's [AGENTS.md](AGENTS.md). The global instructions cover established-pattern reuse, backend contracts, authoritative state, narrow subscriptions, exact arithmetic, meaningful verification and isolated task setup.
+2. [Review stack index](docs/solana-review/README.md), followed by its five guides: [wallet](docs/solana-review/01-wallet.md), [balances](docs/solana-review/02-balances.md), [execution](docs/solana-review/03-execution.md), [shared presentation](docs/solana-review/04-presentation.md), and [swap flow](docs/solana-review/05-swap-flow.md).
+3. [Manual test plan](docs/solana-swap-test-plan.md) and [recorded results](docs/solana-swap-test-results.csv). Separate automated tests, simulator checks, device authentication and actual funded settlement; do not present old results as verification of new revisions.
+4. [Historical findings](/Users/jin/rainbow_studio/chats/solana-wallet-abstraction/findings.html) and [Markdown findings](/Users/jin/rainbow_studio/chats/solana-wallet-abstraction/findings.md), including the external resources listed there. These contain superseded proposals. The adjacent `types.proposed.ts` and `types.ts.patch` are historical artifacts, not patches to apply automatically.
+5. Current GitHub PR descriptions, diffs and review discussions. Some review-index links pin older commits; use current code to resolve discrepancies and distinguish implemented decisions from proposals.
+
+## Review stack
+
+| Layer | PR | Branch |
+| --- | --- | --- |
+| Wallet enablement | [#7959](https://github.com/rainbow-me/rainbow/pull/7959) | `jin/solana-review-1-wallet` |
+| Balances, metadata and network badges | [#7960](https://github.com/rainbow-me/rainbow/pull/7960) | `jin/solana-review-2-balances` |
+| SDK execution | [#7961](https://github.com/rainbow-me/rainbow/pull/7961) | `jin/solana-review-3-execution` |
+| Shared swap presentation | [#7962](https://github.com/rainbow-me/rainbow/pull/7962) | `jin/solana-review-4-presentation` |
+| Solana swap flow and token search | [#7963](https://github.com/rainbow-me/rainbow/pull/7963) | `jin/solana-review-5-swap-flow` |
+
+Check current merge/base status rather than assuming these PRs remain open. Put changes in the owning layer and propagate to descendants when authorized. Jin has authorized committing and propagating changes during this ongoing Solana work; preserve unrelated edits and concurrent work.
+
+## Decisions to preserve
+
+- One mnemonic subaccount can have both EVM and Solana addresses, with combined holdings under the existing selected account. Users do not switch to a separate Solana wallet. The MVP enables Solana through Developer Settings and stores supplemental associations alongside the existing wallet model.
+- Keep existing production wallet/keychain paths intact where possible. Solana uses separate key records to avoid existing EVM backup assumptions. Current records encode a 32-byte Ed25519 signing seed as Base58, not the older Base64 proposal. Derivation is `m/44'/501'/<accountIndex>'/0'`; the mnemonic remains the recovery source.
+- General wallet addresses and the keychain contract use raw addresses, not CAIP-10. Solana mint/address casing must be preserved. Current balance IDs use `address_chainId`, with Solana chain ID `1399811149`; CAIP identifiers remain appropriate at API boundaries.
+- Reuse EVM presentation and behavior, including loading, missing prices, caching, persistence, editing and numeric helpers. Keep Solana behind its feature flag. Avoid new UI, speculative fallback layers, duplicate state or compatibility code for superseded unshipped Solana data without a concrete requirement. Preserve production-data compatibility and security boundaries.
+- Minimize rerenders with indexed assets and narrow selectors. Follow the current balance guide/code rather than earlier separate-row or list-rebuilding proposals. Broader wallet-descriptor/discriminated-union designs in findings are not all implemented or required for this MVP.
+
+## Recent integration context
+
+PR5 supports backend Solana token search and trading searched tokens, beyond SOL/USDC/BONK. Those three remain hardcoded empty-query defaults. Search discovery does not guarantee a provider quote. Preserve mint casing and complete address paste; use the existing image proxy.
+
+The EVM default list comes through Arc at `https://token-search.rainbow.me/v3/tokens/{chainId}/?list=verifiedAssets`. Local Arc code shows its existing updater fetching `https://tokens.p.rainbow.me/v2/tokens/core`, partitioning verified tokens and caching them in KV every three minutes. This is different from the new `/v1/search/Search` endpoint. Adding backend-configured Solana defaults through that pipeline was discussed, not implemented; Arc chain support and mobile consumption would also need changes. Inspect the backend contract before deciding where defaults belong.
+
+The dedicated Solana swap flow prepares through the SDK/Relay and gets the prepared message's network fee through RPC `getFeeForMessage`. It does not require Meteorology. Solana-source network fees are user-paid in the current MVP, with provider sponsorship required. Rent and provider charges are distinct from network fees; the product intent is one total user-paid fee without editable Solana gas controls.
+
+PR5 includes a shared `useMeteorology` supported-chain polling guard, introduced as `2900a150f` (hash may change after restacking). Its regression tests reproduced unsupported-chain polling before the fix. Datadog showed `/meteorology/v1/gas/solana` errors at roughly 12-second intervals, but the originating device/UI selection was not established. The guard was checked with 43 focused tests, TypeScript, lint and dependency checks at that revision; live request cessation was not verified by this session.
+
+## Starting the next session
+
+Inspect branch, HEAD and working-tree changes before editing. At the context check, `AGENTS.md` and `ios/Podfile.lock` already had unrelated local changes; preserve them. Do not reset another session's branch, overwrite environment files, kill shared Metro processes or reuse its simulator without checking ownership.
+
+For new implementation tasks, follow [start-rainbow-task](/Users/jin/.codex/skills/start-rainbow-task/SKILL.md); reuse an existing worktree belonging to the same task where appropriate. Canonical backend repositories are under `/Users/jin/rainbow_studio/backend`; Arc is `/Users/jin/rainbow_studio/middleware/arc`; BX is `/Users/jin/rainbow_studio/frontend/browser-extension`.
+
+If asked only to regain context, summarize current architecture, outstanding work and documentation/code discrepancies before changing code. If given an implementation task, use these references and continue within its authorized scope. This handoff does not grant permission to spend funds, deploy services or send messages to teammates.
