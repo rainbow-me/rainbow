@@ -43,7 +43,6 @@ describe('balances v2 boundary', () => {
       expect.objectContaining({ name: label, symbol: label, amount: '0.003676013', value: '0' }),
       expect.objectContaining({ name: label, symbol: label, amount: '0.179207', value: '0' }),
     ]);
-    expect(data.total).toBe('0');
   });
   it('uses backend metadata, direct token icons and priced balances', () => {
     const iconUrl = 'https://token-media.defined.fi/bonk.png';
@@ -79,12 +78,12 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.total).toBe('2.2453709482127151952');
-    expect(data.balances[0]).toMatchObject({ symbol: 'SOL', relativeChange24h: 2.2169296146002506 });
+    expect(data.balances[0]).toMatchObject({ symbol: 'SOL', value: '1.2699333673753511952', relativeChange24h: 2.2169296146002506 });
     expect(data.balances[1]).toMatchObject({
       name: 'Backend Bonk',
       symbol: 'BONK',
       amount: '415600',
+      value: '0.975437580837364',
       iconUrl,
       relativeChange24h: -0.5812386644957772,
     });
@@ -101,7 +100,7 @@ describe('balances v2 boundary', () => {
     expect(data.balances[0]).toMatchObject({ iconUrl: '', relativeChange24h: 0, value: '0' });
     expect(data.balances[1]).toMatchObject({ iconUrl: undefined, relativeChange24h: undefined });
   });
-  it('uses exact quantities and sums only available valuations', () => {
+  it('preserves exact quantities and individual valuations', () => {
     const data = parseSolanaBalances(
       response([
         { ...sol, quantity: '9007199254740993123', value: '0.1' },
@@ -110,8 +109,8 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.total).toBe('0.3');
-    expect(data.balances.find(b => b.assetId === sol.asset.assetId)?.amount).toBe('9007199254.740993123');
+    expect(data.balances.find(b => b.assetId === sol.asset.assetId)).toMatchObject({ amount: '9007199254.740993123', value: '0.1' });
+    expect(data.balances.find(b => b.assetId === usdc.asset.assetId)?.value).toBe('0.2');
   });
   it('requires response structure and field types', () => {
     expect(parseSolanaBalances({ metadata: { success: true, currency: 'USD' }, result: {} }, address, 'USD').balances).toEqual([]);
@@ -182,7 +181,6 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.total).toBe('0');
     expect(data.balances[0]).toMatchObject({ name: undefined, symbol: undefined, amount: '0.179207', value: undefined });
   });
 });

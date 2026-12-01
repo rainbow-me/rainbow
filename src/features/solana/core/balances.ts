@@ -56,7 +56,6 @@ export type SolanaBalances = {
   address: string;
   currency: string;
   balances: SolanaBalance[];
-  total: string;
 };
 
 export function parseSolanaBalances(response: unknown, address: string, currency: string): SolanaBalances {
@@ -68,13 +67,11 @@ export function parseSolanaBalances(response: unknown, address: string, currency
     });
   }
   const balances: SolanaBalance[] = [];
-  let total = new BigNumber(0);
   for (const item of parsed.result.balances) {
     const { asset } = item;
     const [, reference] = asset.assetId.slice(SOLANA_ASSET_ID_PREFIX.length).split(':');
     const uniqueId = `${reference}_${SOLANA_CHAIN_ID}` as SolanaAssetId;
     const quantity = new BigNumber(item.quantity).shiftedBy(-asset.decimals).toFixed();
-    if (item.value !== undefined) total = total.plus(item.value);
     balances.push({
       assetId: asset.assetId,
       uniqueId,
@@ -87,5 +84,5 @@ export function parseSolanaBalances(response: unknown, address: string, currency
     });
   }
   balances.sort((a, b) => new BigNumber(b.value ?? -1).comparedTo(a.value ?? -1) || a.assetId.localeCompare(b.assetId));
-  return { address, currency, balances, total: total.toFixed() };
+  return { address, currency, balances };
 }

@@ -53,7 +53,13 @@ const wallet: RainbowWallet = {
   addresses: [{ address: evm, index: 0, label: 'Test', avatar: null, color: 0, visible: true }],
 };
 const flags = useIsSolanaEnabled as unknown as ReturnType<typeof createBaseStore<boolean>>;
-const data: SolanaBalances = { address, currency: 'USD', total: '1.25', balances: [] };
+const holding: SolanaBalance = {
+  assetId: 'sol',
+  uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
+  amount: '0.0125',
+  value: '1.25',
+};
+const data: SolanaBalances = { address, currency: 'USD', balances: [holding] };
 let unsubscribe: () => void;
 
 beforeEach(() => {
@@ -111,16 +117,16 @@ describe('isolated Solana balances lifecycle', () => {
     expect(useSolanaBalancesAddress.getState()).toBe(address);
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
     expect(fetchSolanaBalances).toHaveBeenCalledWith(address, 'USD', expect.any(AbortController));
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('1.25');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[holding.uniqueId, holding]]));
   });
   it('fetches the enabled address, keeps failed refresh data, and does not turn failure into zero', async () => {
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
     expect(fetchSolanaBalances).toHaveBeenCalledWith(address, 'USD', expect.any(AbortController));
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('1.25');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[holding.uniqueId, holding]]));
     const callsBeforeFailure = vi.mocked(fetchSolanaBalances).mock.calls.length;
     vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('1.25');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[holding.uniqueId, holding]]));
     expect(useSolanaWalletBalances.getState().isLoading).toBe(false);
     expect(useSolanaBalancesStore.getState().status).toBe('success');
     expect(useSolanaBalancesStore.getState().error).toBeNull();
@@ -151,7 +157,6 @@ describe('isolated Solana balances lifecycle', () => {
       : [];
     const snapshot = {
       ...data,
-      total: funded ? '100' : '0',
       balances: new Map(balances.map(balance => [balance.uniqueId, balance])),
     };
     let complete: (value: null) => void = () => undefined;
@@ -220,21 +225,21 @@ describe('isolated Solana balances lifecycle', () => {
     };
     vi.mocked(fetchSolanaBalances).mockImplementation(async (_, currency) => {
       const value = currency === 'USD' ? '100' : '90';
-      return { ...data, currency, total: value, balances: [{ ...balance, value }] };
+      return { ...data, currency, balances: [{ ...balance, value }] };
     });
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('100');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[balance.uniqueId, balance]]));
     const callsBeforeSwitch = vi.mocked(fetchSolanaBalances).mock.calls.length;
 
     userAssetsStoreManager.setState({ currency: 'EUR' });
     await vi.advanceTimersByTimeAsync(1000);
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('90');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[balance.uniqueId, { ...balance, value: '90' }]]));
     expect(selectSolanaBalance(useSolanaWalletBalances.getState(), balance.uniqueId)?.value).toBe('90');
     expect(fetchSolanaBalances).toHaveBeenCalledTimes(callsBeforeSwitch + 1);
 
     userAssetsStoreManager.setState({ currency: 'USD' });
     await vi.advanceTimersByTimeAsync(1000);
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('100');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[balance.uniqueId, balance]]));
     expect(selectSolanaBalance(useSolanaWalletBalances.getState(), balance.uniqueId)?.value).toBe('100');
     expect(useSolanaBalanceList.getState()).toEqual([{ uniqueId: balance.uniqueId, value: '100' }]);
     expect(fetchSolanaBalances).toHaveBeenCalledTimes(callsBeforeSwitch + 1);
@@ -376,7 +381,7 @@ describe('Solana balance persistence', () => {
       amount: '1',
       value: '100',
     };
-    vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, balances: [balance], total: '100' });
+    vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, balances: [balance] });
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
     const { name, storage, version } = useSolanaBalancesStore.persist.getOptions();
     if (!name || !storage) throw new Error('Solana balance persistence is not configured');
@@ -400,19 +405,19 @@ describe('Solana balance persistence', () => {
     onTestFinished(useSolanaWalletBalances.subscribe(() => undefined));
     await vi.waitFor(() => expect(fetchSolanaBalances).toHaveBeenCalledWith(address, 'USD', expect.any(AbortController)));
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('100');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[balance.uniqueId, balance]]));
 
     userAssetsStoreManager.setState({ currency: 'EUR' });
     expect(useSolanaWalletBalances.getState().data).toBeUndefined();
     userAssetsStoreManager.setState({ currency: 'USD' });
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('100');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[balance.uniqueId, balance]]));
     flags.setState(false, true);
     expect(useSolanaWalletBalances.getState().data).toBeUndefined();
-    vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, balances: [], total: '0' });
+    vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, balances: [] });
     flags.setState(true, true);
     await vi.waitFor(() => expect(useSolanaBalancesAddress.getState()).toBe(address));
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
-    await vi.waitFor(() => expect(useSolanaWalletBalances.getState().data?.total).toBe('0'));
+    await vi.waitFor(() => expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map()));
     expect(useSolanaBalanceList.getState()).toEqual([]);
   });
 
@@ -420,13 +425,14 @@ describe('Solana balance persistence', () => {
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
     const otherAddress = '11111111111111111111111111111111';
     const mappings = useAccountMetadataStore.getState().accounts;
-    vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, address: otherAddress, total: '2' });
+    const otherHolding = { ...holding, amount: '0.02', value: '2' };
+    vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, address: otherAddress, balances: [otherHolding] });
     useAccountMetadataStore.setState({
       accounts: { [solanaAccountId(wallet.id, 0)]: { ...mappings[solanaAccountId(wallet.id, 0)], address: otherAddress } },
     });
     expect(useSolanaWalletBalances.getState().data).toBeUndefined();
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('2');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[otherHolding.uniqueId, otherHolding]]));
 
     const { name, storage, version } = useSolanaBalancesStore.persist.getOptions();
     if (!name || !storage) throw new Error('Solana balance persistence is not configured');
@@ -437,11 +443,11 @@ describe('Solana balance persistence', () => {
     await storage.setItem(name, { ...useSolanaBalancesStore.getState(), ...saved?.state }, version);
     await vi.advanceTimersByTimeAsync(5000);
     await useSolanaBalancesStore.persist.rehydrate();
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('2');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[otherHolding.uniqueId, otherHolding]]));
     vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
     onTestFinished(useSolanaWalletBalances.subscribe(() => undefined));
     useAccountMetadataStore.setState({ accounts: mappings });
-    expect(useSolanaWalletBalances.getState().data?.total).toBe('1.25');
+    expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[holding.uniqueId, holding]]));
     useWalletsStore.setState({ wallets: {} });
     expect(useSolanaWalletBalances.getState().data).toBeUndefined();
   });
