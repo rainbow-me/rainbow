@@ -153,7 +153,6 @@ describe('isolated Solana balances lifecycle', () => {
       ...data,
       total: funded ? '100' : '0',
       balances: new Map(balances.map(balance => [balance.uniqueId, balance])),
-      orderedBalances: balances.map(({ uniqueId, value }) => ({ uniqueId, value })),
     };
     let complete: (value: null) => void = () => undefined;
     vi.mocked(fetchSolanaBalances).mockReturnValue(
@@ -312,7 +311,7 @@ it('isolates rows and updates list placement only for IDs or values', async () =
   expect(selectSolanaBalance(useSolanaWalletBalances.getState(), sol.uniqueId)).toBe(sol);
   expect(selectSolanaBalance(useSolanaWalletBalances.getState(), bonk.uniqueId)).toBe(bonk);
   expect(selectSolanaBalance(useSolanaWalletBalances.getState(), bonk.uniqueId.toLowerCase())).toBeUndefined();
-  expect(indexed?.orderedBalances).toEqual([
+  expect(useSolanaBalanceList.getState()).toEqual([
     { uniqueId: sol.uniqueId, value: sol.value },
     { uniqueId: bonk.uniqueId, value: bonk.value },
   ]);
