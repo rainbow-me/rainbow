@@ -15,9 +15,9 @@ import { applyManagedExecutionStatus } from '@/features/delegation/utils/managed
 import { relayService } from '@/features/delegation/utils/relayService';
 import { logger } from '@/logger';
 import { fetchRawTransaction } from '@/resources/transactions/transaction';
+import { RelayExecutionStatus, type RelayStatusSnapshot } from '@rainbow-me/sdk';
 
 import { detectSilentlyDroppedTransaction } from './droppedTransactionDetection';
-import { RelayExecutionStatus, type RelayStatusSnapshot } from '@rainbow-me/sdk';
 
 // ============ Types ========================================================= //
 

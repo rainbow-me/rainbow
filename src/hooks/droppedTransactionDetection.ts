@@ -1,8 +1,8 @@
 import type { RainbowTransaction } from '@/entities/transactions';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { time } from '@/framework/core/utils/time';
 import { getProvider } from '@/handlers/web3';
 import { nonceActions } from '@/state/nonces';
-import { time } from '@/framework/core/utils/time';
 
 /**
  * Chains whose sequencer acknowledges `eth_sendRawTransaction` on admission and
