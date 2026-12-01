@@ -376,15 +376,21 @@ it('preserves the icon column while hiding its glyph during fetching, like EVM',
   expect(review().props.iconStyle).toEqual({ display: 'none' });
 });
 
-it.each(['base-eth', 'bonk'] as const)('marks %s network fees Free only when source gas is also sponsored', async input => {
+it.each([
+  ['base-eth', true],
+  ['bonk', false],
+  ['bonk', true],
+] as const)('marks %s network fees Free when sponsored=%s', async (input, sponsored) => {
   selection.inputAsset = SWAP_ASSETS[input];
   selection.amount = input === 'bonk' ? '100000' : '0.001';
   mocks.balances.mockResolvedValue({ 'base-eth': 10000000000000000n, 'sol': 20000000n, 'bonk': 10000000000n });
-  mocks.prepare.mockResolvedValue(quote(input));
+  const prepared = quote(input);
+  prepared.prepared.review.gasless = sponsored;
+  prepared.networkFeeLamports = sponsored ? 0n : 15000n;
+  mocks.prepare.mockResolvedValue(prepared);
   render();
   expect(required('GasButtonView').props.selectedGas).not.toMatchObject({ type: 'SelectedGasView' });
   await advance(500);
-  const sponsored = input === 'base-eth';
   const gas = required('GasButtonView');
   expect(gas.props.selectedGas).toMatchObject(
     sponsored ? { type: 'SelectedGasView', props: { sponsored: true } } : { type: 'Text', props: { children: 'Network Fee' } }
