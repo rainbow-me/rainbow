@@ -61,10 +61,10 @@ export type SolanaBalances = {
 
 export function parseSolanaBalances(response: unknown, address: string, currency: string): SolanaBalances {
   const parsed = responseSchema.parse(response);
-  if (parsed.result.failedQueries.length || parsed.errors.length) {
+  if (parsed.result.failedQueries.length) throw new RainbowError('[solanaBalances]: Failed to fetch balances');
+  if (parsed.errors.length) {
     logger.error(new RainbowError('[solanaBalances]: Failed to fetch some balances'), {
       errors: parsed.errors,
-      failedQueries: parsed.result.failedQueries,
     });
   }
   const balances: SolanaBalance[] = [];
