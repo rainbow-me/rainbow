@@ -28,7 +28,6 @@ type Params = { address: string | null; currency: SupportedCurrencyKey };
 
 export type SolanaBalancesData = Omit<SolanaBalances, 'balances'> & {
   balances: Map<string, SolanaBalance>;
-  orderedBalances: Pick<SolanaBalance, 'uniqueId' | 'value'>[];
 };
 
 type SolanaBalancesState = {
@@ -57,7 +56,6 @@ export const useSolanaBalancesStore = createQueryStore<
       return {
         ...data,
         balances: new Map(data.balances.map(balance => [balance.uniqueId, balance])),
-        orderedBalances: data.balances.map(({ uniqueId, value }) => ({ uniqueId, value })),
       };
     },
     setData: ({ data, set }) => {
@@ -88,7 +86,10 @@ export const useSolanaWalletBalances = createDerivedStore($ => {
 });
 
 export const useSolanaBalanceList = createDerivedStore<Pick<SolanaBalance, 'uniqueId' | 'value'>[]>(
-  $ => $(useSolanaWalletBalances, state => state.data?.orderedBalances) ?? [],
+  $ => {
+    const balances = $(useSolanaWalletBalances, state => state.data?.balances);
+    return balances ? Array.from(balances.values(), ({ uniqueId, value }) => ({ uniqueId, value })) : [];
+  },
   { equalityFn: deepEqual, lockDependencies: true }
 );
 
