@@ -22,6 +22,7 @@ const state = {
   hiddenAssets: new Set(),
   isCoinListEdited: false,
   isLoadingUserAssets: false,
+  isLoadingEvmAssets: false,
   isLoadingBalance: false,
   nativeCurrency: 'USD',
   pinnedCoins: {},
@@ -109,4 +110,26 @@ it('pins and hides Solana IDs with the same list rules, retaining hidden rows in
   const hidden = { ...input, hiddenAssets: new Set([id]) };
   expect(coinIds(sections(hidden))).toEqual(['eth']);
   expect(coinIds(sections({ ...hidden, isCoinListEdited: true }))).toEqual(['eth', id]);
+});
+
+it.each([false, true])('keeps positions and claimables visible while Solana loads (existing EVM tokens: %s)', hasEvmTokens => {
+  const input = {
+    isLoadingUserAssets: true,
+    sortedAssets: hasEvmTokens ? [evm('eth', '100')] : [],
+    positions: { positions: { lending: { type: 'lending' } } } as unknown as WalletSectionsState['positions'],
+    claimables: { claimables: [{ uniqueId: 'reward' }], totalValue: '$1' } as WalletSectionsState['claimables'],
+  };
+  const loaded = sections({ ...input, isLoadingEvmAssets: false });
+  expect(loaded.some(row => row.type === CellType.POSITION)).toBe(true);
+  expect(loaded.some(row => row.type === CellType.CLAIMABLE)).toBe(true);
+  expect(loaded.some(row => row.type === CellType.LOADING_ASSETS)).toBe(!hasEvmTokens);
+  expect(loaded.some(row => row.type === CellType.RECEIVE_CARD)).toBe(false);
+
+  const loading = sections({ ...input, isLoadingEvmAssets: true });
+  expect(loading.some(row => row.type === CellType.POSITION)).toBe(false);
+  expect(loading.some(row => row.type === CellType.CLAIMABLE)).toBe(false);
+  expect(loading.some(row => row.type === CellType.LOADING_ASSETS)).toBe(!hasEvmTokens);
+
+  const refreshed = sections({ ...input, isLoadingEvmAssets: false });
+  expect(refreshed).toEqual(loaded);
 });
