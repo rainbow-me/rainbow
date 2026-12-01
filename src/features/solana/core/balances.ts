@@ -51,6 +51,8 @@ export type SolanaBalance = {
   iconUrl?: string;
   relativeChange24h?: number;
   amount: string;
+  decimals: number;
+  price?: number;
   value?: string;
 };
 export type SolanaBalances = {
@@ -81,6 +83,8 @@ export function parseSolanaBalances(response: unknown, address: SolanaAddress, c
       iconUrl: asset.iconUrl,
       relativeChange24h: asset.price?.relativeChange24h,
       amount: quantity,
+      decimals: asset.decimals,
+      price: asset.price?.value,
       value: item.value,
     });
   }

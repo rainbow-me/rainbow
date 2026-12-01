@@ -14,6 +14,7 @@ import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDi
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { selectSolanaBalance, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
+import { solanaSheetAsset } from '@/features/solana/ui/solanaSheetAsset';
 import { formatLiquidityCappedBalance } from '@/features/token/ui/utils/formatLiquidityCappedBalance';
 import { memoizeLast } from '@/framework/core/utils/memoizeLast';
 import { toSignificantDigits } from '@/helpers/utilities';
@@ -121,7 +122,14 @@ const MemoizedSolanaBalanceCoinRow = React.memo(function SolanaBalanceCoinRow({
   maybeCallback,
 }: MemoizedBalanceCoinRowProps) {
   const balance = useSolanaWalletBalances(state => selectSolanaBalance(state, uniqueId), shallowEqual);
-  const handlePress = useCallback(() => maybeCallback.current?.(), [maybeCallback]);
+  const handlePress = useCallback(() => {
+    if (maybeCallback.current) {
+      maybeCallback.current();
+    } else if (balance) {
+      const asset = solanaSheetAsset(balance, nativeCurrency);
+      Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset, address: asset.address, chainId: asset.chainId });
+    }
+  }, [balance, maybeCallback, nativeCurrency]);
   if (!balance) return null;
   const item: BalanceCoinRowAsset = {
     chainId: SOLANA_CHAIN_ID,
@@ -134,7 +142,6 @@ const MemoizedSolanaBalanceCoinRow = React.memo(function SolanaBalanceCoinRow({
       change: balance.relativeChange24h?.toString(),
     },
   };
-  // shortcut: normal taps stay inactive until the expanded sheet supports Solana; editing uses the shared callback.
   return (
     <BalanceCoinRowContent
       uniqueId={uniqueId}

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
 import { metadataClient } from '@/graphql';
 import { type Token } from '@/graphql/__generated__/metadata';
@@ -57,7 +58,7 @@ export default function useAdditionalAssetData({ address, chainId, currency }: A
     () => getAdditionalAssetData({ address, chainId, currency }),
     {
       enabled: !!address && !!chainId && !!currency, // Ensure all parameters are provided
-      keepPreviousData: true,
+      keepPreviousData: chainId !== SOLANA_CHAIN_ID,
       staleTime: time.minutes(1),
     }
   );

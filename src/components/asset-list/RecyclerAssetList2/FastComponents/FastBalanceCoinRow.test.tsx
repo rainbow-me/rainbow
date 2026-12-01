@@ -43,7 +43,10 @@ vi.mock('@/styles', () => ({
   colors: {},
   shadow: { buildAsObject: () => ({}) },
 }));
-vi.mock('@/helpers/utilities', () => ({ toSignificantDigits: ({ value }: { value: number }) => Number(value).toFixed(2) }));
+vi.mock('@/helpers/utilities', () => ({
+  toSignificantDigits: ({ value }: { value: number }) => Number(value).toFixed(2),
+  convertAmountToBalanceDisplay: (amount: string, asset: SolanaBalance) => `${amount} ${asset.symbol ?? ''}`,
+}));
 vi.mock('@/features/currency/utils/nativeDisplay', () => ({
   convertAmountToNativeDisplay: (value: string, currency: string) => `${currency} ${value}`,
 }));
@@ -63,6 +66,7 @@ const balance: SolanaBalance = {
   name: 'USD Coin',
   symbol: 'USDC',
   amount: '2',
+  decimals: 6,
   value: '2',
   iconUrl: 'https://example.com/usdc.png',
   relativeChange24h: 0,
@@ -103,10 +107,17 @@ it('selects Solana by its case-sensitive ID through both the checkbox and row', 
   expect(state.toggle).toHaveBeenCalledWith(id);
   expect(state.navigate).not.toHaveBeenCalled();
 });
-it('does not send a Solana row tap into the EVM expanded sheet', () => {
+it('opens the shared expanded sheet with the case-sensitive mint and holding', () => {
   const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
   (row.find(item => item.type === 'Button')?.props.onPress as () => void)();
-  expect(state.navigate).not.toHaveBeenCalled();
+  expect(state.navigate).toHaveBeenCalledWith(
+    'ExpandedAssetSheet',
+    expect.objectContaining({
+      address: id.split('_')[0],
+      chainId: SOLANA_CHAIN_ID,
+      asset: expect.objectContaining({ decimals: 6, uniqueId: id, balance: { amount: '2', display: '2 USDC' } }),
+    })
+  );
 });
 it('preserves EVM lookup, normal navigation and edit selection', () => {
   const asset = { name: 'Ethereum', address: '0x1', chainId: 1 };
