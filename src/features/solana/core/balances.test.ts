@@ -188,7 +188,7 @@ describe('balances v2 boundary', () => {
   });
 });
 
-it('creates case-sensitive address_chainId IDs while retaining native and wrapped SOL as different assets', () => {
+it('creates case-sensitive assetReference_chainId IDs while retaining native and wrapped SOL as different assets', () => {
   const wrapped = { ...sol, asset: { ...sol.asset, assetId: `${chain}/token:So11111111111111111111111111111111111111112`, decimals: 9 } };
   const result = parseSolanaBalances(response([sol, usdc, wrapped]), address, 'USD');
   const ids = result.balances.map(balance => balance.uniqueId);
