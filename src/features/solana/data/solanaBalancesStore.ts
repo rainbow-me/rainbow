@@ -84,7 +84,7 @@ export const useSolanaWalletBalances = createDerivedStore($ => {
     solanaAddress ? state.balancesByAddressAndCurrency[`${solanaAddress}-${currency}`] : undefined
   );
   const isInitialLoad = $(useSolanaBalancesStore, state => state.getStatus('isInitialLoad'));
-  return { data, isLoading: !!solanaAddress && isInitialLoad, currency };
+  return { data, isLoading: !!solanaAddress && data === undefined && isInitialLoad, currency };
 });
 
 export const useSolanaBalanceList = createDerivedStore<Pick<SolanaBalance, 'uniqueId' | 'value'>[]>(
