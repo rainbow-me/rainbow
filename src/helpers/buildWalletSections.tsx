@@ -60,6 +60,7 @@ export type WalletSectionsState = {
   hiddenAssets: Set<UniqueId>;
   isCoinListEdited: boolean;
   isLoadingUserAssets: boolean;
+  isLoadingEvmAssets: boolean;
   isLoadingBalance: boolean;
   isReadOnlyWallet: boolean;
   hiddenTokens: string[];
@@ -93,6 +94,7 @@ const sortedAssetsSelector = (state: WalletSectionsState) => state.sortedAssets;
 const accountBalanceDisplaySelector = (state: WalletSectionsState) => state.accountBalanceDisplay;
 const hiddenAssetsSelector = (state: WalletSectionsState) => state.hiddenAssets;
 const isCoinListEditedSelector = (state: WalletSectionsState) => state.isCoinListEdited;
+const isLoadingEvmAssetsSelector = (state: WalletSectionsState) => state.isLoadingEvmAssets;
 const isLoadingUserAssetsSelector = (state: WalletSectionsState) => state.isLoadingUserAssets;
 const isLoadingBalanceSelector = (state: WalletSectionsState) => state.isLoadingBalance;
 const nativeCurrencySelector = (state: WalletSectionsState) => state.nativeCurrency;
@@ -122,7 +124,6 @@ interface BalanceSectionData {
   headerSection: CellTypes[];
   contentSection: CellTypes[];
   isEmpty: boolean;
-  isLoadingUserAssets: boolean;
 }
 
 interface BriefWalletSectionsResult {
@@ -133,7 +134,6 @@ interface BriefWalletSectionsResult {
 interface BalanceSectionResult {
   headerSection: CellTypes[];
   contentSection: CellTypes[];
-  isLoadingUserAssets: boolean;
   isEmpty: boolean;
 }
 
@@ -151,15 +151,16 @@ const buildBriefWalletSections = (
   polymarketData: PolymarketWalletListData,
   rnbwRewardsEnabled: boolean,
   cashBalanceEnabled: boolean,
+  isLoadingEvmAssets: boolean,
   isDismissedPerpsFeatureCard?: boolean,
   isDismissedPolymarketFeatureCard?: boolean,
   isDismissedRnbwFeatureCard?: boolean
 ): BriefWalletSectionsResult => {
-  const { isEmpty, headerSection, contentSection, isLoadingUserAssets } = balanceSectionData;
+  const { isEmpty, headerSection, contentSection } = balanceSectionData;
 
   // TODO: How to deal with this now that we have perps and polymarket similar data types? Should wait for Christian's wallet list refactor?
-  const positionsSection = withPositionsSection(positions, isLoadingUserAssets);
-  const claimablesSection = withClaimablesSection(claimables, isLoadingUserAssets);
+  const positionsSection = withPositionsSection(positions, isLoadingEvmAssets);
+  const claimablesSection = withClaimablesSection(claimables, isLoadingEvmAssets);
   const perpsSection = withPerpsSection(perpsData);
   const polymarketSection = withPolymarketSection(polymarketData);
   const hasPerpsContent = (perpsData?.hasBalance || perpsData?.hasPositions) && perpsData.enabled;
@@ -543,7 +544,6 @@ const withBriefBalanceSection = (
   const result = {
     headerSection: header,
     contentSection: content,
-    isLoadingUserAssets,
     isEmpty,
   };
 
@@ -593,6 +593,7 @@ export const buildBriefWalletSectionsSelector = createSelector(
     polymarketDataSelector,
     rnbwRewardsEnabledSelector,
     cashBalanceEnabledSelector,
+    isLoadingEvmAssetsSelector,
     isDismissedPerpsFeatureCardSelector,
     isDismissedPolymarketFeatureCardSelector,
     isDismissedRnbwFeatureCardSelector,
