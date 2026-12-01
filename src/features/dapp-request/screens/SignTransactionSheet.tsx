@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo } from 'react';
 import { Image, InteractionManager, PixelRatio, Platform, ScrollView } from 'react-native';
 
-import { isAddress } from '@ethersproject/address';
 import { type Transaction } from '@ethersproject/transactions';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { toChecksumAddress } from 'ethereumjs-util';
@@ -18,6 +17,7 @@ import { infoForEventType, SCREEN_BOTTOM_INSET, SCREEN_FOR_REQUEST_SOURCE } from
 import { VerifiedBadge } from '@/components/Transactions/TransactionIcons';
 import { Bleed, Box, Columns, globalColors, Inline, Inset, Stack, Text, useBackgroundColor, useForegroundColor } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
+import { getUniqueId } from '@/entities/assetId';
 import { TransactionStatus, type NewTransaction } from '@/entities/transactions';
 import { SigningQueryProvider } from '@/features/dapp-request/ui/SigningQueryProvider';
 import { useSigningBalance } from '@/features/dapp-request/ui/useSigningBalance';
@@ -48,13 +48,15 @@ import { switchWallet } from '@/state/wallets/switchWallet';
 import { getAccountProfileInfo, getWalletWithAccount, useAccountAddress, useWallets } from '@/state/wallets/walletsStore';
 import { useTheme } from '@/theme/ThemeContext';
 import { deviceUtils } from '@/utils/deviceUtils';
+import ethereumUtils from '@/utils/ethereumUtils';
 
 import { SigningRequestCards } from '../components/SigningRequestCards';
 import { useConfirmTransaction } from '../hooks/useConfirmTransaction';
 import { useTransactionSubmission } from '../hooks/useSubmitTransaction';
 import { useTransactionSetup } from '../hooks/useTransactionSetup';
 import { RequestSource, type RequestData } from '../types';
-import { isMessageDisplayType, PERSONAL_SIGN, SEND_TRANSACTION, SIGN_TYPED_DATA, SIGN_TYPED_DATA_V4 } from '../utils/requestMethods';
+import { isMessageMethod, PERSONAL_SIGN, SEND_TRANSACTION } from '../utils/requestMethods';
+import { getDisplayMessage, getSigningMessage, getTransferRecipient } from '../utils/requestPayload';
 
 type SignTransactionSheetParams = {
   transactionDetails: RequestData;
@@ -98,7 +100,7 @@ function SigningRequest() {
   const signingDapp = useSigningDapp(source === RequestSource.BROWSER ? transactionDetails.dappUrl : undefined);
   const addressToUse = specifiedAddress ?? accountAddress;
 
-  const isMessageRequest = isMessageDisplayType(transactionDetails.payload.method);
+  const isMessageRequest = isMessageMethod(transactionDetails.payload.method);
   const provider = getProvider({ chainId });
   const nativeAsset = useBackendNetworksStore.getState().getChainsNativeAsset()[chainId];
 
@@ -114,7 +116,16 @@ function SigningRequest() {
     }
   }, [transactionDetails]);
 
-  const req = transactionDetails?.payload?.params?.[0];
+  const message = useMemo(() => {
+    const { method, params } = transactionDetails.payload;
+    return isMessageRequest ? getSigningMessage(method, params, addressToUse) : undefined;
+  }, [addressToUse, isMessageRequest, transactionDetails.payload]);
+
+  const req = useMemo(() => {
+    if (isMessageRequest) return undefined;
+    const tx = transactionDetails.payload.params?.[0];
+    return { ...tx, gasLimit: tx?.gasLimit || tx?.gas, data: tx?.data || '0x' };
+  }, [isMessageRequest, transactionDetails.payload]);
   const {
     chainId: gasChainId,
     gasLimit,
@@ -165,11 +176,11 @@ function SigningRequest() {
       ? {
           ...preview,
           method: transactionDetails.payload.method,
-          message: transactionDetails.displayDetails?.request || '',
+          message: getDisplayMessage(transactionDetails.payload.method, message ?? ''),
           domain: transactionDetails.dappUrl,
         }
       : { ...preview, transaction: req, rpcUrl: provider.connection.url, nativeCurrency: nativeAsset };
-  }, [addressToUse, chainId, isMessageRequest, nativeAsset, provider.connection.url, req, transactionDetails]);
+  }, [addressToUse, chainId, isMessageRequest, message, nativeAsset, provider.connection.url, req, transactionDetails]);
   const warning = useSigningWarning(simulationRequest, currency);
 
   const accountInfo = useMemo(() => {
@@ -290,25 +301,30 @@ function SigningRequest() {
       const signResult = response.result as string;
       const sendResult = response.result as Transaction;
       let txSavedInCurrentWallet = false;
-      const displayDetails = transactionDetails.displayDetails;
 
       let txDetails: NewTransaction;
       if (sendInsteadOfSign && sendResult?.hash) {
+        const recipient = getTransferRecipient(sendResult.data);
+        const asset =
+          recipient && sendResult.to
+            ? ethereumUtils.getAccountAsset(getUniqueId(sendResult.to, chainId), accountInfo.address)
+            : nativeAssetBalance;
         txDetails = {
           status: TransactionStatus.pending,
           chainId,
-          asset: displayDetails?.request?.asset || nativeAssetBalance,
+          asset,
           contract: {
             name: transactionDetails.dappName,
             iconUrl: transactionDetails.imageUrl,
           },
           data: sendResult.data,
-          from: displayDetails?.request?.from,
+          from: sendResult.from ?? accountInfo.address,
           gasLimit: transaction.gasLimit || gasLimit,
           hash: sendResult.hash,
           network: chainsName[chainId] as Network,
           nonce: sendResult.nonce,
-          to: displayDetails?.request?.to,
+          to: recipient ?? sendResult.to ?? null,
+          txTo: sendResult.to ?? null,
           value: sendResult.value.toString(),
           type: 'contract_interaction',
           gasPrice: transaction.gasPrice,
@@ -373,7 +389,6 @@ function SigningRequest() {
     }
   }, [
     transactionDetails.payload,
-    transactionDetails.displayDetails,
     transactionDetails.dappName,
     transactionDetails.dappUrl,
     transactionDetails.imageUrl,
@@ -393,8 +408,7 @@ function SigningRequest() {
   ]);
 
   const handleSignMessage = useCallback(async () => {
-    const message = transactionDetails?.payload?.params?.find((p: string) => !isAddress(p));
-    let response = null;
+    if (message === undefined) return onCancel(new Error('Missing signing message'));
 
     const existingWallet = await executeFn(loadWallet, {
       screen: SCREEN_FOR_REQUEST_SOURCE[source],
@@ -411,23 +425,11 @@ function SigningRequest() {
     if (!existingWallet) {
       return;
     }
-    switch (transactionDetails?.payload?.method) {
-      case PERSONAL_SIGN:
-        response = await executeFn(signPersonalMessage, {
-          screen: SCREEN_FOR_REQUEST_SOURCE[source],
-          operation: TimeToSignOperation.SignTransaction,
-        })(message, provider, existingWallet);
-        break;
-      case SIGN_TYPED_DATA_V4:
-      case SIGN_TYPED_DATA:
-        response = await executeFn(signTypedDataMessage, {
-          screen: SCREEN_FOR_REQUEST_SOURCE[source],
-          operation: TimeToSignOperation.SignTransaction,
-        })(message, provider, existingWallet);
-        break;
-      default:
-        break;
-    }
+    const signMessage = transactionDetails.payload.method === PERSONAL_SIGN ? signPersonalMessage : signTypedDataMessage;
+    const response = await executeFn(signMessage, {
+      screen: SCREEN_FOR_REQUEST_SOURCE[source],
+      operation: TimeToSignOperation.SignTransaction,
+    })(message, provider, existingWallet);
 
     if (response?.result) {
       analytics.track(analytics.event.txRequestApprove, {
@@ -445,7 +447,7 @@ function SigningRequest() {
       await onCancel(response?.error);
     }
   }, [
-    transactionDetails?.payload?.params,
+    message,
     transactionDetails?.payload?.method,
     transactionDetails?.dappName,
     transactionDetails?.dappUrl,

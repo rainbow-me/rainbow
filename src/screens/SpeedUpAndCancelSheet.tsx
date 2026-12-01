@@ -155,7 +155,6 @@ export function SpeedUpAndCancelSheet() {
   const [currentProvider, setCurrentProvider] = useState<StaticJsonRpcProvider>(getProvider({ chainId: ChainId.mainnet }));
   const [data, setData] = useState<BytesLike>();
   const [gasLimit, setGasLimit] = useState<BigNumberish>();
-  const [to, setTo] = useState<string | undefined>(tx?.to ?? undefined);
   const [value, setValue] = useState<string>();
   const isL2 = isL2Chain({ chainId: tx?.chainId });
   const canReplaceTransaction = canReplacePendingTransaction({ accountAddress, transaction: tx });
@@ -265,11 +264,12 @@ export function SpeedUpAndCancelSheet() {
 
     try {
       const newGasParams = getNewTransactionGasParams();
+      const { txTo = tx.to } = tx;
       const fasterTxPayload = {
         data,
         gasLimit,
         nonce,
-        to,
+        to: txTo ?? undefined,
         value,
         ...newGasParams,
       };
@@ -314,7 +314,6 @@ export function SpeedUpAndCancelSheet() {
     goBack,
     isHardwareWallet,
     saveCommitTransactionHash,
-    to,
     tx,
     value,
   ]);
@@ -366,10 +365,6 @@ export function SpeedUpAndCancelSheet() {
 
           if (tx.value) {
             setValue(toHex(tx?.value?.toString()));
-          }
-
-          if (tx.to) {
-            setTo(tx.to);
           }
 
           // NOTE: If we don't have a supplied gas limit, we don't need to set it.
