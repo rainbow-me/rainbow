@@ -2,7 +2,9 @@ import * as AbiEvent from 'ox/AbiEvent';
 import * as Address from 'ox/Address';
 import type { Rpc } from 'ox/Log';
 
+import { getPermit2Candidate } from '../permit2';
 import type { DiscoveredAssets } from '../types';
+import { readPermit2Event, type Permit2Activity } from './permit2';
 
 /** The receipt fields that identify an emitted event. */
 export type EventLog = Pick<Rpc, 'address' | 'topics' | 'data'>;
@@ -14,6 +16,7 @@ export type TokenActivity = {
   erc721Transfers?: Map<bigint, bigint>;
   erc1155Balances?: Set<bigint>;
   allowances?: Set<Address.Address>;
+  permit2?: Permit2Activity;
   tokenApprovals?: Set<bigint>;
   operatorApprovals?: Set<Address.Address>;
 };
@@ -46,7 +49,12 @@ const PROTOCOL_TRANSFER = '0xfffffffffffffffffffffffffffffffffffffffe';
 /**
  * Discovers token reads and native movement in execution order, including NFT approval clearing.
  */
-export function collectWalletActivity(logs: readonly EventLog[], wallet: Address.Address): { native: bigint; tokens: TokenActivity[] } {
+export function collectWalletActivity(
+  logs: readonly EventLog[],
+  wallet: Address.Address,
+  chainId: number
+): { native: bigint; tokens: TokenActivity[] } {
+  const permit2 = getPermit2Candidate(chainId);
   const tokens = new Map<string, TokenActivity>();
   const activity = { native: 0n, tokens };
 
@@ -96,6 +104,15 @@ export function collectWalletActivity(logs: readonly EventLog[], wallet: Address
         if (event && Address.isEqual(wallet, event.src)) getToken(tokens, log.address).erc20Balance = true;
         break;
       }
+
+      default: {
+        const approval = readPermit2Event(log, permit2, wallet);
+        if (!approval) break;
+
+        const token = getToken(tokens, approval.token);
+        (token.permit2 ??= { address: permit2, spenders: new Set() }).spenders.add(approval.spender);
+        break;
+      }
     }
   }
 
@@ -141,7 +158,7 @@ export function getDiscoveredAssets(activity: ReturnType<typeof collectWalletAct
  * Fungible movements and permissions share one token identity and decimal scale.
  */
 export function hasFungibleActivity(token: TokenActivity): boolean {
-  return token.erc20Balance || !!token.allowances;
+  return token.erc20Balance || !!token.allowances || !!token.permit2;
 }
 
 // ============ Shared Event Signatures ======================================== //

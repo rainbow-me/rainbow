@@ -7,6 +7,7 @@ import * as TransactionRequest from 'ox/TransactionRequest';
 import { createReaderCall, decodeReaderResult, type ContractQuery, type ContractResult } from './internal/contractReader';
 import { collectWalletActivity, getDiscoveredAssets } from './internal/transactionLogs';
 import { readWalletChanges } from './internal/walletChanges';
+import { verifyPermit2 } from './permit2';
 import { withSimulationRpc } from './rpc';
 import type { DiscoveredAssets, NativeCurrency, Simulation, SimulationTransaction } from './types';
 
@@ -61,17 +62,20 @@ export async function simulateTransaction({
       };
     }
 
-    const activity = collectWalletActivity(execution.logs ?? [], wallet);
+    const activity = collectWalletActivity(execution.logs ?? [], wallet, transaction.chainId);
     onAssetsDiscovered?.(getDiscoveredAssets(activity));
 
     const context = { rpc, blockHash, blockOverrides: { time: block.timestamp } };
     const effects = await readWalletChanges(activity, wallet, nativeCurrency, async queries => {
-      const [before, after] = await Promise.all([
+      const hasPermit2Activity = activity.tokens.some(token => token.permit2);
+      const [before, after, verified] = await Promise.all([
         readContracts(context, wallet, queries.before),
         readContracts(context, wallet, queries.after, call),
+        hasPermit2Activity ? verifyPermit2(rpc, transaction.chainId, blockHash) : true,
       ]);
+      if (!verified) throw new Error('Unrecognized Permit2 implementation at the simulated block');
 
-      return { before, after };
+      return { before, after, timestamp: Hex.toBigInt(block.timestamp) };
     });
 
     return { status: 'success', blockHash, gasUsed, effects };
