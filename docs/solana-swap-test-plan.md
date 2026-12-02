@@ -9,7 +9,7 @@ Use [solana-swap-test-results.csv](solana-swap-test-results.csv) to record evide
 1. Build `jin/solana-review-5-swap-flow` in a dedicated simulator with a free Metro port. Verify Metro’s working directory, the app’s bundle URL, and the exact Git commit before testing. The existing **Rainbow Solana MVP / Metro 8093** session still runs the preserved old stack; it is not evidence for this new stack. Do not interrupt other simulator sessions.
 2. Use a mainnet build with Solana enabled through the existing feature configuration, then enable the selected mnemonic subaccount. Store builds use remote `solana_enabled`; internal builds can also use the local Solana override. Record its EVM and Solana addresses. Private-key-only/watch-only/hardware sources are outside this MVP.
 3. Check source balances before each case. Full sponsorship now includes source network fees. Token swaps need no SOL fee reserve; native swaps need only the input amount. Sponsor failure must stop preparation without a wallet-paid fallback.
-4. Review a fresh quote first. Suggested small amounts are test inputs, not a guarantee of provider minimums or balance availability. Normal UI enters token units; use the displayed ETH price to choose approximately $1 of ETH. The duplicate developer buy buttons have been removed.
+4. Review a fresh quote first. Suggested small amounts are test inputs, not a guarantee of provider minimums or balance availability. Normal UI enters token units; use the displayed ETH price to choose approximately $1 of ETH. Developer Settings has no swap actions.
 5. The user confirms any mainnet spend. Save the reviewed amount/minimum, execution ID, source and destination receipts, and before/after balances. A quote or PENDING status alone is not a pass.
 
 ## Route cases
@@ -25,9 +25,8 @@ Use [solana-swap-test-results.csv](solana-swap-test-results.csv) to record evide
 | S07 | Solana USDC → BONK | Normal swap sheet | 0.25 USDC if available and quoted | Full sponsorship including source network fee; Free | Token-to-token path: input token debit, output token credit, no user-paid SOL fee. |
 | S08 | BONK → SOL | Normal swap sheet | 100,000 BONK if available and quoted | Full sponsorship including source network fee; Free | Historical 10,000 BONK preview failed; record a minimum-size rejection rather than silently increasing spend. |
 | S09 | BONK → Solana USDC | Normal swap sheet | 100,000 BONK if available and quoted | Full sponsorship including source network fee; Free | Exercise token-to-token return path and disappearance of a fully spent token row. |
-| S10 | SOL → Base USDC | Developer Settings button | Fixed 0.01 SOL | Full sponsorship including source network fee; Free | Not selectable in normal sheet yet; verify Base USDC credit to the paired EVM address and both-chain receipts. |
 
-Run S01 first to establish SOL, then S02–S03 to establish token balances. Run S04–S09 with sponsorship available. S10 needs its fixed 0.01 SOL input; replenish before running if needed. The normal sheet's BONK amount is user-entered; the duplicate developer BONK sell button has been removed.
+Run S01 first to establish SOL, then S02–S03 to establish token balances. Run S04–S09 with sponsorship available. The normal sheet's BONK amount is user-entered. Historical S10 entries in the results CSV refer to a removed developer action and are no longer runnable.
 
 ## Five checks for each route
 
@@ -54,7 +53,7 @@ Gas RPC estimates cover network fees, not arbitrary account-creation transfers. 
 | Route / capability | Current reason |
 | --- | --- |
 | Base USDC → SOL / BONK / Solana USDC | Normal-sheet source list only adds Base ETH. The rebuilt SDK and live v2 gateway successfully prepared a synthetic USDC → BONK permit quote on December 1; funded execution remains unverified. Do not treat this as a currently available button. |
-| Solana → arbitrary EVM outputs | SDK supports Solana → EVM, but normal-sheet output picker supports Solana tokens only. S10 is the existing developer route. |
+| Solana → arbitrary EVM outputs | SDK supports Solana → EVM, but normal-sheet output picker supports Solana tokens only. The former S10 developer route has been removed. |
 | Unsponsored Solana mode | Fee calculation remains available, but current app requests full sponsorship; no mode selector or automatic fallback is enabled. |
 | User-paid rent with sponsored network/provider fees | Current SDK policy is full provider sponsorship, not the desired separately configurable rent policy. |
 | Full token actions | Backend Solana search is integrated; favorites/native SOL info and expanded sheets remain incomplete. Not settlement failures. |
