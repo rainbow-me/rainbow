@@ -27,6 +27,8 @@ import { Bleed, Box, Columns, globalColors, Inline, Inset, Stack, Text, useBackg
 import { opacity } from '@/design-system/utils/opacity';
 import { type ParsedAddressAsset } from '@/entities/tokens';
 import { TransactionStatus, type NewTransaction } from '@/entities/transactions';
+import { SigningQueryProvider } from '@/features/dapp-request/ui/SigningQueryProvider';
+import { useSigningDapp } from '@/features/dapp-request/ui/useSigningDapp';
 import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import { useCalculateGasLimit } from '@/features/gas/hooks/useCalculateGasLimit';
 import useGas from '@/features/gas/hooks/useGas';
@@ -132,7 +134,15 @@ const useOptimisticNativeAssetBalance = (chainId: ChainId, address: string): Par
   return nativeAsset;
 };
 
-export const SignTransactionSheet = () => {
+export function SignTransactionSheet() {
+  return (
+    <SigningQueryProvider>
+      <SigningRequest />
+    </SigningQueryProvider>
+  );
+}
+
+function SigningRequest() {
   const { goBack } = useNavigation();
   const { colors, isDarkMode } = useTheme();
   const nativeCurrency = userAssetsStoreManager(state => state.currency);
@@ -151,6 +161,7 @@ export const SignTransactionSheet = () => {
     source,
   } = params;
 
+  const signingDapp = useSigningDapp(source === RequestSource.BROWSER ? transactionDetails.dappUrl : undefined);
   const addressToUse = specifiedAddress ?? accountAddress;
 
   const provider = getProvider({ chainId });
@@ -190,12 +201,11 @@ export const SignTransactionSheet = () => {
     enableTracking: true,
   });
 
-  const { methodName } = useTransactionSetup({
+  useTransactionSetup({
     chainId,
     startPollingGasFees,
     stopPollingGasFees,
     isMessageRequest,
-    transactionDetails,
     source,
   });
 
@@ -646,7 +656,7 @@ export const SignTransactionSheet = () => {
                     >
                       <Image
                         source={{
-                          uri: maybeSignUri(transactionDetails.imageUrl, {
+                          uri: maybeSignUri(signingDapp?.icon || transactionDetails.imageUrl, {
                             w: 44 * PixelRatio.get(),
                           }),
                         }}
@@ -666,9 +676,9 @@ export const SignTransactionSheet = () => {
                           size="20pt"
                           weight="heavy"
                         >
-                          {transactionDetails.dappName}
+                          {signingDapp?.name || transactionDetails.dappName}
                         </Text>
-                        {source === RequestSource.BROWSER && <VerifiedBadge />}
+                        {signingDapp?.verified ? <VerifiedBadge /> : null}
                       </Inline>
                       <Text color="labelTertiary" size="15pt" weight="bold">
                         {isMessageRequest
@@ -704,15 +714,10 @@ export const SignTransactionSheet = () => {
                       expandedCardBottomInset={expandedCardBottomInset}
                       isBalanceEnough={isBalanceEnough}
                       isLoading={txSimulationLoading}
-                      meta={simulationResult?.simulationData?.meta || {}}
-                      methodName={
-                        methodName ||
-                        simulationResult?.simulationData?.meta?.to?.function ||
-                        i18n.t(i18n.l.walletconnect.simulation.details_card.unknown)
-                      }
+                      callData={req?.data}
                       noChanges={noChanges}
                       nonce={nonceForDisplay}
-                      toAddress={transactionDetails?.payload?.params?.[0]?.to}
+                      toAddress={req?.to}
                     />
                   )}
                 </Box>
@@ -829,4 +834,4 @@ export const SignTransactionSheet = () => {
       </Animated.View>
     </PanGestureHandler>
   );
-};
+}

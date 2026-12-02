@@ -6,6 +6,18 @@ query getContractFunction($chainID: Int!, $hex: String!) {
   }
 }
 
+query signingContractDetails($chainID: Int!, $address: String!, $selector: String!, $hasSelector: Boolean!) {
+  contract(chainID: $chainID, address: $address) {
+    name
+    typeLabel
+    sourceCodeVerified
+    created
+  }
+  contractFunction(chainID: $chainID, address: $address, hex: $selector) @include(if: $hasSelector) {
+    humanText
+  }
+}
+
 query getEnsMarquee {
   ensMarquee {
     accounts {
