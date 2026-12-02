@@ -1,7 +1,7 @@
 import { BigNumber } from '@ethersproject/bignumber';
 import { StaticJsonRpcProvider } from '@ethersproject/providers';
 import { createBaseStore, getQueryKey } from '@storesjs/stores';
-import { toHex, type Address } from 'viem';
+import { parseEther, toHex, type Address } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type AddressOrEth, type ParsedSearchAsset } from '@/__swaps__/types/assets';
@@ -11,7 +11,7 @@ import { ChainId } from '@/features/network/types/backendNetworks';
 import { createMockPool, createMockPositionsData, createMockRainbowPosition } from '@/features/positions/__fixtures__/mocks/positions';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
 import { useWalletAssetsStore } from '@/features/wallet/data/walletAssetsStore';
-import { DAI_ADDRESS } from '@/references/constants';
+import { DAI_ADDRESS, ETH_ADDRESS } from '@/references/constants';
 import { useConnectedToAnvilStore } from '@/state/connectedToAnvil';
 import { type TokenData } from '@/state/liveTokens/types';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
@@ -253,6 +253,21 @@ describe('Anvil holdings', () => {
   afterEach(() => {
     useConnectedToAnvilStore.getState().setConnectedToAnvil(false);
     vi.restoreAllMocks();
+  });
+
+  it('values funded Anvil assets for the wallet total and default picker', async () => {
+    vi.spyOn(StaticJsonRpcProvider.prototype, 'getBalance').mockResolvedValue(BigNumber.from(parseEther('0.5')));
+    vi.spyOn(StaticJsonRpcProvider.prototype, 'call').mockImplementation(async ({ to }) =>
+      toHex(to === DAI_ADDRESS ? parseEther('2.75') : 0n, { size: 32 })
+    );
+
+    await userAssetsActions.fetch(undefined, { force: true });
+
+    expect(useWalletAssetsStore.getState().balance).toBe(1297.85);
+    expect(useUserAssetSearch.getState().defaultAssetIds).toEqual([
+      getUniqueId(ETH_ADDRESS, ChainId.mainnet),
+      getUniqueId(DAI_ADDRESS, ChainId.mainnet),
+    ]);
   });
 
   it('keeps the last holdings when a token balance read fails', async () => {

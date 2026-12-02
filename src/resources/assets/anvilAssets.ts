@@ -3,6 +3,7 @@ import { type Address } from 'viem';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { getErc20Balance } from '@/features/token/data/api/erc20Read';
 import { getProvider } from '@/handlers/web3';
+import { convertRawAmountToDecimalFormat, multiply } from '@/helpers/utilities';
 import { logger, RainbowError } from '@/logger';
 import { ETH_ADDRESS } from '@/references/constants';
 import { anvilAssets } from '@/references/testnet-assets-by-chain';
@@ -22,7 +23,9 @@ export async function fetchAnvilUserAssets(address: Address): Promise<UserAsset[
             ? await provider.getBalance(address)
             : await getErc20Balance({ owner: address, provider, tokenAddress: asset.address });
 
-        return { asset, quantity: balance.toString(), smallBalance: false, value: '0' };
+        const quantity = balance.toString();
+        const amount = convertRawAmountToDecimalFormat(quantity, asset.decimals);
+        return { asset, quantity, smallBalance: false, value: multiply(amount, asset.price.value) };
       })
     );
   } catch (error) {

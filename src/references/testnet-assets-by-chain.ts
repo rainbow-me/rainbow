@@ -2,7 +2,7 @@ import { ChainId, ChainName } from '@/features/network/types/backendNetworks';
 import { type Asset } from '@/state/assets/types';
 
 // NOTE: Don't import `ETH_ADDRESS` as it's resolving to undefined...
-export const anvilAssets: readonly Asset[] = [
+export const anvilAssets = [
   {
     address: 'eth',
     mainnetAddress: 'eth',
@@ -117,4 +117,4 @@ export const anvilAssets: readonly Asset[] = [
       },
     },
   },
-];
+] as const satisfies readonly Asset[];
