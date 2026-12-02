@@ -1,13 +1,12 @@
 import { base58 } from '@scure/base';
-import { isAddress, type Address } from '@solana/addresses';
-
-import { RainbowError } from '@/logger';
+import { assertIsAddress, isAddress, type Address } from '@solana/addresses';
 
 /** A Solana address is a base58-encoded 32-byte value; wallet addresses are Ed25519 public keys. */
 export const SOLANA_ADDRESS_BYTE_LENGTH = 32;
 
 export type SolanaAddress = Address;
 export const isSolanaAddress = isAddress;
+export const assertIsSolanaAddress: typeof assertIsAddress = assertIsAddress;
 
 /**
  * Decodes base58, returning `null` for any input the encoding does not admit.
@@ -32,12 +31,4 @@ export function base58Decode(value: string): Uint8Array | null {
 /** Encodes bytes as base58. Leading zero bytes encode to leading `1`s. */
 export function base58Encode(bytes: Uint8Array): string {
   return base58.encode(bytes);
-}
-
-/**
- * Returns a validated `SolanaAddress` or throws an error with the provided message.
- */
-export function requireSolanaAddress(value: string | null | undefined, errorMessage: string): SolanaAddress {
-  if (!value || !isSolanaAddress(value)) throw new RainbowError(errorMessage);
-  return value;
 }

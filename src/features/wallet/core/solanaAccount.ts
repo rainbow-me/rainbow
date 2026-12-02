@@ -1,12 +1,12 @@
 import { ed25519 } from '@noble/curves/ed25519';
 import { base58 } from '@scure/base';
 
-import { base58Encode, requireSolanaAddress } from '@/features/solana/core/address';
+import { assertIsSolanaAddress, base58Encode } from '@/features/solana/core/address';
 import { type AccountPrivateKeyData } from '@/features/wallet/types';
 
 /** Decode the persisted format and bind the key to its expected raw address. */
 export function decodeSolanaKey(value: AccountPrivateKeyData, expectedAddress: string): Uint8Array {
-  requireSolanaAddress(expectedAddress, 'Invalid Solana address');
+  assertIsSolanaAddress(expectedAddress);
   let bytes: Uint8Array | undefined;
   try {
     const { privateKey } = value;

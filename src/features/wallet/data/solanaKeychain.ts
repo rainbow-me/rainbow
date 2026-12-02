@@ -1,12 +1,15 @@
 import { base58 } from '@scure/base';
 
 import * as keychain from '@/features/local-auth/keychain';
-import { requireSolanaAddress, type SolanaAddress } from '@/features/solana/core/address';
+import { assertIsSolanaAddress, type SolanaAddress } from '@/features/solana/core/address';
 import { decodeSolanaKey } from '@/features/wallet/core/solanaAccount';
 import { type AccountPrivateKeyData } from '@/features/wallet/types';
 
 const authenticationPrompt = { title: 'Authenticate to use Solana' };
-const keyForAddress = (address: string) => `${requireSolanaAddress(address, 'Invalid Solana address')}_rainbowSolanaPrivateKey`;
+const keyForAddress = (address: string) => {
+  assertIsSolanaAddress(address);
+  return `${address}_rainbowSolanaPrivateKey`;
+};
 
 export class SolanaAuthenticationCancelled extends Error {
   constructor() {

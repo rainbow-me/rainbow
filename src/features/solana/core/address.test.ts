@@ -1,7 +1,7 @@
 import { type Address } from '@solana/addresses';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
-import { base58Decode, base58Encode, isSolanaAddress, requireSolanaAddress, SOLANA_ADDRESS_BYTE_LENGTH } from './address';
+import { assertIsSolanaAddress, base58Decode, base58Encode, isSolanaAddress, SOLANA_ADDRESS_BYTE_LENGTH } from './address';
 
 /**
  * Every address below is a value one of Rainbow's own contracts documents: the
@@ -157,24 +157,25 @@ describe('isSolanaAddress', () => {
   });
 });
 
-describe('requireSolanaAddress', () => {
+describe('assertIsSolanaAddress', () => {
   it('preserves casing when both spellings are valid but identify different addresses', () => {
     const upper = `${'2'.repeat(43)}A`;
     const lower = `${'2'.repeat(43)}a`;
-    expect(requireSolanaAddress(upper, 'invalid')).toBe(upper);
-    expect(requireSolanaAddress(lower, 'invalid')).toBe(lower);
+    assertIsSolanaAddress(upper);
+    assertIsSolanaAddress(lower);
     expect(base58Decode(upper)).not.toEqual(base58Decode(lower));
   });
 
-  it('returns the address when it is valid', () => {
-    const address = requireSolanaAddress(SOLANA_ACCOUNT, 'invalid');
+  it('narrows a valid string to the canonical address type', () => {
+    const address: string = SOLANA_ACCOUNT;
+    assertIsSolanaAddress(address);
     expectTypeOf(address).toEqualTypeOf<Address>();
     expect(address).toBe(SOLANA_ACCOUNT);
   });
 
-  it('throws the supplied message for empty, missing and malformed values', () => {
-    expect(() => requireSolanaAddress(undefined, 'invalid address')).toThrow('invalid address');
-    expect(() => requireSolanaAddress('', 'invalid address')).toThrow('invalid address');
-    expect(() => requireSolanaAddress('0x1234567890123456789012345678901234567890', 'invalid address')).toThrow('invalid address');
+  it('throws for empty and malformed addresses', () => {
+    expect(() => assertIsSolanaAddress('')).toThrow();
+    expect(() => assertIsSolanaAddress('0'.repeat(32))).toThrow();
+    expect(() => assertIsSolanaAddress('0x1234567890123456789012345678901234567890')).toThrow();
   });
 });
