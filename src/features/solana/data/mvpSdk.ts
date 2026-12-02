@@ -7,9 +7,9 @@ import { getSolanaSource } from '@/features/wallet/data/enableSolanaAccount';
 import { logger } from '@/logger';
 import { getPlatformClient } from '@/resources/platform/client';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
-import { configure, createRelayService, type RelayExecutionId } from '@rainbow-me/solana-sdk';
+import { configure, createRelayService, type RelayExecutionId, type RelayServiceClient } from '@rainbow-me/solana-sdk';
 
-let configured = false;
+let configuredRelay: RelayServiceClient | undefined;
 const SUBMISSION_CALLBACKS = new Map<RelayExecutionId, () => void>();
 
 // shortcut: the preview SDK hides prepared messages; retain a bounded, transient copy for the review fee RPC until it exposes them.
@@ -27,9 +27,9 @@ export function takeSolanaRouteMessage(executionId: RelayExecutionId): Transacti
   return message;
 }
 
-export function configureSolanaMvpSdk(): void {
+export function configureSolanaMvpSdk(): RelayServiceClient {
   getSolanaSource();
-  if (configured) return;
+  if (configuredRelay) return configuredRelay;
   const relayService = createRelayService({
     // Christian's Solana testing uses the Cloudflare reference relay; keep the production relay setting independent.
     apiKey: RAINBOW_RELAY_API_KEY,
@@ -85,5 +85,6 @@ export function configureSolanaMvpSdk(): void {
       },
     },
   });
-  configured = true;
+  configuredRelay = relayService;
+  return relayService;
 }

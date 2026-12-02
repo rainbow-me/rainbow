@@ -1,6 +1,6 @@
 import { Wallet } from '@ethersproject/wallet';
 import { address } from '@solana/addresses';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BASE_USDC, BONK, MAX_SELL_AMOUNT, SOL, SOL_TO_BASE_AMOUNT, SOLANA_USDC, solanaToken } from '@/features/solana/core/mvpRoutes';
 import { assertSolanaSource, getEnabledSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
@@ -27,14 +27,17 @@ const mocks = vi.hoisted(() => ({
   relayExecute: vi.fn(),
   relay: undefined as RelayService | undefined,
 }));
-vi.mock('@rainbow-me/solana-sdk', async original => ({
-  ...(await original<typeof import('@rainbow-me/solana-sdk')>()),
-  execute: { prepare: { route: mocks.prepare }, route: mocks.execute, status: mocks.status },
-  configure: vi.fn(options => {
-    mocks.relay = options.relayService;
-  }),
-  createRelayService: vi.fn(() => ({ execute: mocks.relayExecute })),
-}));
+vi.mock('@rainbow-me/solana-sdk', async original => {
+  const sdk = await original<typeof import('@rainbow-me/solana-sdk')>();
+  return {
+    ...sdk,
+    execute: { prepare: { route: mocks.prepare }, route: mocks.execute, status: mocks.status },
+    configure: vi.fn(options => {
+      mocks.relay = options.relayService;
+    }),
+    createRelayService: vi.fn(options => ({ ...sdk.createRelayService(options), execute: mocks.relayExecute })),
+  };
+});
 vi.mock('@solana/rpc', () => ({
   createSolanaRpc: () => ({
     getTokenAccountsByOwner: () => ({ send: mocks.send }),
@@ -135,6 +138,89 @@ beforeEach(() => {
     },
   }));
   mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe('expired unsubmitted execution recovery', () => {
+  const notFound = { code: 'EXECUTION_NOT_FOUND', message: 'Execution not found' };
+
+  it.each(['buy', 'solToBase'] as const)('recovers an interrupted %s submission after persistence and expiry', async route => {
+    vi.useFakeTimers();
+    const trade = await prepareMvpTrade(route);
+    mocks.relayExecute.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(executeMvpTrade(trade)).rejects.toThrow('connection lost');
+    const expiresAtMs = Number(trade.prepared.review.expiresAt) * 1000;
+    expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ expiresAtMs, status: 'SUBMISSION_UNCERTAIN' });
+
+    const { name, storage, version } = useSolanaMvpExecutionStore.persist.getOptions();
+    if (!name || !storage) throw new Error('Execution persistence is not configured');
+    await vi.advanceTimersByTimeAsync(5000);
+    const saved = await storage.getItem(name);
+    expect(saved?.state.attempt?.expiresAtMs).toBe(expiresAtMs);
+    useSolanaMvpExecutionStore.setState({ attempt: null });
+    await storage.setItem(name, { ...useSolanaMvpExecutionStore.getState(), ...saved?.state }, version);
+    await vi.advanceTimersByTimeAsync(5000);
+    await useSolanaMvpExecutionStore.persist.rehydrate();
+    await expect(prepareMvpTrade(route)).rejects.toThrow('previous execution');
+
+    vi.setSystemTime(expiresAtMs);
+    mocks.status.mockRejectedValue(notFound);
+    await expect(checkMvpExecution()).resolves.toMatchObject({ executionId, status: 'FAILED' });
+    expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ executionId, status: 'FAILED' });
+    await expect(prepareMvpTrade(route)).resolves.toBeDefined();
+  });
+
+  it('keeps a missing execution locked before its reviewed expiry', async () => {
+    const trade = await prepareMvpTrade('buy');
+    await executeMvpTrade(trade);
+    mocks.status.mockRejectedValue(notFound);
+    await expect(checkMvpExecution()).rejects.toBe(notFound);
+    expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('PENDING');
+    await expect(prepareMvpTrade('buy')).rejects.toThrow('previous execution');
+  });
+
+  it.each([new Error('timeout'), { status: 404 }, new Error('EXECUTION_NOT_FOUND')])(
+    'keeps expired attempts locked for ambiguous status errors: %j',
+    async error => {
+      vi.useFakeTimers();
+      const trade = await prepareMvpTrade('buy');
+      await executeMvpTrade(trade);
+      vi.setSystemTime(Number(trade.prepared.review.expiresAt) * 1000);
+      mocks.status.mockRejectedValue(error);
+      await expect(checkMvpExecution()).rejects.toBe(error);
+      expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('PENDING');
+      await expect(prepareMvpTrade('buy')).rejects.toThrow('previous execution');
+    }
+  );
+
+  it('keeps an accepted execution locked after quote expiry until its terminal status', async () => {
+    vi.useFakeTimers();
+    const trade = await prepareMvpTrade('buy');
+    await executeMvpTrade(trade);
+    vi.setSystemTime(Number(trade.prepared.review.expiresAt) * 1000);
+    mocks.status.mockResolvedValueOnce({ executionId, status: 'PENDING' });
+    await checkMvpExecution();
+    await expect(prepareMvpTrade('buy')).rejects.toThrow('previous execution');
+    await checkMvpExecution();
+    await expect(prepareMvpTrade('buy')).resolves.toBeDefined();
+  });
+
+  it('does not overwrite a different execution when an older status request finishes', async () => {
+    vi.useFakeTimers();
+    const trade = await prepareMvpTrade('buy');
+    await executeMvpTrade(trade);
+    vi.setSystemTime(Number(trade.prepared.review.expiresAt) * 1000);
+    const attempt = useSolanaMvpExecutionStore.getState().attempt;
+    if (!attempt) throw new Error('Missing submitted attempt');
+    const newerAttempt = { ...attempt, executionId: `0x${'02'.repeat(32)}` as const };
+    mocks.status.mockImplementationOnce(async () => {
+      useSolanaMvpExecutionStore.setState({ attempt: newerAttempt });
+      throw notFound;
+    });
+    await checkMvpExecution();
+    expect(useSolanaMvpExecutionStore.getState().attempt).toEqual(newerAttempt);
+  });
 });
 
 describe('MVP SDK entry points', () => {

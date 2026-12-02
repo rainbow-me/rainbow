@@ -43,7 +43,13 @@ import {
 // shortcut: public mainnet RPC for the internal harness; use Rainbow's Solana RPC before wider rollout.
 const rpc = createSolanaRpc('https://api.mainnet-beta.solana.com');
 
-type Attempt = { executionId: RelayExecutionId; account: EnabledSolanaAccount; route: MvpRoute | 'swap'; status: string };
+type Attempt = {
+  executionId: RelayExecutionId;
+  account: EnabledSolanaAccount;
+  route: MvpRoute | 'swap';
+  status: string;
+  expiresAtMs: number;
+};
 export const useSolanaMvpExecutionStore = createBaseStore<{ attempt: Attempt | null }>(() => ({ attempt: null }), {
   storageKey: 'solanaMvpExecution',
   version: 1,
@@ -161,6 +167,7 @@ export async function executeMvpTrade(trade: MvpTrade | PreparedSwap): Promise<v
         account: trade.account,
         route: trade.route,
         status: 'SUBMISSION_UNCERTAIN',
+        expiresAtMs: Number(trade.prepared.review.expiresAt) * 1000,
       },
     });
   });
@@ -228,10 +235,23 @@ export async function executeMvpTrade(trade: MvpTrade | PreparedSwap): Promise<v
 }
 
 export async function checkMvpExecution(): Promise<ExecutionStatus> {
-  configureSolanaMvpSdk();
+  const relay = configureSolanaMvpSdk();
   const attempt = useSolanaMvpExecutionStore.getState().attempt;
   if (!attempt) throw new Error('No test execution to check.');
-  const status = await execute.status({ executionId: attempt.executionId });
+  let status: ExecutionStatus;
+  try {
+    status = await execute.status({ executionId: attempt.executionId });
+  } catch (error) {
+    const now = Date.now();
+    // The reference relay deletes expired, unaccepted preparations and retains accepted executions.
+    if (!(attempt.expiresAtMs <= now && relay.isExecutionNotFoundError(error))) throw error;
+    status = {
+      executionId: attempt.executionId,
+      status: RelayExecutionStatus.Failed,
+      updatedAtMs: now,
+      error: { code: 'EXECUTION_NOT_FOUND', message: 'The swap expired before it was submitted.' },
+    };
+  }
   if (status.executionId !== attempt.executionId) throw new Error('Execution status identity mismatch.');
   if (useSolanaMvpExecutionStore.getState().attempt?.executionId === attempt.executionId) {
     useSolanaMvpExecutionStore.setState({ attempt: { ...attempt, status: status.status } });
