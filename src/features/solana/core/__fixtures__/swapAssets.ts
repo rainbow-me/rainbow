@@ -7,7 +7,7 @@ import { SOL, solanaToken, type SolanaSwapAsset, type SwapAsset } from '@/featur
 export const BONK = address('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263');
 export const SOLANA_USDC = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
 
-export const SWAP_ASSETS = {
+export const TEST_SWAP_ASSETS = {
   'base-eth': {
     id: 'base-eth',
     chain: 'evm',
@@ -30,4 +30,4 @@ export const SWAP_ASSETS = {
   },
   'bonk': { id: 'bonk', chain: 'solana', name: 'Bonk', symbol: 'BONK', network: 'Solana', decimals: 5, asset: solanaToken(BONK) },
 } as const satisfies Record<string, SwapAsset>;
-export const SOLANA_SWAP_OUTPUTS: readonly SolanaSwapAsset[] = [SWAP_ASSETS.sol, SWAP_ASSETS.usdc, SWAP_ASSETS.bonk];
+export const SOLANA_SWAP_OUTPUTS: readonly SolanaSwapAsset[] = [TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.usdc, TEST_SWAP_ASSETS.bonk];

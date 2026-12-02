@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { SOLANA_SWAP_OUTPUTS, SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
+import { SOLANA_SWAP_OUTPUTS, TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 
 import { editSwapAmount, swapInputAmount, swapMaxAmount, swapPercentageAmount, validateSwapReview, type SwapReview } from './swap';
 
 function trade(
-  inputAsset: SwapReview['inputAsset'] = SWAP_ASSETS['base-eth'],
-  outputAsset: SwapReview['outputAsset'] = SWAP_ASSETS.bonk
+  inputAsset: SwapReview['inputAsset'] = TEST_SWAP_ASSETS['base-eth'],
+  outputAsset: SwapReview['outputAsset'] = TEST_SWAP_ASSETS.bonk
 ): SwapReview {
   return {
     inputAsset,
@@ -17,7 +17,7 @@ function trade(
       executionId: `0x${'01'.repeat(32)}`,
       review: {
         inputAmount: 123n,
-        gasless: inputAsset === SWAP_ASSETS['base-eth'],
+        gasless: inputAsset === TEST_SWAP_ASSETS['base-eth'],
         sponsorship: 'full',
         expiresAt: BigInt(Math.floor(Date.now() / 1000) + 60),
         output: { asset: outputAsset.asset, decimals: outputAsset.decimals, amount: 200n, minimumAmount: 190n },
@@ -28,20 +28,20 @@ function trade(
 
 describe('normal Solana swap constraints', () => {
   it('parses exact base units without rounding or float conversion', () => {
-    expect(swapInputAmount('0.000000000000000001', SWAP_ASSETS['base-eth'])).toBe(1n);
-    expect(swapInputAmount('415600.12345', SWAP_ASSETS['bonk'])).toBe(41560012345n);
-    expect(swapInputAmount('1.', SWAP_ASSETS['sol'])).toBe(1000000000n);
+    expect(swapInputAmount('0.000000000000000001', TEST_SWAP_ASSETS['base-eth'])).toBe(1n);
+    expect(swapInputAmount('415600.12345', TEST_SWAP_ASSETS['bonk'])).toBe(41560012345n);
+    expect(swapInputAmount('1.', TEST_SWAP_ASSETS['sol'])).toBe(1000000000n);
     for (const amount of ['0', '-1', 'NaN', '1e5', '.5', '1.0000001', ' 1', '18446744073709551616'])
-      expect(() => swapInputAmount(amount, SWAP_ASSETS['usdc'])).toThrow();
+      expect(() => swapInputAmount(amount, TEST_SWAP_ASSETS['usdc'])).toThrow();
   });
   it('uses the full balance for sponsored swaps', () => {
-    expect(swapMaxAmount(SWAP_ASSETS['sol'], 0n)).toBe('0');
-    expect(swapMaxAmount(SWAP_ASSETS['sol'], 3000000n)).toBe('0.003');
-    expect(swapMaxAmount(SWAP_ASSETS['bonk'], 123456n)).toBe('1.23456');
-    expect(swapMaxAmount(SWAP_ASSETS['base-eth'], 1n)).toBe('0.000000000000000001');
+    expect(swapMaxAmount(TEST_SWAP_ASSETS['sol'], 0n)).toBe('0');
+    expect(swapMaxAmount(TEST_SWAP_ASSETS['sol'], 3000000n)).toBe('0.003');
+    expect(swapMaxAmount(TEST_SWAP_ASSETS['bonk'], 123456n)).toBe('1.23456');
+    expect(swapMaxAmount(TEST_SWAP_ASSETS['base-eth'], 1n)).toBe('0.000000000000000001');
   });
   it('accepts all distinct supported pairs and rejects identity swaps', () => {
-    for (const input of [SWAP_ASSETS['base-eth'], ...SOLANA_SWAP_OUTPUTS] as const)
+    for (const input of [TEST_SWAP_ASSETS['base-eth'], ...SOLANA_SWAP_OUTPUTS] as const)
       for (const output of SOLANA_SWAP_OUTPUTS) {
         if (input === output) continue;
         expect(() => validateSwapReview(trade(input, output))).not.toThrow();
@@ -59,8 +59,8 @@ describe('normal Solana swap constraints', () => {
       { sponsorship: 'partial' },
       { sponsorship: 'none' },
       { expiresAt: 1n },
-      { output: { ...valid.prepared.review.output, asset: SWAP_ASSETS.usdc.asset } },
-      { output: { ...valid.prepared.review.output, asset: { ...SWAP_ASSETS.bonk.asset, cluster: 'devnet' } } },
+      { output: { ...valid.prepared.review.output, asset: TEST_SWAP_ASSETS.usdc.asset } },
+      { output: { ...valid.prepared.review.output, asset: { ...TEST_SWAP_ASSETS.bonk.asset, cluster: 'devnet' } } },
       { output: { ...valid.prepared.review.output, decimals: 6 } },
       { output: { ...valid.prepared.review.output, amount: 0n } },
       { output: { ...valid.prepared.review.output, minimumAmount: undefined } },
@@ -75,22 +75,22 @@ describe('normal Solana swap constraints', () => {
 
 describe('shared swap amount controls', () => {
   it('uses the exact spendable balance at 0, 25, 50, 75 and 100 percent', () => {
-    expect([0, 0.25, 0.5, 0.75, 1].map(p => swapPercentageAmount(SWAP_ASSETS['sol'], 1000000000n, p))).toEqual([
+    expect([0, 0.25, 0.5, 0.75, 1].map(p => swapPercentageAmount(TEST_SWAP_ASSETS['sol'], 1000000000n, p))).toEqual([
       '0',
       '0.25',
       '0.5',
       '0.75',
       '1',
     ]);
-    expect(swapPercentageAmount(SWAP_ASSETS['sol'], 500000n, 1)).toBe('0.0005');
+    expect(swapPercentageAmount(TEST_SWAP_ASSETS['sol'], 500000n, 1)).toBe('0.0005');
   });
   it('rounds token units down and preserves precision beyond Number safe integers', () => {
-    expect(swapPercentageAmount(SWAP_ASSETS['bonk'], 123n, 0.5)).toBe('0.00061');
-    expect(swapPercentageAmount(SWAP_ASSETS['base-eth'], 1234567890123456789n, 1)).toBe('1.234567890123456789');
-    expect(swapPercentageAmount(SWAP_ASSETS['base-eth'], 1234567890123456789n, 0.5)).toBe('0.617283945061728394');
+    expect(swapPercentageAmount(TEST_SWAP_ASSETS['bonk'], 123n, 0.5)).toBe('0.00061');
+    expect(swapPercentageAmount(TEST_SWAP_ASSETS['base-eth'], 1234567890123456789n, 1)).toBe('1.234567890123456789');
+    expect(swapPercentageAmount(TEST_SWAP_ASSETS['base-eth'], 1234567890123456789n, 0.5)).toBe('0.617283945061728394');
   });
   it.each([NaN, Infinity, -0.1, 1.1])('rejects invalid percentage %s', percentage => {
-    expect(() => swapPercentageAmount(SWAP_ASSETS['sol'], 1000000n, percentage)).toThrow();
+    expect(() => swapPercentageAmount(TEST_SWAP_ASSETS['sol'], 1000000n, percentage)).toThrow();
   });
   it('keeps typed decimal strings intact and blocks overprecision', () => {
     expect(editSwapAmount('0', '.', 5)).toBe('0.');

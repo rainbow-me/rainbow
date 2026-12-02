@@ -2,7 +2,7 @@ import { Wallet } from '@ethersproject/wallet';
 import { address } from '@solana/addresses';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BONK, SOLANA_USDC, SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
+import { BONK, SOLANA_USDC, TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { solanaToken, type SolanaSwapAsset } from '@/features/solana/core/swap';
 import { assertSolanaSource, getEnabledSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
 import { withSolanaSigner } from '@/features/wallet/data/loadSolanaSigner';
@@ -144,7 +144,7 @@ describe('expired unsubmitted execution recovery', () => {
 
   it.each(['base-eth', 'sol'] as const)('recovers an interrupted %s submission after persistence and expiry', async route => {
     vi.useFakeTimers();
-    const trade = await prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001');
     mocks.relayExecute.mockRejectedValueOnce(new Error('connection lost'));
     await expect(executeMvpTrade(trade)).rejects.toThrow('connection lost');
     const expiresAtMs = Number(trade.prepared.review.expiresAt) * 1000;
@@ -159,53 +159,53 @@ describe('expired unsubmitted execution recovery', () => {
     await storage.setItem(name, { ...useSolanaMvpExecutionStore.getState(), ...saved?.state }, version);
     await vi.advanceTimersByTimeAsync(5000);
     await useSolanaMvpExecutionStore.persist.rehydrate();
-    await expect(prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001')).rejects.toThrow('previous execution');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001')).rejects.toThrow('previous execution');
 
     vi.setSystemTime(expiresAtMs);
     mocks.status.mockRejectedValue(notFound);
     await expect(checkMvpExecution()).resolves.toMatchObject({ executionId, status: 'FAILED' });
     expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ executionId, status: 'FAILED' });
-    await expect(prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
   });
 
   it('keeps a missing execution locked before its reviewed expiry', async () => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
     await executeMvpTrade(trade);
     mocks.status.mockRejectedValue(notFound);
     await expect(checkMvpExecution()).rejects.toBe(notFound);
     expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('PENDING');
-    await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
   });
 
   it.each([new Error('timeout'), { status: 404 }, new Error('EXECUTION_NOT_FOUND')])(
     'keeps expired attempts locked for ambiguous status errors: %j',
     async error => {
       vi.useFakeTimers();
-      const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001');
+      const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
       await executeMvpTrade(trade);
       vi.setSystemTime(Number(trade.prepared.review.expiresAt) * 1000);
       mocks.status.mockRejectedValue(error);
       await expect(checkMvpExecution()).rejects.toBe(error);
       expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('PENDING');
-      await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
+      await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
     }
   );
 
   it('keeps an accepted execution locked after quote expiry until its terminal status', async () => {
     vi.useFakeTimers();
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
     await executeMvpTrade(trade);
     vi.setSystemTime(Number(trade.prepared.review.expiresAt) * 1000);
     mocks.status.mockResolvedValueOnce({ executionId, status: 'PENDING' });
     await checkMvpExecution();
-    await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
     await checkMvpExecution();
-    await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
   });
 
   it('does not overwrite a different execution when an older status request finishes', async () => {
     vi.useFakeTimers();
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
     await executeMvpTrade(trade);
     vi.setSystemTime(Number(trade.prepared.review.expiresAt) * 1000);
     const attempt = useSolanaMvpExecutionStore.getState().attempt;
@@ -222,57 +222,57 @@ describe('expired unsubmitted execution recovery', () => {
 
 describe('swap execution lifecycle', () => {
   it('keeps ambiguous submissions across retries and unlocks new swaps only after terminal status', async () => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
     mocks.relayExecute.mockRejectedValueOnce(new Error('network interrupted'));
     await expect(executeMvpTrade(trade)).rejects.toThrow('network interrupted');
     expect(useSolanaMvpExecutionStore.getState().attempt?.executionId).toBe(executionId);
     expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('SUBMISSION_UNCERTAIN');
-    await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
     await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
     await checkMvpExecution();
-    await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
     expect(mocks.execute).toHaveBeenCalledTimes(1);
   });
 
   it.each(['base-eth', 'sol', 'bonk'] as const)('keeps an accepted %s pending when a separate status request fails', async route => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001');
     mocks.status.mockRejectedValueOnce(new Error('status unavailable'));
     await expect(executeMvpTrade(trade)).resolves.toBeUndefined();
     expect(mocks.status).not.toHaveBeenCalled();
     expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ executionId, status: 'PENDING' });
     await expect(checkMvpExecution()).rejects.toThrow('status unavailable');
     expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('PENDING');
-    await expect(prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001')).rejects.toThrow('previous execution');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001')).rejects.toThrow('previous execution');
     await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
     await checkMvpExecution();
     expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('CONFIRMED');
-    await expect(prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
   });
 
   it.each(['base-eth', 'sol', 'bonk'] as const)(
     'records a definitive SDK failure for %s without requiring a status request',
     async route => {
-      const trade = await prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001');
+      const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001');
       const error = new ManagedExecutionFailedError(executionId, { code: 'INSUFFICIENT_SPONSOR_BALANCE', message: 'Sponsor unavailable' });
       mocks.relayExecute.mockRejectedValueOnce(error);
       await expect(executeMvpTrade(trade)).rejects.toBe(error);
       expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ executionId, status: 'FAILED' });
       expect(mocks.status).not.toHaveBeenCalled();
-      await expect(prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
+      await expect(prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
       await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
     }
   );
 
   it('does not mark the current attempt failed for a different SDK execution', async () => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
     mocks.relayExecute.mockRejectedValueOnce(new ManagedExecutionFailedError(`0x${'02'.repeat(32)}`, { code: 'FAILED' }));
     await expect(executeMvpTrade(trade)).rejects.toThrow();
     expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ executionId, status: 'SUBMISSION_UNCERTAIN' });
-    await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).rejects.toThrow('previous execution');
   });
 
   it('preserves confirmation across an SDK relay retry and completion', async () => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
     mocks.execute.mockImplementationOnce(async () => {
       await submitToRelay();
       await checkMvpExecution();
@@ -284,7 +284,7 @@ describe('swap execution lifecycle', () => {
   });
 
   it('refuses changed selection after authentication, before submission', async () => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
     vi.mocked(loadWallet).mockImplementationOnce(async () => {
       vi.mocked(assertSolanaSource).mockImplementation(() => {
         throw new Error('account changed');
@@ -299,14 +299,14 @@ describe('swap execution lifecycle', () => {
 
 describe('normal swap UI SDK entry points', () => {
   it.each(['sol', 'usdc', 'bonk'] as const)('prepares a variable Base ETH amount to %s and uses the EVM signer', async output => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS[output], '0.000123');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS[output], '0.000123');
     expect(mocks.prepare).toHaveBeenCalledWith(
       expect.objectContaining({
         account: wallet.address,
         gasless: true,
         sponsorship: 'required',
-        source: { asset: SWAP_ASSETS['base-eth'].asset, amount: { kind: 'exact-input', input: 123000000000000n } },
-        destination: { asset: SWAP_ASSETS[output].asset, recipient: account.address },
+        source: { asset: TEST_SWAP_ASSETS['base-eth'].asset, amount: { kind: 'exact-input', input: 123000000000000n } },
+        destination: { asset: TEST_SWAP_ASSETS[output].asset, recipient: account.address },
       })
     );
     await executeMvpTrade(trade);
@@ -315,12 +315,14 @@ describe('normal swap UI SDK entry points', () => {
   });
   it('rejects an unfunded Base buy before preparing or unlocking', async () => {
     mocks.baseBalance.mockResolvedValue(1n);
-    await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('Insufficient Base ETH');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow(
+      'Insufficient Base ETH'
+    );
     expect(mocks.prepare).not.toHaveBeenCalled();
     expect(loadWallet).not.toHaveBeenCalled();
   });
   it('rechecks Base funds after unlock and never submits when the balance was spent', async () => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS['bonk'], '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001');
     mocks.baseBalance.mockResolvedValue(1n);
     await expect(executeMvpTrade(trade)).rejects.toThrow('Insufficient Base ETH');
     expect(mocks.execute).not.toHaveBeenCalled();
@@ -328,9 +330,9 @@ describe('normal swap UI SDK entry points', () => {
   });
   it('prepares sponsored token swaps with no SOL and native swaps using the full balance', async () => {
     mocks.balance.mockResolvedValue({ value: 0n });
-    expect((await prepareSwapTrade(SWAP_ASSETS['bonk'], SWAP_ASSETS['usdc'], '1')).networkFeeLamports).toBe(0n);
+    expect((await prepareSwapTrade(TEST_SWAP_ASSETS['bonk'], TEST_SWAP_ASSETS['usdc'], '1')).networkFeeLamports).toBe(0n);
     mocks.balance.mockResolvedValue({ value: 1000000n });
-    const trade = await prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['bonk'], '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
     expect(trade.networkFeeLamports).toBe(0n);
     const sign = vi.fn().mockResolvedValue(new Uint8Array(64));
     vi.mocked(withSolanaSigner).mockImplementation(async (_account, operation) =>
@@ -344,19 +346,21 @@ describe('normal swap UI SDK entry points', () => {
     expect(mocks.fee).not.toHaveBeenCalled();
     mocks.balance.mockResolvedValue({ value: 999999n });
     useSolanaMvpExecutionStore.setState({ attempt: null });
-    await expect(prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('Insufficient SOL');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('Insufficient SOL');
   });
   it('does not fall back to wallet-paid fees when the sponsor is unavailable', async () => {
     mocks.prepare.mockRejectedValueOnce(new Error('Solana source fee sponsorship is not configured'));
-    await expect(prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('sponsorship is not configured');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow(
+      'sponsorship is not configured'
+    );
     expect(mocks.prepare).toHaveBeenCalledOnce();
     expect(mocks.prepare.mock.calls[0][0].sponsorship).toBe('required');
     expect(withSolanaSigner).not.toHaveBeenCalled();
   });
   it('blocks identity swaps, excessive precision, and token amounts above the balance', async () => {
-    await expect(prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['sol'], '1')).rejects.toThrow('different tokens');
-    await expect(prepareSwapTrade(SWAP_ASSETS['bonk'], SWAP_ASSETS['sol'], '1.123456')).rejects.toThrow('valid token amount');
-    await expect(prepareSwapTrade(SWAP_ASSETS['bonk'], SWAP_ASSETS['sol'], '9999999')).rejects.toThrow('Insufficient BONK');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['sol'], '1')).rejects.toThrow('different tokens');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['bonk'], TEST_SWAP_ASSETS['sol'], '1.123456')).rejects.toThrow('valid token amount');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['bonk'], TEST_SWAP_ASSETS['sol'], '9999999')).rejects.toThrow('Insufficient BONK');
     expect(mocks.prepare).not.toHaveBeenCalled();
   });
   it('rejects a quote if the account changes during preparation', async () => {
@@ -366,7 +370,7 @@ describe('normal swap UI SDK entry points', () => {
       });
       return {};
     });
-    await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('account changed');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('account changed');
     expect(loadWallet).not.toHaveBeenCalled();
   });
   it('uses the Solana signer and validates the actual fee before signing the reviewed message', async () => {
@@ -378,7 +382,7 @@ describe('normal swap UI SDK entry points', () => {
     mocks.execute.mockImplementation(async (_prepared, client) =>
       client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1, 2, 3]) })
     );
-    const trade = await prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['bonk'], '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
     expect(mocks.prepare.mock.calls[0][0].gasless).toBeUndefined();
     await executeMvpTrade(trade);
     expect(mocks.fee).toHaveBeenCalledTimes(2);
@@ -397,7 +401,7 @@ describe('normal swap UI SDK entry points', () => {
     mocks.execute.mockImplementation(async (_prepared, client) =>
       client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1]) })
     );
-    const trade = await prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['bonk'], '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
     await expect(executeMvpTrade(trade)).rejects.toThrow('Insufficient SOL');
     expect(sign).not.toHaveBeenCalled();
     expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
@@ -412,10 +416,10 @@ describe('normal swap UI SDK entry points', () => {
       return submitToRelay();
     });
     mocks.relayExecute.mockRejectedValueOnce(new Error('network unavailable'));
-    const trade = await prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['bonk'], '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
     await expect(executeMvpTrade(trade)).rejects.toThrow('network unavailable');
     expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('SUBMISSION_UNCERTAIN');
-    await expect(prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('previous execution');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('previous execution');
   });
 });
 
@@ -446,12 +450,12 @@ it.each([
       ],
     });
   const amount = input === 'sol' ? '0.001' : '1';
-  const trade = await prepareSwapTrade(SWAP_ASSETS[input], SWAP_ASSETS[output], amount);
+  const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS[output], amount);
   expect(mocks.prepare).toHaveBeenCalledWith(
     expect.objectContaining({
       account: account.address,
-      source: { asset: SWAP_ASSETS[input].asset, amount: { kind: 'exact-input', input: trade.input } },
-      destination: { asset: SWAP_ASSETS[output].asset, recipient: account.address },
+      source: { asset: TEST_SWAP_ASSETS[input].asset, amount: { kind: 'exact-input', input: trade.input } },
+      destination: { asset: TEST_SWAP_ASSETS[output].asset, recipient: account.address },
       sponsorship: 'required',
     })
   );
@@ -461,8 +465,8 @@ it.each([
 it('estimates the reviewed Solana message fee, ignoring the sponsored provider subtotal', async () => {
   mocks.gasless = false;
   mocks.fee.mockResolvedValueOnce({ value: 15000n }).mockResolvedValueOnce({ value: 25000n });
-  const first = await prepareSwapTrade(SWAP_ASSETS['bonk'], SWAP_ASSETS['sol'], '100000');
-  const second = await prepareSwapTrade(SWAP_ASSETS['bonk'], SWAP_ASSETS['sol'], '100000');
+  const first = await prepareSwapTrade(TEST_SWAP_ASSETS['bonk'], TEST_SWAP_ASSETS['sol'], '100000');
+  const second = await prepareSwapTrade(TEST_SWAP_ASSETS['bonk'], TEST_SWAP_ASSETS['sol'], '100000');
   expect(first.networkFeeLamports).toBe(15000n);
   expect(second.networkFeeLamports).toBe(25000n);
   expect(withSolanaSigner).not.toHaveBeenCalled();
@@ -470,7 +474,7 @@ it('estimates the reviewed Solana message fee, ignoring the sponsored provider s
 });
 
 it('reports zero user-paid network fees for the required gasless Base route without a Solana fee RPC', async () => {
-  const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS['sol'], '0.001');
+  const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['sol'], '0.001');
   expect(trade.networkFeeLamports).toBe(0n);
   expect(mocks.fee).not.toHaveBeenCalled();
 });
@@ -479,35 +483,35 @@ it.each([null, new Error('RPC unavailable')])('does not offer a Solana review wi
   mocks.gasless = false;
   if (value instanceof Error) mocks.fee.mockRejectedValueOnce(value);
   else mocks.fee.mockResolvedValueOnce({ value });
-  await expect(prepareSwapTrade(SWAP_ASSETS['bonk'], SWAP_ASSETS['sol'], '100000')).rejects.toThrow();
+  await expect(prepareSwapTrade(TEST_SWAP_ASSETS['bonk'], TEST_SWAP_ASSETS['sol'], '100000')).rejects.toThrow();
   expect(withSolanaSigner).not.toHaveBeenCalled();
   expect(mocks.execute).not.toHaveBeenCalled();
 });
 
 describe('relay submission boundary', () => {
   it.each(['base-eth', 'sol', 'bonk'] as const)('allows a fresh %s quote after SDK preflight fails', async route => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001');
     mocks.execute.mockRejectedValueOnce(new Error('Quote needs refreshing'));
     await expect(executeMvpTrade(trade)).rejects.toThrow('Quote needs refreshing');
     expect(mocks.relayExecute).not.toHaveBeenCalled();
     expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
-    await expect(prepareSwapTrade(SWAP_ASSETS[route], SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
     await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
   });
 
   it.each(['base-eth', 'sol'] as const)('allows a fresh normal %s swap after SDK preflight fails', async input => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS[input], SWAP_ASSETS.bonk, '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS.bonk, '0.001');
     mocks.execute.mockRejectedValueOnce(new Error('Quote needs refreshing'));
     await expect(executeMvpTrade(trade)).rejects.toThrow('Quote needs refreshing');
     expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
-    await expect(prepareSwapTrade(SWAP_ASSETS[input], SWAP_ASSETS.bonk, '0.001')).resolves.toBeDefined();
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS.bonk, '0.001')).resolves.toBeDefined();
     // A failed execution must not leave a callback attached to the relay.
     await submitToRelay();
     expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
   });
 
   it('persists the attempt before forwarding the request to the relay', async () => {
-    const trade = await prepareSwapTrade(SWAP_ASSETS['base-eth'], SWAP_ASSETS['bonk'], '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001');
     mocks.execute.mockImplementationOnce(async () => {
       expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
       return submitToRelay();
@@ -517,7 +521,7 @@ describe('relay submission boundary', () => {
       throw new Error('Response lost');
     });
     await expect(executeMvpTrade(trade)).rejects.toThrow('Response lost');
-    await expect(prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('previous execution');
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('previous execution');
   });
 
   it('does not block new quotes when signing succeeds but no request reaches the relay', async () => {
@@ -525,7 +529,7 @@ describe('relay submission boundary', () => {
     vi.mocked(withSolanaSigner).mockImplementation(async (_account, operation) =>
       operation({ address: address(account.address), signTransactionMessage: sign })
     );
-    const trade = await prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['bonk'], '0.001');
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
     mocks.execute.mockImplementationOnce(async (_prepared, client) => {
       await client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1]) });
       throw new Error('Stopped before relay submission');
@@ -534,7 +538,7 @@ describe('relay submission boundary', () => {
     expect(sign).toHaveBeenCalledOnce();
     expect(mocks.relayExecute).not.toHaveBeenCalled();
     expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
-    await expect(prepareSwapTrade(SWAP_ASSETS['sol'], SWAP_ASSETS['bonk'], '0.001')).resolves.toBeDefined();
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001')).resolves.toBeDefined();
   });
 });
 
@@ -549,7 +553,7 @@ it('buys an arbitrary token descriptor using its mint and precision, then sells 
     decimals: 6,
     asset: solanaToken(address(mint)),
   };
-  const buy = await prepareSwapTrade(SWAP_ASSETS['base-eth'], asset, '0.001');
+  const buy = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], asset, '0.001');
   expect(mocks.prepare.mock.calls[0][0].destination).toEqual({ asset: solanaToken(address(mint)), recipient: account.address });
   await executeMvpTrade(buy);
   expect(mocks.execute.mock.calls[0][0]).toBe(buy.prepared);
@@ -560,7 +564,7 @@ it('buys an arbitrary token descriptor using its mint and precision, then sells 
   });
   const balances = await getSwapBalances(account, [asset, asset]);
   expect(balances).toEqual({ [mint]: 1234567n });
-  const sell = await prepareSwapTrade(asset, SWAP_ASSETS.sol, '1.234567');
+  const sell = await prepareSwapTrade(asset, TEST_SWAP_ASSETS.sol, '1.234567');
   expect(mocks.prepare.mock.lastCall?.[0].source).toEqual({
     asset: solanaToken(address(mint)),
     amount: { kind: 'exact-input', input: 1234567n },
