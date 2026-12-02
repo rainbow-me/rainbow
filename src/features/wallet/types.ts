@@ -83,5 +83,4 @@ export type AccountProfile = Omit<RainbowAccount, 'address' | 'ens'> & { walletI
 export type AccountRef = Pick<AccountProfile, 'walletId' | 'index'>;
 export type AccountAddressMetadata = { address: WalletAddress; ens?: string | null };
 export type AccountAddresses = Readonly<Partial<Record<SupportedCaipNamespace, AccountAddressMetadata>>>;
-export type AccountMetadataRecord = AccountRef & { address: WalletAddress; namespace: SupportedCaipNamespace; version: 1 };
 export type AccountPrivateKeyData = { address: WalletAddress; privateKey: string; format: 'ed25519-seed-base58'; version: 1 };

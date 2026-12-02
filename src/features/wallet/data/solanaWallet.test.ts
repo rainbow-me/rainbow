@@ -48,7 +48,7 @@ const record = {
   sourceEvmAddress: evm,
   namespace: 'solana' as const,
   version: 1 as const,
-  address: key.address,
+  address: node.address,
 };
 
 beforeEach(() => {

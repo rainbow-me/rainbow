@@ -1,10 +1,13 @@
 import { createBaseStore } from '@storesjs/stores';
 
-import { type AccountMetadataRecord } from '@/features/wallet/types';
+import { type SolanaAddress } from '@/features/solana/core/address';
+import { type AccountRef } from '@/features/wallet/types';
 
-export type EnabledSolanaAccount = AccountMetadataRecord & {
+export type EnabledSolanaAccount = AccountRef & {
   namespace: 'solana';
   sourceEvmAddress: string;
+  address: SolanaAddress;
+  version: 1;
 };
 
 export const solanaAccountId = (walletId: string, index: number) => `${walletId}-${index}`;
