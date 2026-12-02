@@ -10,7 +10,9 @@ import { contractReaderBytecode } from './contractReaderBytecode';
 export type ContractQuery = { target: Address; data: Hex };
 export type ContractResult = { exists: boolean; success: boolean; data: Hex };
 export type StateQueries = { before: ContractQuery[]; after: ContractQuery[] };
-export type StateResults = { before: readonly ContractResult[]; after: readonly ContractResult[] };
+
+/** Before and after reads share the simulated block’s Unix timestamp in seconds. */
+export type StateResults = { timestamp: bigint; before: readonly ContractResult[]; after: readonly ContractResult[] };
 
 const CONSTRUCTOR = AbiConstructor.from('constructor((address target, bytes data)[] queries)');
 const RESULTS = AbiError.from('error ReadResults((bool exists, bool success, bytes data)[] results)');

@@ -39,10 +39,21 @@ type GrantedPermission =
   | { asset: Asset<'collection'>; quantity: 'all' };
 
 /**
+ * Authority granted to the spender through Permit2, independent of the token's approval to Permit2.
+ * Active permissions include the last valid Unix second, or null for maximum duration.
+ */
+export type Permit2AllowanceEffect = { via: 'permit2'; asset: Asset<'token'>; spender: Address } & (
+  | { action: 'approve' | 'reduceApproval'; quantity: Amount | 'unlimited'; expiresAt: number | null }
+  | { action: 'revoke' }
+  | { action: 'unavailable'; subject: 'approval' }
+);
+
+/**
  * Interpreted wallet effects. Permission quantities are resulting limits:
  * reduceApproval means reducing the limit to that quantity, not by it.
  */
 export type Effect =
+  | Permit2AllowanceEffect
   | { action: 'send' | 'receive'; asset: TransferAsset; quantity: Amount }
   | ({ action: 'approve'; spender: Address } & GrantedPermission)
   | { action: 'reduceApproval'; asset: Asset<'token'>; spender: Address; quantity: Amount }

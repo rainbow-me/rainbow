@@ -4,6 +4,7 @@ import * as Address from 'ox/Address';
 import { formatAmount } from '../tokenDisplay';
 import type { Asset, Effect } from '../types';
 import { addRead, decodeValue, type ContractResult, type StateQueries } from './contractReader';
+import { preparePermit2Changes } from './permit2';
 import { getNftAsset, type TokenEffectReader } from './tokenMetadata';
 import type { TokenActivity } from './transactionLogs';
 
@@ -24,6 +25,7 @@ export function prepareApprovalChanges(
   effects: TokenEffectReader[]
 ): void {
   const target = activity.address;
+  if (activity.permit2) preparePermit2Changes(activity.permit2, wallet, target, queries, effects);
 
   activity.allowances?.forEach(spender => {
     const query = { target, data: AbiFunction.encodeData(ALLOWANCE, [wallet, spender]) };
