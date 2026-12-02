@@ -28,6 +28,7 @@ import type { ChainId } from '@/features/network/types/backendNetworks';
 import * as i18n from '@/languages';
 
 export type SimulationCardStatus =
+  | 'approval'
   | 'loading'
   | 'insufficientBalance'
   | 'personalSign'
@@ -41,6 +42,7 @@ export type SimulationCardStatus =
 type Heading = { title: string; color: TextColor; icon?: EventType; message?: string };
 const { titles, messages } = i18n.l.walletconnect.simulation.simulation_card;
 const headings: Record<SimulationCardStatus, Heading> = {
+  approval: { title: i18n.l.walletconnect.simulation.simulation_card.event_row.approval_details, color: 'label' },
   loading: { title: titles.simulating, color: 'label' },
   result: { title: titles.simulation_result, color: 'label' },
   empty: { title: messages.no_changes, color: 'labelQuaternary' },
