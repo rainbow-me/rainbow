@@ -36,8 +36,9 @@ export const useTransactionSubmission = ({
   }, [isAuthorizing, onConfirm, setIsAuthorizing]);
 
   const submitFn = useCallback(() => {
-    if (!isBalanceEnough && !isMessageRequest) {
-      return navigate(Routes.FIAT_ON_RAMP_SHEET);
+    if (!isMessageRequest) {
+      if (isBalanceEnough === undefined) return;
+      if (!isBalanceEnough) return navigate(Routes.FIAT_ON_RAMP_SHEET);
     }
 
     if (accountInfo.isHardwareWallet) {
