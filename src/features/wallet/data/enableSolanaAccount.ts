@@ -52,7 +52,7 @@ export async function enableSolanaAccount(): Promise<EnabledSolanaAccount> {
   try {
     const data = await getSeedPhrase(source.walletId);
     if (!data || data.id !== source.walletId || !isValidMnemonic(data.seedphrase)) throw new Error('Unable to unlock the recovery phrase.');
-    seed = new Uint8Array(await mnemonicToSeed(data.seedphrase));
+    seed = await mnemonicToSeed(data.seedphrase);
     const evmAddress = HDNode.fromSeed(seed).derivePath(getHdPath({ type: WalletLibraryType.bip39, index: source.index })).address;
     if (evmAddress.toLowerCase() !== source.sourceEvmAddress.toLowerCase())
       throw new Error('The recovery phrase does not match this EVM account.');

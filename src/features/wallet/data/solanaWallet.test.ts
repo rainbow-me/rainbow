@@ -1,5 +1,5 @@
 import { Wallet } from '@ethersproject/wallet';
-import { mnemonicToSeedSync } from 'bip39';
+import * as bip39 from 'bip39';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { base58Encode } from '@/features/solana/core/address';
@@ -35,7 +35,7 @@ const wallet: RainbowWallet = {
   addresses: [{ address: evm, index: 2, label: 'Third', avatar: null, color: 1, visible: true }],
 };
 let state: ReturnType<typeof useWalletsStore.getState>;
-const node = derivation.deriveSolanaAccountNode(mnemonicToSeedSync(phrase), 2);
+const node = derivation.deriveSolanaAccountNode(bip39.mnemonicToSeedSync(phrase), 2);
 const key: AccountPrivateKeyData = {
   address: node.address,
   privateKey: base58Encode(node.privateKey),
@@ -81,8 +81,10 @@ describe('additive Solana wallet lifecycle', () => {
     expect(state.wallets.test).toEqual(wallet);
   });
 
-  it.each([false, true])('clears derived key bytes after persistence (failure: %s)', async fails => {
-    const derived = derivation.deriveSolanaAccountNode(mnemonicToSeedSync(phrase), 2);
+  it.each([false, true])('clears seed and derived key bytes after persistence (failure: %s)', async fails => {
+    const seed = bip39.mnemonicToSeedSync(phrase);
+    vi.spyOn(bip39, 'mnemonicToSeed').mockResolvedValueOnce(seed);
+    const derived = derivation.deriveSolanaAccountNode(seed, 2);
     vi.spyOn(derivation, 'deriveSolanaAccountNode').mockReturnValueOnce(derived);
     vi.mocked(saveSolanaKey).mockImplementationOnce(async (address, privateKey) => {
       expect(address).toBe(node.address);
@@ -91,6 +93,7 @@ describe('additive Solana wallet lifecycle', () => {
     });
     const result = await enableSolanaAccount().catch(error => error);
     expect(result).toEqual(fails ? new Error('save failed') : record);
+    expect(seed.every(byte => byte === 0)).toBe(true);
     expect(derived.privateKey.every(byte => byte === 0)).toBe(true);
     expect(derived.chainCode.every(byte => byte === 0)).toBe(true);
   });
