@@ -7,14 +7,14 @@ An internal user with an existing mnemonic wallet can enable a Solana address fo
 ## Reading order (20–30 minutes)
 
 1. `types.ts` adds only records consumed by this implementation; `core/address.ts` validates raw addresses; `core/derivation.ts` uses `HDKey.fromMasterSeed(seed).derive(path)` for the same hardened path. The cookbook’s `micro-ed25519-hdkey` is deprecated; its maintained successor is `micro-key-producer/slip10.js`. Verify address and SLIP-0010 tests beside them.
-2. `core/solanaAccount.ts` encodes/validates the separate key format; `data/solanaKeychain.ts` shares existing authentication policy and writes the mnemonic-derived key directly (replacing any existing record). Read their tests together.
+2. `core/solanaAccount.ts` encodes/validates the separate key format; `data/solanaKeychain.ts` shares existing authentication policy and writes the mnemonic-derived key only when its keychain entry is absent. Existing entries are preserved without reading the secret; existence-check errors stop the write. Presence does not establish validity or repair an existing malformed entry. Read their tests together.
 3. `data/enableSolanaAccount.ts` verifies selected-account ownership; `data/stores/accountMetadataStore.ts` stores and retrieves public metadata by wallet ID and account index. `solanaWallet.test.ts` covers enablement failure, ownership and profile preservation. SDK signer coverage joins the execution PR.
 4. `SolanaMvpMenu.tsx` exposes only Enable Solana behind the existing Solana feature gate; `DevSection.tsx` mounts it. There are no SDK imports or swap actions in this layer.
 5. `package.json`/`yarn.lock` add Noble curves, base encoding and `micro-key-producer` for SLIP-0010 derivation; `AGENTS.md` preserves the agreed incremental-integration constraints.
 
 ## Manual checks (not run for this reorganization)
 
-Enable subaccounts 0 and 1 and confirm stable, distinct Solana addresses; cancel authentication and confirm no mapping is published; switch wallets during authentication and verify enablement completes for the original account without changing the new selection; delete the original wallet during persistence and verify the captured mapping is saved but the deleted wallet cannot be used as a Solana source; verify private-key, hardware, watched and damaged wallets are rejected; verify flag-off EVM behavior.
+Enable the same account twice and confirm the existing signing key remains usable. Enable subaccounts 0 and 1 and confirm stable, distinct Solana addresses; cancel authentication and confirm no mapping is published; switch wallets during authentication and verify enablement completes for the original account without changing the new selection; delete the original wallet during persistence and verify the captured mapping is saved but the deleted wallet cannot be used as a Solana source; verify private-key, hardware, watched and damaged wallets are rejected; verify flag-off EVM behavior.
 
 The broader WalletDescriptor/source-material proposals remain on the original branches. No secret record format or derivation path is migrated here.
 

@@ -28,8 +28,10 @@ export async function readSolanaKey(address: string): Promise<Uint8Array> {
 }
 
 export async function saveSolanaKey(address: SolanaAddress, privateKey: Uint8Array): Promise<void> {
-  const options = await keychain.getPrivateAccessControlOptions();
   const key = keyForAddress(address);
+  if (await keychain.has(key)) return;
+
+  const options = await keychain.getPrivateAccessControlOptions();
   // Do not pass a PIN in write options: the legacy wrapper logs those options.
   await keychain.setObject(
     key,
