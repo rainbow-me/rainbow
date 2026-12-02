@@ -3129,6 +3129,7 @@
           "confirm": "􀎽 Confirm",
           "confirming": "Confirming",
           "get_native_token": "Get %{symbol}",
+          "check_balance": "Check Balance",
           "buy_native_token": "Buy %{symbol}"
         },
         "formatted_dates": {
