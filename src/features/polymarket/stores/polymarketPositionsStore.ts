@@ -1,161 +1,258 @@
-import { createQueryStore, createStoreActions } from '@storesjs/stores';
+import { createQueryStore, createStoreActions, getQueryKey, type SetDataParams } from '@storesjs/stores';
+import { type Address } from 'viem';
 
-import { POLYMARKET_DATA_API_URL, POLYMARKET_GAMMA_API_URL } from '@/features/polymarket/constants';
+import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
+import { POLYMARKET_DATA_API_URL } from '@/features/polymarket/constants';
+import { buildPolymarketCacheUpdate } from '@/features/polymarket/stores/buildPolymarketCacheUpdate';
 import { usePolymarketClients } from '@/features/polymarket/stores/derived/usePolymarketClients';
-import { type PolymarketPosition, type RawPolymarketPosition } from '@/features/polymarket/types';
-import { type RawPolymarketMarket } from '@/features/polymarket/types/polymarket-event';
+import { type PolymarketOrderDetails } from '@/features/polymarket/stores/polymarketOrderDetailsStore';
+import { createPolymarketPositionOptimisticUpdater } from '@/features/polymarket/stores/polymarketPositionOptimisticUpdater';
+import {
+  type PolymarketOrderAmounts,
+  type PolymarketPosition,
+  type PolymarketPositionsByAsset,
+  type RawPolymarketPosition,
+} from '@/features/polymarket/types';
+import { type PolymarketMarket, type RawPolymarketMarket } from '@/features/polymarket/types/polymarket-event';
+import { buildAcceptedBuyPosition } from '@/features/polymarket/utils/buildAcceptedPolymarketPosition';
+import { getColorBySeed } from '@/features/polymarket/utils/getColorBySeed';
+import { getImagePrimaryColor } from '@/features/polymarket/utils/getImageColors';
+import { gammaMarketsUrl } from '@/features/polymarket/utils/marketProtocol';
 import { processRawPolymarketPosition } from '@/features/polymarket/utils/processRawPolymarketPosition';
 import { fetchTeamsForGameMarkets } from '@/features/polymarket/utils/sports';
+import { processRawPolymarketMarket } from '@/features/polymarket/utils/transforms';
 import { time } from '@/framework/core/utils/time';
 import { rainbowFetch } from '@/framework/data/http/rainbowFetch';
 import { RainbowError } from '@/logger';
 
-type PolymarketPositionsStoreActions = {
-  getPositions: () => PolymarketPosition[] | undefined;
-  getEventPositions: (eventId: string) => PolymarketPosition[];
-  getPosition: (asset: string) => PolymarketPosition | undefined;
-};
+// ============ Core Types ===================================================== //
 
 type PolymarketPositionsParams = {
-  address: string | null;
+  proxyAddress: Address | null;
 };
 
-type FetchPolymarketPositionsResponse = {
-  positions: PolymarketPosition[];
+export type PolymarketPositionUpdate = {
+  discard: () => void;
 };
 
-export const usePolymarketPositionsStore = createQueryStore<
-  FetchPolymarketPositionsResponse,
-  PolymarketPositionsParams,
-  PolymarketPositionsStoreActions
->(
-  {
-    enabled: $ => $(usePolymarketClients, state => state.proxyAddress !== null),
-    fetcher: fetchPolymarketPositions,
-    params: { address: $ => $(usePolymarketClients).proxyAddress },
-    staleTime: time.seconds(30),
-  },
+export type PolymarketBuyPositionUpdate = PolymarketPositionUpdate & {
+  publish: (details: PolymarketOrderDetails, amounts: PolymarketOrderAmounts) => void;
+  amend: (amounts: PolymarketOrderAmounts) => void;
+};
 
-  (_, get) => ({
-    getPositions: () => get().getData()?.positions,
-    getEventPositions: (eventId: string) => {
-      const positions = get().getData()?.positions;
-      return positions?.filter(position => position.eventId === eventId) ?? [];
-    },
-    getPosition: (asset: string) => {
-      const positions = get().getData()?.positions;
-      return positions?.find(position => position.asset === asset);
-    },
-  }),
-  {
-    storageKey: 'polymarketPositions',
-  }
-);
+type PolymarketPositionsStoreActions = {
+  beginBuy: (params: { asset: string; proxyAddress: Address }) => PolymarketBuyPositionUpdate;
+  remove: (position: PolymarketPosition) => PolymarketPositionUpdate;
+  getPosition: (asset: string, proxyAddress: Address) => PolymarketPosition | undefined;
+};
+
+// ============ Constants ====================================================== //
+
+const STALE_TIME = time.seconds(30);
+const OPTIMISTIC_POSITION_CONFLICT_WINDOW = time.minutes(2);
+const EMPTY_POSITIONS: PolymarketPositionsByAsset = Object.freeze({});
+
+// ============ Positions Store ================================================ //
+
+export const usePolymarketPositionsStore = createPolymarketPositionsStore();
 
 export const polymarketPositionsActions = createStoreActions(usePolymarketPositionsStore);
 
+function createPolymarketPositionsStore() {
+  let nextOperationId = 0;
+  const optimisticPositions = createPolymarketPositionOptimisticUpdater(OPTIMISTIC_POSITION_CONFLICT_WINDOW);
+
+  const store = createQueryStore<PolymarketPositionsByAsset, PolymarketPositionsParams, PolymarketPositionsStoreActions>(
+    {
+      enabled: $ => $(usePolymarketClients, state => state.proxyAddress !== null),
+      fetcher: fetchPolymarketPositions,
+      params: { proxyAddress: $ => $(usePolymarketClients, state => state.proxyAddress) },
+      setData: setPolymarketPositionsData,
+      staleTime: STALE_TIME,
+    },
+
+    (_, get) => ({
+      beginBuy,
+      remove: removePosition,
+      getPosition: (asset, proxyAddress) => get().getData({ proxyAddress })?.[asset],
+    }),
+
+    { storageKey: 'polymarketPositions', version: 3 }
+  );
+
+  // ========== Pending Position Changes ==========
+
+  function beginBuy({ asset, proxyAddress }: { asset: string; proxyAddress: Address }): PolymarketBuyPositionUpdate {
+    const operationId = nextOperationId;
+    nextOperationId += 1;
+
+    const queryKey = getQueryKey({ proxyAddress });
+    const positions = store.getState().getData(queryKey);
+    let details: PolymarketOrderDetails | undefined;
+
+    if (positions) {
+      optimisticPositions.track({
+        apply: position => position,
+        asset,
+        canConfirmFromBackend: false,
+        operationId,
+        positions,
+        proxyAddress,
+      });
+    }
+
+    function update(phase: 'accept' | 'amend', buy: PolymarketOrderDetails, positionAmounts: PolymarketOrderAmounts): void {
+      store.setState(state => {
+        const cached = state.getCacheEntry(queryKey)?.data;
+
+        if (phase === 'accept' && (!cached || !asset || !buy.market.outcomes[buy.outcomeIndex])) return state;
+
+        const positions = optimisticPositions[phase]({
+          apply: currentPosition =>
+            buildAcceptedBuyPosition({ ...buy, positionAmounts, proxyWallet: proxyAddress, currentPosition }) ?? currentPosition,
+          asset,
+          operationId,
+          positions: cached ?? EMPTY_POSITIONS,
+          proxyAddress,
+        });
+
+        return positions ? buildPolymarketCacheUpdate(state.queryCache, queryKey, positions, STALE_TIME) : state;
+      });
+    }
+
+    return {
+      publish: (buy, amounts) => {
+        details = buy;
+        update('accept', buy, amounts);
+      },
+      amend: amounts => {
+        if (details) update('amend', details, amounts);
+      },
+      discard: () => discardPosition({ asset, operationId, proxyAddress }),
+    };
+  }
+
+  function removePosition(position: PolymarketPosition): PolymarketPositionUpdate {
+    const operationId = nextOperationId;
+    nextOperationId += 1;
+
+    const proxyAddress = position.proxyWallet;
+
+    store.setState(state => {
+      const queryKey = getQueryKey({ proxyAddress });
+      const currentPositions = state.getCacheEntry(queryKey)?.data;
+      const positions = optimisticPositions.track({
+        apply: () => undefined,
+        asset: position.asset,
+        canConfirmFromBackend: false,
+        operationId,
+        positions: currentPositions ?? { [position.asset]: position },
+        proxyAddress,
+      });
+
+      return buildPolymarketCacheUpdate(state.queryCache, queryKey, positions, STALE_TIME);
+    });
+
+    return { discard: () => discardPosition({ asset: position.asset, operationId, proxyAddress }) };
+  }
+
+  function discardPosition(params: { asset: string; operationId: number; proxyAddress: Address }): void {
+    store.setState(state => {
+      const queryKey = getQueryKey({ proxyAddress: params.proxyAddress });
+      const positions = optimisticPositions.discard({
+        ...params,
+        positions: state.getCacheEntry(queryKey)?.data ?? EMPTY_POSITIONS,
+      });
+
+      return positions ? buildPolymarketCacheUpdate(state.queryCache, queryKey, positions, STALE_TIME) : state;
+    });
+  }
+
+  // ========== Cache Reconciliation ==========
+
+  function setPolymarketPositionsData({
+    data,
+    params,
+    queryKey,
+    set,
+  }: SetDataParams<PolymarketPositionsByAsset, PolymarketPositionsParams, PolymarketPositionsStoreActions>) {
+    set(state => {
+      const proxyAddress = params.proxyAddress;
+      const positions = proxyAddress ? optimisticPositions.mergeBackendPositions(proxyAddress, data) : data;
+      return buildPolymarketCacheUpdate(state.queryCache, queryKey, positions);
+    });
+  }
+
+  return store;
+}
+
+// ============ Position Fetching ============================================== //
+
 async function fetchPolymarketPositions(
-  { address }: PolymarketPositionsParams,
+  { proxyAddress }: PolymarketPositionsParams,
   abortController: AbortController | null
-): Promise<FetchPolymarketPositionsResponse> {
-  if (!address) throw new RainbowError('[PolymarketPositionsStore] Address is required');
+): Promise<PolymarketPositionsByAsset> {
+  if (!proxyAddress) throw new RainbowError('[PolymarketPositionsStore] Proxy address is required');
 
-  const url = new URL(`${POLYMARKET_DATA_API_URL}/positions`);
-  url.searchParams.set('sortBy', 'CURRENT');
-  url.searchParams.set('sortDirection', 'DESC');
-  url.searchParams.set('user', address);
-
-  const { data: rawPositions } = await rainbowFetch<RawPolymarketPosition[]>(url.toString(), {
+  const { data: page } = await rainbowFetch<{ data: RawPolymarketPosition[] }>(`${POLYMARKET_DATA_API_URL}/positions`, {
+    params: { user: proxyAddress, filter_amount: '1' },
     abortController,
     timeout: time.seconds(15),
   });
 
-  const openSlugs = new Set<string>();
-  const closedSlugs = new Set<string>();
-  for (const position of rawPositions) {
-    if (position.redeemable) {
-      closedSlugs.add(position.slug);
-    } else {
-      openSlugs.add(position.slug);
-    }
+  const rawPositions = page.data;
+  if (!rawPositions.length) return EMPTY_POSITIONS;
+
+  const rawMarkets = await fetchPolymarketMarkets(rawPositions, abortController);
+  if (!rawMarkets.length) return EMPTY_POSITIONS;
+
+  const [markets, teams] = await Promise.all([preparePolymarketMarkets(rawMarkets), fetchTeamsForGameMarkets(rawMarkets, abortController)]);
+  const positions: PolymarketPositionsByAsset = {};
+
+  for (const rawPosition of rawPositions) {
+    const market = markets[rawPosition.slug];
+    if (!market) continue;
+    const ticker = market.events?.[0].ticker;
+    const position = processRawPolymarketPosition(rawPosition, market, ticker ? teams[ticker] : undefined);
+    positions[position.asset] = position;
   }
 
-  const [openMarkets, closedMarkets] = await Promise.all([
-    openSlugs.size ? fetchPolymarketMarkets({ marketSlugs: [...openSlugs], abortController }) : [],
-    closedSlugs.size ? fetchPolymarketMarkets({ marketSlugs: [...closedSlugs], abortController, closed: true }) : [],
-  ]);
-
-  const markets = [...openMarkets, ...closedMarkets];
-  const teamsMap = await fetchTeamsForGameMarkets(markets);
-
-  const positions =
-    (
-      await Promise.all(
-        rawPositions.map((position: RawPolymarketPosition) => {
-          const market = markets.find(market => market.slug === position.slug);
-          if (!market) return null;
-          const eventTicker = market.events[0]?.ticker;
-          const teams = eventTicker ? teamsMap.get(eventTicker) : undefined;
-          return processRawPolymarketPosition(position, market, teams);
-        })
-      )
-    ).filter((p): p is PolymarketPosition => p !== null) ?? [];
-
-  return {
-    positions: sortPositions(positions),
-  };
-}
-function getPositionSortPriority(position: PolymarketPosition): number {
-  if (!position.redeemable) return 0;
-  if (position.size === position.currentValue) return 1;
-  return 2;
+  return positions;
 }
 
-function sortPositions(positions: PolymarketPosition[]): PolymarketPosition[] {
-  return positions.sort((a, b) => {
-    const priorityDiff = getPositionSortPriority(a) - getPositionSortPriority(b);
-    if (priorityDiff !== 0) return priorityDiff;
-    return b.currentValue - a.currentValue;
+// ============ Market Enrichment ============================================== //
+
+async function fetchPolymarketMarkets(
+  positions: RawPolymarketPosition[],
+  abortController: AbortController | null
+): Promise<RawPolymarketMarket[]> {
+  const slugs = new Set<string>();
+  for (const position of positions) slugs.add(position.slug);
+
+  const url = gammaMarketsUrl('markets');
+  url.searchParams.set('closed', 'any');
+  url.searchParams.set('limit', String(slugs.size));
+  for (const slug of slugs) url.searchParams.append('slug', slug);
+
+  const { data } = await rainbowFetch<RawPolymarketMarket[]>(url.toString(), {
+    abortController,
+    timeout: time.seconds(15),
   });
+
+  return data;
 }
 
-// API limit is 20 markets per request
-const MAX_MARKETS_PER_REQUEST = 20;
+async function preparePolymarketMarkets(rawMarkets: RawPolymarketMarket[]): Promise<Partial<Record<string, PolymarketMarket>>> {
+  const markets: Partial<Record<string, PolymarketMarket>> = {};
 
-async function fetchPolymarketMarkets({
-  marketSlugs,
-  abortController,
-  closed,
-}: {
-  marketSlugs: string[];
-  abortController: AbortController | null;
-  closed?: boolean;
-}): Promise<RawPolymarketMarket[]> {
-  const chunkSize = MAX_MARKETS_PER_REQUEST;
-  const chunks: string[][] = [];
-
-  for (let i = 0; i < marketSlugs.length; i += chunkSize) {
-    chunks.push(marketSlugs.slice(i, i + chunkSize));
-  }
-
-  const responses = await Promise.all(
-    chunks.map(async slugs => {
-      const url = new URL(`${POLYMARKET_GAMMA_API_URL}/markets`);
-      slugs.forEach(slug => {
-        url.searchParams.append('slug', slug);
-      });
-      if (closed) {
-        url.searchParams.set('closed', 'true');
-      }
-
-      const { data } = await rainbowFetch<RawPolymarketMarket[]>(url.toString(), {
-        abortController,
-        timeout: time.seconds(15),
-      });
-
-      return data;
+  await Promise.all(
+    rawMarkets.map(async market => {
+      const event = market.events?.[0];
+      const rawColor = await getImagePrimaryColor(event?.icon ?? market.icon);
+      const color = getHighContrastColor(rawColor) ?? getColorBySeed(event?.id ?? market.conditionId);
+      markets[market.slug] = processRawPolymarketMarket(market, color);
     })
   );
 
-  return responses.flat();
+  return markets;
 }

@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { analytics } from '@/analytics';
 import { logger } from '@/logger';
 
@@ -7,9 +9,9 @@ import { useCashSetupSessionStore, type RecoveryPhoneChallenge } from '../../../
 import { useVerifyPhoneFlowStore } from '../../../stores/verifyPhoneFlowStore';
 import { useSubmitReviewFlowStore } from './useSubmitReviewFlow';
 
-jest.mock('@/analytics', () => ({
+vi.mock('@/analytics', () => ({
   analytics: {
-    track: jest.fn(),
+    track: vi.fn(),
     event: {
       cashPhoneSubmitted: 'cash.phone_submitted',
       cashPhoneVerified: 'cash.phone_verified',
@@ -18,30 +20,30 @@ jest.mock('@/analytics', () => ({
   },
 }));
 
-jest.mock('@/logger', () => ({
-  logger: { debug: jest.fn(), error: jest.fn(), warn: jest.fn() },
+vi.mock('@/logger', () => ({
+  logger: { debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
   RainbowError: class RainbowError extends Error {},
 }));
 
-jest.mock('@/features/config/stores/remoteConfig', () => ({
+vi.mock('@/features/config/stores/remoteConfig', () => ({
   getRemoteConfig: () => ({ cash_kyc_review_delay_ms: 60_000 }),
 }));
 
-jest.mock('../../../services/userClient', () => ({
-  finishRecovery: jest.fn(),
-  startRecovery: jest.fn(),
-  startSignupResume: jest.fn(),
+vi.mock('../../../services/userClient', () => ({
+  finishRecovery: vi.fn(),
+  startRecovery: vi.fn(),
+  startSignupResume: vi.fn(),
 }));
 
-const mockFinishRecovery = jest.mocked(finishRecovery);
-const mockStartRecovery = jest.mocked(startRecovery);
-const mockStartSignupResume = jest.mocked(startSignupResume);
-const track = jest.mocked(analytics.track);
+const mockFinishRecovery = vi.mocked(finishRecovery);
+const mockStartRecovery = vi.mocked(startRecovery);
+const mockStartSignupResume = vi.mocked(startSignupResume);
+const track = vi.mocked(analytics.track);
 
 const CODE = '123456';
 const IDENTITY = { firstName: 'Ada', lastName: 'Lovelace', dateOfBirth: { year: 1815, month: 12, day: 10 } };
 const CHALLENGE: RecoveryPhoneChallenge = { kind: 'recovery', recoveryId: 'recovery-1' };
-const TOKEN = { bootstrapToken: 'bst_recovered', expiresAt: 1_750_000_060_000 };
+let token = { bootstrapToken: 'bst_recovered', expiresAt: 0 };
 const RESEND_AFTER = 1_750_000_030_000;
 
 const ssnLast4 = '1234';
@@ -53,7 +55,7 @@ const sessionStore = () => useCashSetupSessionStore.getState();
 const verifyFlow = () => useVerifyPhoneFlowStore.getState();
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   flow().reset();
   sessionStore().reset();
   verifyFlow().reset();
@@ -63,7 +65,8 @@ beforeEach(() => {
   sessionStore().setDateOfBirth(IDENTITY.dateOfBirth);
   sessionStore().setSsnLast4(ssnLast4);
   verifyFlow().setCode(CODE);
-  mockFinishRecovery.mockResolvedValue({ outcome: 'recovered', ...TOKEN });
+  token = { bootstrapToken: 'bst_recovered', expiresAt: Date.now() + 60_000 };
+  mockFinishRecovery.mockResolvedValue({ outcome: 'recovered', ...token });
   mockStartRecovery.mockResolvedValue({ recoveryId: 'recovery-2', resendAfter: RESEND_AFTER });
   mockStartSignupResume.mockResolvedValue({ resumeId: 'resume-1', resendAfter: RESEND_AFTER });
 });
@@ -82,8 +85,9 @@ describe('useSubmitReviewFlowStore.submit recovery', () => {
       status: 'phoneVerified',
       source: 'recovery',
       phoneNationalNumber: '4155550100',
-      bootstrapToken: TOKEN.bootstrapToken,
-      bootstrapTokenExpiresAt: TOKEN.expiresAt,
+      bootstrapToken: token.bootstrapToken,
+      bootstrapTokenExpiresAt: token.expiresAt,
+      kycSubmission: 'notSubmitted',
       identity: IDENTITY,
       ssnLast4,
     });
@@ -174,7 +178,7 @@ describe('useSubmitReviewFlowStore.submit recovery', () => {
         phoneNationalNumber: '4155550101',
         resendAfter: 0,
       });
-      return { outcome: 'recovered', ...TOKEN };
+      return { outcome: 'recovered', ...token };
     });
 
     await expect(flow().submit()).resolves.toBe('cancelled');

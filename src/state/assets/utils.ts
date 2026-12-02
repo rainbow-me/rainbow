@@ -3,7 +3,7 @@ import { type Address } from 'viem';
 import { type AddressOrEth, type ParsedSearchAsset, type UniqueId, type UserAssetFilter, type ZerionAsset } from '@/__swaps__/types/assets';
 import { getUniqueId } from '@/entities/assetId';
 import { AssetType } from '@/entities/assetTypes';
-import type { ParsedAddressAsset } from '@/entities/tokens';
+import type { ParsedAddressAsset, UnderlyingStock } from '@/entities/tokens';
 import { supportedCurrencies as supportedNativeCurrencies } from '@/features/currency/supportedCurrencies';
 import { convertAmountAndPriceToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
@@ -246,6 +246,8 @@ function transformUserAssetToParsedSearchAsset(userAsset: UserAsset): ParsedSear
   const { asset } = userAsset;
   const uniqueId = getUniqueId(asset.address, asset.chainId);
   const { decimals, symbol, price } = asset;
+  // The API omits empty maps from its JSON.
+  const networks = (asset.networks ?? {}) as Record<ChainId, { address: Address; decimals: number }>;
   const amount = convertRawAmountToDecimalFormat(userAsset.quantity, decimals);
   const nativeBalance = convertAmountAndPriceToNativeDisplay(1, userAsset.value, currency);
 
@@ -259,9 +261,9 @@ function transformUserAssetToParsedSearchAsset(userAsset: UserAsset): ParsedSear
     icon_url: asset.iconUrl,
     isNativeAsset: isNativeAsset(asset.address, asset.chainId),
     isVerified: asset.verified,
-    mainnetAddress: asset.networks[ChainId.mainnet]?.address as AddressOrEth,
+    mainnetAddress: networks[ChainId.mainnet]?.address as AddressOrEth,
     name: asset.name,
-    networks: asset.networks as Record<ChainId, { address: Address; decimals: number }>,
+    networks,
     symbol: asset.symbol,
     price: {
       changed_at: asset.price.changedAt,
@@ -269,6 +271,7 @@ function transformUserAssetToParsedSearchAsset(userAsset: UserAsset): ParsedSear
       value: asset.price?.value,
     },
     smallBalance: userAsset.smallBalance,
+    underlyingStock: getUnderlyingStock(asset),
     bridging: {
       isBridgeable: asset.bridging.bridgeable,
       networks: asset.bridging.networks,
@@ -290,6 +293,12 @@ function transformUserAssetToParsedSearchAsset(userAsset: UserAsset): ParsedSear
     highLiquidity: false,
     isRainbowCurated: false,
   };
+}
+
+/** Stablecoins also have an underlying asset, but keep their own name so that USDC and USDT don't both read "US Dollar". */
+function getUnderlyingStock({ assetClass, underlyingAsset }: Asset): UnderlyingStock | undefined {
+  if (assetClass !== 'ASSET_CLASS_TOKENIZED_EQUITY' || !underlyingAsset?.name) return undefined;
+  return { name: underlyingAsset.name, iconUrl: underlyingAsset.iconUrl || undefined };
 }
 
 function transformZerionAssetToUserAsset(asset: ZerionAsset): Asset {
@@ -396,6 +405,7 @@ export function parsedSearchAssetToParsedAddressAsset(asset: ParsedSearchAsset):
     },
     shadowColor: asset.colors?.shadow,
     symbol: asset.symbol,
+    underlyingStock: asset.underlyingStock,
     type: asset.type,
     uniqueId: asset.uniqueId,
   };

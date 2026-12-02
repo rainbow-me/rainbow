@@ -1,56 +1,59 @@
 import { Wallet } from '@ethersproject/wallet';
 import { Wallet as EthersWallet } from 'ethers';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SwapType, type CrosschainQuote, type Quote } from '@rainbow-me/swaps';
 
 import { executeDepositRap } from './depositRapExecution';
 
-const mockContractTransfer = jest.fn();
-const mockEncodeFunctionData = jest.fn();
-const mockEstimateGasWithPadding = jest.fn();
-const mockExecuteCalls = jest.fn();
-const mockGetProvider = jest.fn();
-const mockResolveManagedExecutionFailure = jest.fn();
-const mockToHex = jest.fn();
-const mockWalletExecuteRap = jest.fn();
+const mockContractTransfer = vi.fn();
+const mockEncodeFunctionData = vi.fn();
+const mockEstimateGasWithPadding = vi.fn();
+const mockExecuteCalls = vi.fn();
+const mockGetProvider = vi.fn();
+const mockResolveManagedExecutionFailure = vi.fn();
+const mockToHex = vi.fn();
+const mockWalletExecuteRap = vi.fn();
 
-jest.mock('ethers', () => ({
+vi.mock('ethers', () => ({
   ethers: {
-    Contract: jest.fn(() => ({
-      interface: {
-        encodeFunctionData: (...args: unknown[]) => mockEncodeFunctionData(...args),
-      },
-      transfer: (...args: unknown[]) => mockContractTransfer(...args),
-    })),
+    Contract: vi.fn(function () {
+      return {
+        interface: {
+          encodeFunctionData: (...args: unknown[]) => mockEncodeFunctionData(...args),
+        },
+        transfer: (...args: unknown[]) => mockContractTransfer(...args),
+      };
+    }),
   },
   Wallet: class MockWallet {},
 }));
 
-jest.mock('@rainbow-me/sdk', () => ({
+vi.mock('@rainbow-me/sdk', () => ({
   execute: {
     calls: (...args: unknown[]) => mockExecuteCalls(...args),
   },
 }));
 
-jest.mock('@/raps/execute', () => ({
+vi.mock('@/raps/execute', () => ({
   walletExecuteRap: (...args: unknown[]) => mockWalletExecuteRap(...args),
 }));
 
-jest.mock('@/features/delegation/utils/managedExecutionFailure', () => ({
+vi.mock('@/features/delegation/utils/managedExecutionFailure', () => ({
   resolveManagedExecutionFailure: (...args: unknown[]) => mockResolveManagedExecutionFailure(...args),
 }));
 
-jest.mock('@/features/delegation/utils/sponsoredCalls', () => ({
+vi.mock('@/features/delegation/utils/sponsoredCalls', () => ({
   isInsufficientSponsorBalanceError: (message: string) => message.includes('INSUFFICIENT_SPONSOR_BALANCE'),
 }));
 
-jest.mock('@/handlers/web3', () => ({
+vi.mock('@/handlers/web3', () => ({
   estimateGasWithPadding: (...args: unknown[]) => mockEstimateGasWithPadding(...args),
   getProvider: (...args: unknown[]) => mockGetProvider(...args),
   toHex: (...args: unknown[]) => mockToHex(...args),
 }));
 
-jest.mock('@/features/network/stores/backendNetworksStore', () => ({
+vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
     getState: () => ({
       getChainsName: () => ({
@@ -61,7 +64,7 @@ jest.mock('@/features/network/stores/backendNetworksStore', () => ({
   },
 }));
 
-jest.mock('@/state/performance/performance', () => ({
+vi.mock('@/state/performance/performance', () => ({
   Screens: {
     FUNDING_DEPOSIT: 'FUNDING_DEPOSIT',
   },
@@ -71,7 +74,7 @@ jest.mock('@/state/performance/performance', () => ({
   executeFn: (fn: (...args: unknown[]) => unknown) => fn,
 }));
 
-jest.mock('@/utils/ethereumUtils', () => ({
+vi.mock('@/utils/ethereumUtils', () => ({
   getUniqueId: (address: string, chainId: number) => `${address}_${chainId}`,
 }));
 
@@ -137,13 +140,12 @@ const MOCK_CONFIG = {
   },
 } as const;
 
+const depositRecipient = '0x9999999999999999999999999999999999999999';
+
 const DIRECT_TRANSFER_CONFIG = {
   directTransferEnabled: true,
   to: {
     chainId: 8453,
-    recipient: {
-      getState: () => '0x9999999999999999999999999999999999999999',
-    },
     token: {
       address: MOCK_ASSET.address,
       decimals: 6,
@@ -157,7 +159,7 @@ const MOCK_CONNECTED_WALLET = { signer: 'connected' };
 
 describe('executeDepositRap', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
     mockContractTransfer.mockResolvedValue({ hash: '0xtransfer' });
     mockEncodeFunctionData.mockReturnValue('0xtransferdata');
     mockEstimateGasWithPadding.mockResolvedValue('21000');
@@ -169,6 +171,7 @@ describe('executeDepositRap', () => {
     mockWalletExecuteRap.mockResolvedValue({ errorMessage: null, hash: '0xabc', nonce: 12 });
 
     const result = await executeDepositRap({
+      recipient: depositRecipient,
       asset: MOCK_ASSET as never,
       assetChainId: 8453 as never,
       config: MOCK_CONFIG as never,
@@ -205,6 +208,7 @@ describe('executeDepositRap', () => {
     mockWalletExecuteRap.mockResolvedValue({ errorMessage: null, hash: '0xdef', nonce: 15 });
 
     const result = await executeDepositRap({
+      recipient: depositRecipient,
       asset: MOCK_ASSET as never,
       assetChainId: 8453 as never,
       config: {
@@ -245,11 +249,12 @@ describe('executeDepositRap', () => {
 
   it('executes wallet-paid direct transfers without RAP when prepared calls are unavailable', async () => {
     const wallet = {
-      connect: jest.fn(() => MOCK_CONNECTED_WALLET),
-      getAddress: jest.fn(() => Promise.resolve(buildQuote().from)),
+      connect: vi.fn(() => MOCK_CONNECTED_WALLET),
+      getAddress: vi.fn(() => Promise.resolve(buildQuote().from)),
     };
 
     const result = await executeDepositRap({
+      recipient: depositRecipient,
       asset: MOCK_ASSET as never,
       assetChainId: 8453 as never,
       config: DIRECT_TRANSFER_CONFIG as never,
@@ -272,7 +277,7 @@ describe('executeDepositRap', () => {
     expect(mockWalletExecuteRap).not.toHaveBeenCalled();
     expect(mockGetProvider).toHaveBeenCalledWith({ chainId: 8453 });
     expect(wallet.connect).toHaveBeenCalledWith(MOCK_PROVIDER);
-    expect(mockEncodeFunctionData).toHaveBeenCalledWith('transfer', [DIRECT_TRANSFER_CONFIG.to.recipient.getState(), '1']);
+    expect(mockEncodeFunctionData).toHaveBeenCalledWith('transfer', [depositRecipient, '1']);
     expect(mockEstimateGasWithPadding).toHaveBeenCalledWith(
       {
         data: '0xtransferdata',
@@ -284,7 +289,7 @@ describe('executeDepositRap', () => {
       MOCK_PROVIDER,
       1.2
     );
-    expect(mockContractTransfer).toHaveBeenCalledWith(DIRECT_TRANSFER_CONFIG.to.recipient.getState(), '1', {
+    expect(mockContractTransfer).toHaveBeenCalledWith(depositRecipient, '1', {
       gasLimit: 'hex:21000',
       gasPrice: '1',
       nonce: 7,
@@ -306,6 +311,7 @@ describe('executeDepositRap', () => {
     mockResolveManagedExecutionFailure.mockResolvedValue(null);
 
     const result = await executeDepositRap({
+      recipient: depositRecipient,
       asset: MOCK_ASSET as never,
       assetChainId: 8453 as never,
       config: DIRECT_TRANSFER_CONFIG as never,
@@ -342,6 +348,7 @@ describe('executeDepositRap', () => {
     const wallet = new Wallet('0x59c6995e998f97a5a0044966f0945382d4a8a7e3f89f8f51236aa0f5f7f6e8b8');
 
     const result = await executeDepositRap({
+      recipient: depositRecipient,
       asset: MOCK_ASSET as never,
       assetChainId: 8453 as never,
       config: MOCK_CONFIG as never,
@@ -382,6 +389,7 @@ describe('executeDepositRap', () => {
     mockWalletExecuteRap.mockResolvedValue({ errorMessage: null, hash: null, nonce: undefined });
 
     const result = await executeDepositRap({
+      recipient: depositRecipient,
       asset: MOCK_ASSET as never,
       assetChainId: 8453 as never,
       config: MOCK_CONFIG as never,
@@ -404,6 +412,7 @@ describe('executeDepositRap', () => {
     mockWalletExecuteRap.mockResolvedValue({ errorMessage: 'Swap failed[details]', hash: null, nonce: undefined });
 
     const result = await executeDepositRap({
+      recipient: depositRecipient,
       asset: MOCK_ASSET as never,
       assetChainId: 8453 as never,
       config: MOCK_CONFIG as never,
@@ -431,6 +440,7 @@ describe('executeDepositRap', () => {
     const wallet = new Wallet('0x59c6995e998f97a5a0044966f0945382d4a8a7e3f89f8f51236aa0f5f7f6e8b8');
 
     const result = await executeDepositRap({
+      recipient: depositRecipient,
       asset: MOCK_ASSET as never,
       assetChainId: 8453 as never,
       config: MOCK_CONFIG as never,
@@ -463,6 +473,7 @@ describe('executeDepositRap', () => {
     const wallet = new Wallet('0x59c6995e998f97a5a0044966f0945382d4a8a7e3f89f8f51236aa0f5f7f6e8b8');
 
     const result = await executeDepositRap({
+      recipient: depositRecipient,
       asset: MOCK_ASSET as never,
       assetChainId: 8453 as never,
       config: MOCK_CONFIG as never,

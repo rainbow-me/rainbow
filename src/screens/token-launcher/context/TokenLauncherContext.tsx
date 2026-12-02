@@ -5,11 +5,11 @@ import { type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controlle
 import { type SharedValue } from 'react-native-reanimated';
 
 import { useColorMode } from '@/design-system';
+import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
 import { opacity } from '@/design-system/utils/opacity';
 import { getUniqueId } from '@/entities/assetId';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type BackendNetwork } from '@/features/network/types/backendNetworks';
-import { getHighContrastColor } from '@/hooks/useAccountAccentColor';
 import { useCleanup } from '@/hooks/useCleanup';
 import useCoinListEditOptions from '@/hooks/useCoinListEditOptions';
 import { usePersistentDominantColorFromImage } from '@/hooks/usePersistentDominantColorFromImage';
@@ -105,9 +105,10 @@ export function TokenLauncherContextProvider({ children }: { children: React.Rea
       if (isDarkMode && colors.isColorDark(primaryColor)) {
         primaryColor = colors.brighten(primaryColor);
       } else if (!isDarkMode) {
-        primaryColor = getHighContrastColor(primaryColor, isDarkMode);
+        primaryColor = getHighContrastColor(primaryColor, isDarkMode) ?? DEFAULT_TOKEN_IMAGE_PRIMARY_COLOR;
       }
     } catch (e: unknown) {
+      primaryColor = DEFAULT_TOKEN_IMAGE_PRIMARY_COLOR;
       const error = e instanceof Error ? e : new Error(String(e));
       logger.error(new RainbowError('[TokenLauncher]: Error getting dominant color from image'), {
         message: error.message,

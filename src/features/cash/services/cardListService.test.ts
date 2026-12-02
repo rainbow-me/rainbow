@@ -1,20 +1,23 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { logger } from '@/logger';
 
 import { useCashAccountStore } from '../stores/cashAccountStore';
 import { useCashPaymentMethodStore, type LinkedCard } from '../stores/cashPaymentMethodStore';
 import { loadLinkedCards } from './cardListService';
+import { CashAccessRefusedError } from './cashAccessRefusal';
 import { listCardsWithCachedAuth } from './rampClient';
 
-jest.mock('@/logger', () => ({
-  logger: { debug: jest.fn(), error: jest.fn(), warn: jest.fn() },
+vi.mock('@/logger', () => ({
+  logger: { debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
   RainbowError: class RainbowError extends Error {},
 }));
 
-jest.mock('./rampClient', () => ({
-  listCardsWithCachedAuth: jest.fn(),
+vi.mock('./rampClient', () => ({
+  listCardsWithCachedAuth: vi.fn(),
 }));
 
-const mockListCardsWithCachedAuth = jest.mocked(listCardsWithCachedAuth);
+const mockListCardsWithCachedAuth = vi.mocked(listCardsWithCachedAuth);
 
 const CARD: LinkedCard = { id: 'card_1', brand: 'Visa Debit', last4: '8990' };
 const OTHER_CARD: LinkedCard = { id: 'card_2', brand: 'Visa', last4: '1115' };
@@ -37,7 +40,7 @@ function deferListCards() {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   store().clear();
   useCashAccountStore.getState().setUserId('user-1');
   mockListCardsWithCachedAuth.mockResolvedValue({ kind: 'success', data: [CARD] });
@@ -114,14 +117,17 @@ describe('loadLinkedCards', () => {
     expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it('keeps the list fetched earlier this session when a refresh fails', async () => {
+  it.each([
+    { error: new Error('network down'), logged: true },
+    { error: new CashAccessRefusedError('unavailable'), logged: false },
+  ])('keeps the list fetched earlier this session when a refresh fails with $error.name', async ({ error, logged }) => {
     store().setCards([CARD]);
-    mockListCardsWithCachedAuth.mockRejectedValue(new Error('network down'));
+    mockListCardsWithCachedAuth.mockRejectedValue(error);
 
     await expect(loadLinkedCards()).resolves.toBe('completed');
 
     expect(cards()).toEqual([CARD]);
-    expect(logger.error).toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledTimes(logged ? 1 : 0);
   });
 
   it('rejects when the first load fails', async () => {

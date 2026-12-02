@@ -1,16 +1,20 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { analytics } from '@/analytics';
 import { setRemoteConfig } from '@/features/config/testing/mockRemoteConfig';
+import { RainbowFetchError } from '@/framework/data/http/rainbowFetch';
 import { logger } from '@/logger';
 import { delay } from '@/utils/delay';
 
+import { CashAccessRefusedError } from '../../../services/cashAccessRefusal';
 import { createUsSsnLast4GovernmentId, isValidUsSsnLast4 } from '../../../services/cashSetupIdentityService';
-import { getUserStatus, KycStatus, submitOnboarding } from '../../../services/userClient';
+import { getUserStatus, KycRejectionReasonCode, KycStatus, submitOnboarding } from '../../../services/userClient';
 import { useCashSetupSessionStore } from '../../../stores/cashSetupSessionStore';
 import { KYC_POLL_INTERVAL_MS, useSubmitReviewFlowStore, type SubmitReviewState } from './useSubmitReviewFlow';
 
-jest.mock('@/analytics', () => ({
+vi.mock('@/analytics', () => ({
   analytics: {
-    track: jest.fn(),
+    track: vi.fn(),
     event: {
       cashKycSubmitted: 'cash.kyc_submitted',
       cashKycApproved: 'cash.kyc_approved',
@@ -22,34 +26,28 @@ jest.mock('@/analytics', () => ({
 
 const REVIEW_DELAY_MS = 60_000;
 
-jest.mock('@/features/config/stores/remoteConfig');
+vi.mock('@/features/config/stores/remoteConfig');
 setRemoteConfig({ cash_kyc_review_delay_ms: REVIEW_DELAY_MS });
 
-jest.mock('@/logger', () => ({
-  logger: { debug: jest.fn(), error: jest.fn(), warn: jest.fn() },
+vi.mock('@/logger', () => ({
+  logger: { debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
   RainbowError: class RainbowError extends Error {},
 }));
 
-jest.mock('@/utils/delay', () => ({
-  delay: jest.fn(() => Promise.resolve()),
+vi.mock('@/utils/delay', () => ({
+  delay: vi.fn(() => Promise.resolve()),
 }));
 
-jest.mock('../../../services/userClient', () => ({
-  KycStatus: {
-    Unspecified: 'KYC_STATUS_UNSPECIFIED',
-    Pending: 'KYC_STATUS_PENDING',
-    Approved: 'KYC_STATUS_APPROVED',
-    Rejected: 'KYC_STATUS_REJECTED',
-    Review: 'KYC_STATUS_REVIEW',
-  },
-  getUserStatus: jest.fn(),
-  submitOnboarding: jest.fn(),
+vi.mock('../../../services/userClient', async () => ({
+  ...(await vi.importActual<typeof import('../../../services/userClient')>('../../../services/userClient')),
+  getUserStatus: vi.fn(),
+  submitOnboarding: vi.fn(),
 }));
 
-const mockSubmitOnboarding = jest.mocked(submitOnboarding);
-const mockGetUserStatus = jest.mocked(getUserStatus);
-const mockDelay = jest.mocked(delay);
-const track = jest.mocked(analytics.track);
+const mockSubmitOnboarding = vi.mocked(submitOnboarding);
+const mockGetUserStatus = vi.mocked(getUserStatus);
+const mockDelay = vi.mocked(delay);
+const track = vi.mocked(analytics.track);
 
 const TOKEN = 'bst_1';
 const IDENTITY = { firstName: 'Ada', lastName: 'Lovelace', dateOfBirth: { year: 1990, month: 1, day: 2 } };
@@ -59,7 +57,7 @@ const GOVERNMENT_ID = createUsSsnLast4GovernmentId(SSN_LAST4);
 
 function fakeClock(start = 1_750_000_000_000) {
   let clock = start;
-  jest.spyOn(Date, 'now').mockImplementation(() => clock);
+  vi.spyOn(Date, 'now').mockImplementation(() => clock);
   return { advance: (ms: number) => (clock += ms) };
 }
 
@@ -72,7 +70,7 @@ const challenge = () => {
 };
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   flow().reset();
   session().reset();
   session().setPhoneSubmitted({ challenge: { kind: 'signup', userId: 'user-1' }, phoneNationalNumber: '4155550100', resendAfter: 0 });
@@ -86,7 +84,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe('useSubmitReviewFlowStore.submit onboarding', () => {
@@ -109,6 +107,16 @@ describe('useSubmitReviewFlowStore.submit onboarding', () => {
 
     expect(mockGetUserStatus).not.toHaveBeenCalled();
     expect(flow().state).toBe('approved');
+    expect(session().session).toMatchObject({ status: 'phoneVerified', kycSubmission: 'submitted' });
+  });
+
+  it('does not resubmit a previously submitted KYC application', async () => {
+    session().markKycSubmitted(TOKEN);
+
+    await expect(flow().submit()).resolves.toBe('skipped');
+
+    expect(mockSubmitOnboarding).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
   });
 
   it('polls while pending, then approves', async () => {
@@ -172,6 +180,32 @@ describe('useSubmitReviewFlowStore.submit onboarding', () => {
     expect(flow().state).toBe('rejected');
   });
 
+  describe.each(['submit', 'poll', 'retry'] as const)('unsupported location from %s', source => {
+    it.each([
+      { countryCode: 'US', regionCode: 'NY', regionName: 'New York' },
+      { countryCode: 'US', regionCode: 'CA', regionName: 'California' },
+      undefined,
+    ])('retains %j for the sheet and clears it on reset', async unsupportedLocation => {
+      const result = {
+        kycStatus: KycStatus.Rejected,
+        kycRejectionReason: { code: KycRejectionReasonCode.StateNotSupported, unsupportedLocation },
+      };
+      mockSubmitOnboarding.mockResolvedValue(source === 'submit' ? result : { kycStatus: KycStatus.Pending });
+      mockGetUserStatus.mockResolvedValue(result);
+      if (source === 'retry') useSubmitReviewFlowStore.setState({ kycSubmitted: true });
+
+      await expect(flow().submit()).resolves.toBe('unsupportedState');
+
+      expect(flow().kycRejectionReason).toEqual({ code: KycRejectionReasonCode.StateNotSupported, unsupportedLocation });
+      expect(track).toHaveBeenCalledWith('cash.kyc_failed', { reason: 'state_not_supported' });
+      expect(flow().state).toBe('unsupportedState');
+      expect(mockGetUserStatus).toHaveBeenCalledTimes(source === 'submit' ? 0 : 1);
+      expect(mockSubmitOnboarding).toHaveBeenCalledTimes(source === 'retry' ? 0 : 1);
+      flow().reset();
+      expect(flow().kycRejectionReason).toBeUndefined();
+    });
+  });
+
   it.each([KycStatus.Unspecified, KycStatus.Review])('keeps polling on %s instead of failing', async kycStatus => {
     mockSubmitOnboarding.mockResolvedValue({ kycStatus });
     mockGetUserStatus.mockResolvedValue({ kycStatus: KycStatus.Approved });
@@ -194,8 +228,25 @@ describe('useSubmitReviewFlowStore.submit onboarding', () => {
     expect(logger.warn).toHaveBeenCalled();
   });
 
+  it('manually retries only the status read after a network policy response during polling', async () => {
+    const policyError = new CashAccessRefusedError('networkPolicy', new RainbowFetchError({ message: 'network policy' }));
+    mockSubmitOnboarding.mockResolvedValue({ kycStatus: KycStatus.Pending });
+    mockGetUserStatus.mockRejectedValueOnce(policyError).mockResolvedValueOnce({ kycStatus: KycStatus.Approved });
+
+    await expect(flow().submit()).resolves.toBe('failed');
+
+    expect(flow().state).toBe('entry');
+    expect(logger.warn).not.toHaveBeenCalled();
+
+    await expect(flow().submit()).resolves.toBe('approved');
+
+    expect(mockSubmitOnboarding).toHaveBeenCalledTimes(1);
+    expect(mockGetUserStatus).toHaveBeenCalledTimes(2);
+    expect(track.mock.calls.filter(([event]) => event === 'cash.kyc_submitted')).toHaveLength(1);
+  });
+
   it('ignores an active status poll after the flow is reset', async () => {
-    const poll = Promise.withResolvers<{ kycStatus: KycStatus }>();
+    const poll = Promise.withResolvers<Awaited<ReturnType<typeof getUserStatus>>>();
     const pollStarted = Promise.withResolvers<void>();
     mockSubmitOnboarding.mockResolvedValue({ kycStatus: KycStatus.Pending });
     mockGetUserStatus.mockImplementationOnce(() => {
@@ -206,13 +257,21 @@ describe('useSubmitReviewFlowStore.submit onboarding', () => {
     const submission = flow().submit();
     await pollStarted.promise;
     flow().reset();
-    poll.resolve({ kycStatus: KycStatus.Approved });
+    poll.resolve({
+      kycStatus: KycStatus.Rejected,
+      kycRejectionReason: {
+        code: KycRejectionReasonCode.StateNotSupported,
+        unsupportedLocation: { regionCode: 'CA', regionName: 'California' },
+      },
+    });
 
     await expect(submission).resolves.toBe('cancelled');
 
     expect(mockGetUserStatus).toHaveBeenCalledTimes(1);
     expect(flow().state).toBe('entry');
-    expect(track).not.toHaveBeenCalledWith('cash.kyc_approved');
+    expect(flow().kycRejectionReason).toBeUndefined();
+    expect(session().session).toMatchObject({ status: 'phoneVerified', kycSubmission: 'submitted' });
+    expect(track).not.toHaveBeenCalledWith('cash.kyc_failed', expect.anything());
   });
 
   it('fails and reports the failure when the submission throws', async () => {
@@ -223,10 +282,11 @@ describe('useSubmitReviewFlowStore.submit onboarding', () => {
     expect(track).toHaveBeenCalledWith('cash.kyc_failed', { reason: 'unknown' });
     expect(logger.error).toHaveBeenCalled();
     expect(flow().state).toBe('error');
+    expect(session().session).toMatchObject({ status: 'phoneVerified', kycSubmission: 'notSubmitted' });
   });
 
   it('skips a second submit while one is in flight', async () => {
-    const submit = Promise.withResolvers<{ kycStatus: KycStatus }>();
+    const submit = Promise.withResolvers<Awaited<ReturnType<typeof submitOnboarding>>>();
     mockSubmitOnboarding.mockReturnValue(submit.promise);
 
     const first = flow().submit();

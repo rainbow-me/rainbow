@@ -6,7 +6,7 @@ import { IS_TEST } from '@/env';
 import { GasSpeed } from '@/features/gas/types/gasSpeed';
 import { time } from '@/framework/core/utils/time';
 import { useConnectedToAnvilStore } from '@/state/connectedToAnvil';
-import { colors as globalColors } from '@/styles';
+import globalColors from '@/styles/colors';
 
 import { fetchBackendNetworks, type BackendNetworksResponse } from '../api/fetchBackendNetworks';
 import buildTimeNetworks from '../constants/networks.json';
@@ -60,6 +60,7 @@ export interface BackendNetworksState {
   getSponsorshipEligibleChainIds: () => ChainId[];
 
   getChainGasUnits: (chainId?: ChainId) => BackendNetwork['gasUnits'];
+  getChainSimulationSupport: (chainId: ChainId) => BackendNetworkServices['simulation'];
   getChainDefaultRpc: (chainId: ChainId) => string;
   disableSponsorshipUntilNextFetch: (chainId: ChainId) => void;
   isSponsorshipEligible: (chainId: ChainId) => boolean;
@@ -360,6 +361,9 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
 
       return (chainId ? chainsGasUnits[chainId] : undefined) || chainsGasUnits[ChainId.mainnet];
     }),
+
+    getChainSimulationSupport: (chainId: ChainId) =>
+      get().backendNetworks.find(network => toChainId(network.id) === chainId)?.enabledServices.simulation,
 
     getChainDefaultRpc: createParameterizedSelector(() => chainId => {
       const defaultChains = get().getDefaultChains();

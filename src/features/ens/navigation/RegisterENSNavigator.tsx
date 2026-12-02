@@ -11,22 +11,22 @@ import usePrevious from '@/hooks/usePrevious';
 import { sharedCoolModalTopOffset } from '@/navigation/config';
 import Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
+import { useAccountAddress } from '@/state/wallets/walletsStore';
 import { useTheme } from '@/theme/ThemeContext';
-import deviceUtils from '@/utils/deviceUtils';
+import { deviceUtils } from '@/utils/deviceUtils';
 
 import { avatarMetadataAtom } from '../components/registration/RegistrationAvatar';
-import useENSRegistration from '../hooks/useENSRegistration';
-import useENSRegistrationForm from '../hooks/useENSRegistrationForm';
-import ENSAssignRecordsSheet, { ENSAssignRecordsBottomActions } from '../screens/ENSAssignRecordsSheet';
-import ENSIntroSheet from '../screens/ENSIntroSheet';
-import ENSSearchSheet from '../screens/ENSSearchSheet';
+import { useEnsRegistrationStore } from '../data/stores/registrationStore';
+import { ENSAssignRecordsBottomActions, ENSAssignRecordsSheet } from '../screens/ENSAssignRecordsSheet';
+import { ENSIntroSheet } from '../screens/ENSIntroSheet';
+import { ENSSearchSheet } from '../screens/ENSSearchSheet';
 import { accentColorAtom, REGISTRATION_MODES } from '../utils/helpers';
 
 const Swipe = createMaterialTopTabNavigator();
 
 const renderTabBar = () => null;
 
-export const defaultScreenOptions = {
+const defaultScreenOptions = {
   [Routes.ENS_ASSIGN_RECORDS_SHEET]: {
     scrollEnabled: true,
     useAccentAsSheetBackground: true,
@@ -48,7 +48,7 @@ export const defaultScreenOptions = {
 
 export type ENSRoutes = keyof typeof defaultScreenOptions;
 
-export default function RegisterENSNavigator() {
+export function RegisterENSNavigator() {
   const { params } = useRoute<RouteProp<RootStackParamList, typeof Routes.REGISTER_ENS_NAVIGATOR>>();
 
   const sheetRef = useRef<any>(undefined);
@@ -64,26 +64,24 @@ export default function RegisterENSNavigator() {
 
   const [isSearchEnabled, setIsSearchEnabled] = useState(true);
 
-  const { clearValues } = useENSRegistrationForm();
-
-  const { removeRecordByKey, clearCurrentRegistrationName, startRegistration } = useENSRegistration();
+  const accountAddress = useAccountAddress();
 
   const initialRouteName = useMemo(() => {
     const { ensName, mode } = params || { mode: REGISTRATION_MODES.CREATE };
     if (ensName && mode === REGISTRATION_MODES.EDIT) {
-      startRegistration(ensName, REGISTRATION_MODES.EDIT);
+      useEnsRegistrationStore.getState().start(accountAddress, ensName, REGISTRATION_MODES.EDIT);
       return Routes.ENS_ASSIGN_RECORDS_SHEET;
     }
     if (ensName && mode === REGISTRATION_MODES.SET_NAME) {
-      startRegistration(ensName, REGISTRATION_MODES.SET_NAME);
+      useEnsRegistrationStore.getState().start(accountAddress, ensName, REGISTRATION_MODES.SET_NAME);
       return Routes.ENS_CONFIRM_REGISTER_SHEET;
     }
     if (mode === REGISTRATION_MODES.SEARCH) {
-      startRegistration('', mode);
+      useEnsRegistrationStore.getState().start(accountAddress, '', mode);
       return Routes.ENS_SEARCH_SHEET;
     }
     return Routes.ENS_INTRO_SHEET;
-  }, [params, startRegistration]);
+  }, [params, accountAddress]);
   const [currentRouteName, setCurrentRouteName] = useState(initialRouteName);
   const previousRouteName = usePrevious(currentRouteName);
 
@@ -91,20 +89,17 @@ export default function RegisterENSNavigator() {
 
   useEffect(
     () => () => {
-      clearCurrentRegistrationName();
+      useEnsRegistrationStore.getState().clear();
     },
-    [clearCurrentRegistrationName]
+    []
   );
 
   useEffect(
     () => () => {
-      removeRecordByKey('avatar');
       setAvatarMetadata(undefined);
       setAccentColor(colors.purple);
-      clearValues();
-      clearCurrentRegistrationName();
     },
-    [clearCurrentRegistrationName, clearValues, colors.purple, removeRecordByKey, setAccentColor, setAvatarMetadata]
+    [colors.purple, setAccentColor, setAvatarMetadata]
   );
 
   const enableAssignRecordsBottomActions = currentRouteName !== Routes.ENS_INTRO_SHEET;

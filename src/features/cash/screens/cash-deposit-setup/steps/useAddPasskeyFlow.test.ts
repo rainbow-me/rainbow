@@ -1,15 +1,18 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { analytics } from '@/analytics';
 import { logger } from '@/logger';
 
 import { createPasskeyCredential } from '../../../services/cashPasskeyService';
+import { signInWithPhone } from '../../../services/cashSignInService';
 import { addPasskey, finishAddPasskey } from '../../../services/userClient';
 import { useCashAccountStore } from '../../../stores/cashAccountStore';
 import { useCashSetupSessionStore, type RecoveryPhoneChallenge } from '../../../stores/cashSetupSessionStore';
 import { useAddPasskeyFlowStore } from './useAddPasskeyFlow';
 
-jest.mock('@/analytics', () => ({
+vi.mock('@/analytics', () => ({
   analytics: {
-    track: jest.fn(),
+    track: vi.fn(),
     event: {
       cashPasskeySubmitted: 'cash.passkey_submitted',
       cashPasskeyAdded: 'cash.passkey_added',
@@ -18,32 +21,38 @@ jest.mock('@/analytics', () => ({
   },
 }));
 
-jest.mock('@/logger', () => ({
-  logger: { debug: jest.fn(), error: jest.fn(), warn: jest.fn() },
+vi.mock('@/logger', () => ({
+  logger: { debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
   RainbowError: class RainbowError extends Error {},
 }));
 
-jest.mock('../../../services/userClient', () => ({
-  addPasskey: jest.fn(),
-  finishAddPasskey: jest.fn(),
+vi.mock('../../../services/userClient', () => ({
+  addPasskey: vi.fn(),
+  finishAddPasskey: vi.fn(),
 }));
 
-jest.mock('../../../services/cashPasskeyService', () => ({
-  createPasskeyCredential: jest.fn(),
-  getPasskeyName: jest.fn(() => 'iPhone 15 Pro'),
-  isPasskeyCancellation: jest.fn((error: unknown) => error instanceof Error && error.message === 'UserCancelled'),
+vi.mock('../../../services/cashPasskeyService', () => ({
+  createPasskeyCredential: vi.fn(),
+  getPasskeyName: vi.fn(() => 'iPhone 15 Pro'),
+  isPasskeyCancellation: vi.fn((error: unknown) => error instanceof Error && error.message === 'UserCancelled'),
+  isPasskeyAlreadyOnDevice: vi.fn((error: unknown) => error instanceof Error && error.message === 'PasskeyOnDevice'),
 }));
 
-jest.mock('../../../stores/cashAccountStore', () => {
-  const state = { userId: null, setUserId: jest.fn(), clearUserId: jest.fn() };
-  return { useCashAccountStore: { getState: jest.fn(() => state) } };
+vi.mock('../../../services/cashSignInService', () => ({
+  signInWithPhone: vi.fn(),
+}));
+
+vi.mock('../../../stores/cashAccountStore', () => {
+  const state = { userId: null, setUserId: vi.fn(), clearUserId: vi.fn() };
+  return { useCashAccountStore: { getState: vi.fn(() => state) } };
 });
 
-const mockAddPasskey = jest.mocked(addPasskey);
-const mockFinishAddPasskey = jest.mocked(finishAddPasskey);
-const mockCreatePasskeyCredential = jest.mocked(createPasskeyCredential);
-const track = jest.mocked(analytics.track);
-const setUserId = jest.mocked(useCashAccountStore.getState().setUserId);
+const mockAddPasskey = vi.mocked(addPasskey);
+const mockFinishAddPasskey = vi.mocked(finishAddPasskey);
+const mockCreatePasskeyCredential = vi.mocked(createPasskeyCredential);
+const mockSignInWithPhone = vi.mocked(signInWithPhone);
+const track = vi.mocked(analytics.track);
+const setUserId = vi.mocked(useCashAccountStore.getState().setUserId);
 
 const TOKEN = 'bst_1';
 const OPTIONS_JSON = '{"publicKey":{"challenge":"abc"}}';
@@ -68,7 +77,7 @@ const verifyRecoverySession = () => {
 };
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  vi.clearAllMocks();
   flow().reset();
   session().reset();
   session().setPhoneSubmitted({ challenge: { kind: 'signup', userId: 'user-1' }, phoneNationalNumber: '4155550100', resendAfter: 0 });
@@ -180,5 +189,45 @@ describe('useAddPasskeyFlowStore.submit', () => {
 
     expect(mockAddPasskey).not.toHaveBeenCalled();
     expect(track).not.toHaveBeenCalled();
+  });
+});
+
+describe('passkey already on the device', () => {
+  beforeEach(() => {
+    verifyRecoverySession();
+    mockCreatePasskeyCredential.mockRejectedValue(new Error('PasskeyOnDevice'));
+  });
+
+  it('offers sign-in instead of reporting a failure', async () => {
+    await expect(flow().submit()).resolves.toBe('failed');
+
+    expect(flow().state).toBe('passkeyOnDevice');
+    expect(mockFinishAddPasskey).not.toHaveBeenCalled();
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalledWith('cash.passkey_failed', expect.anything());
+  });
+
+  it('signs in with the verified phone number', async () => {
+    mockSignInWithPhone.mockResolvedValue(undefined);
+    await flow().submit();
+
+    await expect(flow().signInWithPasskeyOnDevice()).resolves.toBe('signedIn');
+
+    expect(mockSignInWithPhone).toHaveBeenCalledWith('4155550100', 'passkeyOnDevicePrompt');
+    expect(flow().state).toBe('entry');
+  });
+
+  it('keeps the prompt when sign-in is cancelled or fails', async () => {
+    await flow().submit();
+
+    mockSignInWithPhone.mockRejectedValueOnce(new Error('UserCancelled'));
+    await expect(flow().signInWithPasskeyOnDevice()).resolves.toBe('cancelled');
+    expect(flow().state).toBe('passkeyOnDevice');
+    expect(logger.error).not.toHaveBeenCalled();
+
+    mockSignInWithPhone.mockRejectedValueOnce(new Error('network down'));
+    await expect(flow().signInWithPasskeyOnDevice()).resolves.toBe('failed');
+    expect(flow().state).toBe('passkeyOnDevice');
+    expect(logger.error).toHaveBeenCalled();
   });
 });

@@ -18,7 +18,9 @@ import { isNativeAsset } from '@/handlers/assets';
 import useAccountAsset from '@/hooks/useAccountAsset';
 import useAdditionalAssetData, { type TokenMetadata } from '@/hooks/useAdditionalAssetData';
 import useColorForAsset from '@/hooks/useColorForAsset';
+import * as i18n from '@/languages';
 import { useExternalToken, type FormattedExternalAsset } from '@/resources/assets/externalAssetsQuery';
+import { getAssetClassification, type AssetClassification } from '@/screens/expandedAssetSheet/utils/assetClassification';
 import { useSuperTokenStore } from '@/screens/token-launcher/state/rainbowSuperTokenStore';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useTheme } from '@/theme/ThemeContext';
@@ -26,24 +28,24 @@ import { useTheme } from '@/theme/ThemeContext';
 export enum SectionId {
   PROFIT = 'profit',
   MARKET_STATS = 'marketStats',
-  BUY = 'buy',
   BRIDGE = 'bridge',
   CLAIM = 'claim',
   HISTORY = 'history',
   HOLDERS = 'holders',
   ABOUT = 'about',
+  TOKEN_DETAILS = 'tokenDetails',
   DETAILS = 'details',
 }
 
 const DEFAULT_SECTIONS_STATE: Record<SectionId, boolean> = {
   [SectionId.PROFIT]: true,
   [SectionId.MARKET_STATS]: true,
-  [SectionId.BUY]: true,
   [SectionId.BRIDGE]: true,
   [SectionId.CLAIM]: true,
   [SectionId.HISTORY]: true,
   [SectionId.HOLDERS]: true,
   [SectionId.ABOUT]: true,
+  [SectionId.TOKEN_DETAILS]: true,
   [SectionId.DETAILS]: true,
 };
 
@@ -87,6 +89,12 @@ type ExpandedAssetSheetContextType = {
   basicAsset: ExpandedSheetAsset;
   accountAsset: ParsedAddressAsset | undefined;
   assetMetadata: TokenMetadata | null | undefined;
+  assetClassification: AssetClassification | undefined;
+  /**
+   * The name and icon the sheet shows instead of the token's own, and its label: the token metadata's classification,
+   * or, until it arrives or if it fails, the stock already known from the wallet's balances, so a held stock doesn't change on load
+   */
+  displayClassification: Pick<AssetClassification, 'header' | 'label'> | undefined;
   expandedSections: SharedValue<Record<SectionId, boolean>>;
   hideClaimSection: boolean;
   isOwnedAsset: boolean;
@@ -229,6 +237,20 @@ export function ExpandedAssetSheetContextProvider({
 
   const isRainbowToken = superMetadata?.rainbow ?? false;
 
+  const chainLabel = useBackendNetworksStore(state => state.getChainsLabel()[chainId]);
+  const assetClassification = useMemo(
+    () => getAssetClassification(superMetadata?.asset, { name: fullAsset.name, symbol: fullAsset.symbol, chainId, chainLabel }),
+    [superMetadata?.asset, fullAsset.name, fullAsset.symbol, chainId, chainLabel]
+  );
+
+  const underlyingStock = accountAsset?.underlyingStock;
+  const displayClassification = useMemo(
+    () =>
+      assetClassification ??
+      (underlyingStock ? { header: underlyingStock, label: i18n.t(i18n.l.expanded_state.asset_type.stock_label) } : undefined),
+    [assetClassification, underlyingStock]
+  );
+
   const accentColors: AssetAccentColors = useMemo(() => {
     const background = isDarkMode
       ? chroma(
@@ -273,6 +295,8 @@ export function ExpandedAssetSheetContextProvider({
         basicAsset: fullAsset,
         accountAsset,
         assetMetadata: superMetadata,
+        assetClassification,
+        displayClassification,
         expandedSections,
         hideClaimSection,
         isOwnedAsset,

@@ -1,6 +1,6 @@
 import React, { memo, useMemo, useState } from 'react';
 
-import ButtonPressAnimation from '@/components/animations/ButtonPressAnimation';
+import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { Icon } from '@/components/icons';
 import { Bleed, Box, IconContainer, Inline, Text, TextShadow } from '@/design-system';
 import { formatUrl } from '@/features/dapp-browser/utils/browserUtils';
@@ -286,6 +286,11 @@ export const DetailsContent = memo(function DetailsContent() {
 });
 
 export const DetailsSection = memo(function DetailsSection() {
+  const { assetClassification } = useExpandedAssetSheetContext();
+
+  // Token Details takes this section's place for stablecoins and tokenized stocks
+  if (assetClassification) return null;
+
   return (
     <CollapsibleSection
       content={<DetailsContent />}

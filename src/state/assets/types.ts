@@ -6,7 +6,7 @@ import type { ParsedAddressAsset } from '@/entities/tokens';
 import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 
-import { type LiveTokensData } from '../liveTokens/liveTokensStore';
+import { type LiveTokensData } from '../liveTokens/types';
 import { type UserAssetsStateToPersist } from './persistence';
 
 export type UserAssetsStoreType = OptionallyPersistedStore<
@@ -90,6 +90,12 @@ export type Asset = {
   transferable: boolean;
   probableSpam?: boolean;
   creationDate?: string;
+  assetClass?: 'ASSET_CLASS_CRYPTO' | 'ASSET_CLASS_STABLECOIN' | 'ASSET_CLASS_TOKENIZED_EQUITY';
+  underlyingAsset?: {
+    name: string;
+    ticker?: string;
+    iconUrl?: string;
+  };
   colors: {
     primary: string;
     fallback?: string;
@@ -99,7 +105,7 @@ export type Asset = {
     changedAt: number;
     relativeChange24h: number;
   };
-  networks: Record<
+  networks?: Record<
     string,
     {
       address: string;

@@ -1,34 +1,32 @@
 import { getAddress } from 'viem';
 
-import { useCurrencyConversionStore } from '@/features/currency/stores/currencyConversionStore';
 import { type PolymarketPosition, type PolymarketTeamInfo, type RawPolymarketPosition } from '@/features/polymarket/types';
-import { type RawPolymarketMarket } from '@/features/polymarket/types/polymarket-event';
-import { getImagePrimaryColor } from '@/features/polymarket/utils/getImageColors';
-import { processRawPolymarketMarket } from '@/features/polymarket/utils/transforms';
-import { getHighContrastColor } from '@/hooks/useAccountAccentColor';
+import { type PolymarketMarket } from '@/features/polymarket/types/polymarket-event';
 
-export async function processRawPolymarketPosition(
+export function processRawPolymarketPosition(
   position: RawPolymarketPosition,
-  market: RawPolymarketMarket,
+  market: PolymarketMarket,
   teams?: PolymarketTeamInfo[]
-): Promise<PolymarketPosition> {
-  const event = market.events[0];
-  const marketHasUniqueImage = market.icon !== event.icon;
-  const rawEventColor = await getImagePrimaryColor(event.icon);
-  const eventColor = { dark: getHighContrastColor(rawEventColor, true), light: getHighContrastColor(rawEventColor, false) };
-
+): PolymarketPosition {
   return {
-    ...position,
-    proxyWallet: getAddress(position.proxyWallet),
-    clobTokenIds: market.clobTokenIds ? JSON.parse(market.clobTokenIds) : [],
-    outcomes: market.outcomes ? JSON.parse(market.outcomes) : [],
-    outcomePrices: market.outcomePrices ? JSON.parse(market.outcomePrices) : [],
-    nativeCurrency: {
-      currentValue: useCurrencyConversionStore.getState().convertToNativeCurrency(position.currentValue),
-      cashPnl: useCurrencyConversionStore.getState().convertToNativeCurrency(position.cashPnl),
-    },
-    market: processRawPolymarketMarket(market, eventColor),
-    marketHasUniqueImage,
+    proxyWallet: getAddress(position.proxy_wallet),
+    asset: position.token_id,
+    conditionId: position.condition_id,
+    size: position.current_size,
+    initialValue: position.entry_cost_usdc,
+    currentValue: position.current_value,
+    cashPnl: position.unrealized_pnl,
+    curPrice: position.current_price,
+    redeemable: position.redeemable,
+    slug: position.slug,
+    icon: position.icon,
+    eventId: position.event_id,
+    eventSlug: position.event_slug,
+    outcome: position.outcome,
+    outcomeIndex: position.outcome_index,
+    negativeRisk: position.negative_risk,
+    market,
+    marketHasUniqueImage: market.icon !== (market.events?.[0].icon ?? market.icon),
     teams,
   };
 }

@@ -21,6 +21,191 @@ and this project adheres to [Semantic Versioning](http://semver.org/)
 
 ### Testing
 
+## [2.0.50](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.50)
+
+### Added
+
+- Add matchup title and hide the empty scoreboard in game sheets in Sports (https://github.com/rainbow-me/rainbow/pull/7944)
+- Show the Polymarket value and wallet switcher in the Sports header (https://github.com/rainbow-me/rainbow/pull/7948)
+- Label perp markets and show platform and deployer in About in Perps (https://github.com/rainbow-me/rainbow/pull/7953)
+
+### Changed
+
+- Drop spreads from game cards and show the payout multiple in Sports (https://github.com/rainbow-me/rainbow/pull/7945)
+- Require review for token identity changes and auto-approve version bumps in Cubic (https://github.com/rainbow-me/rainbow/pull/7943)
+- Bump iOS and Android to v2.0.50 (https://github.com/rainbow-me/rainbow/pull/7942)
+
+### Fixed
+
+- Read the RNBW staking exit fee in its own store (https://github.com/rainbow-me/rainbow/pull/7941)
+- Show the matchup title for games outside the sports catalog (https://github.com/rainbow-me/rainbow/pull/7949)
+- Remove the grey band inside light game cards on Android (https://github.com/rainbow-me/rainbow/pull/7950)
+- Open the Predictions sheet directly on the requested tab (https://github.com/rainbow-me/rainbow/pull/7952)
+- Skip swap gas simulation on chains where the backend can't simulate (https://github.com/rainbow-me/rainbow/pull/7954)
+- Show Simulation Unavailable when the backend simulation fails (https://github.com/rainbow-me/rainbow/pull/7955)
+
+## [2.0.49](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.49)
+
+### Added
+
+- Restore builder attribution in Polymarket (https://github.com/rainbow-me/rainbow/pull/7937)
+- Search tokens to buy through token search v2 behind its flag in swap (https://github.com/rainbow-me/rainbow/pull/7931)
+
+### Changed
+
+- Consolidate ENS queries and registration state (https://github.com/rainbow-me/rainbow/pull/7912)
+- Use UIKit child containment for sheet screens on iOS (https://github.com/rainbow-me/rainbow/pull/7921)
+- Commit Info.plists in the format pod install writes (https://github.com/rainbow-me/rainbow/pull/7939)
+- Bump iOS and Android to v2.0.49 (https://github.com/rainbow-me/rainbow/pull/7936)
+
+### Fixed
+
+- Support native iOS interruptible sheet navigation and polish scroll tracking (https://github.com/rainbow-me/rainbow/pull/7920)
+- Handle user assets without a networks map (https://github.com/rainbow-me/rainbow/pull/7940)
+
+## [2.0.48](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.48)
+
+### Added
+
+- Add v2 search data layer for token search behind a flag (https://github.com/rainbow-me/rainbow/pull/7929)
+- Enable searching tokens through token search v2 behind its flag in discover (https://github.com/rainbow-me/rainbow/pull/7930)
+- Support Protocol V2 for Polymarket and rework order execution and account state (https://github.com/rainbow-me/rainbow/pull/7917)
+- Support optimistic position and balance updates for Polymarket (https://github.com/rainbow-me/rainbow/pull/7924)
+- Update Polymarket positions on order acceptance (https://github.com/rainbow-me/rainbow/pull/7925)
+- Apply position redemptions on relay acceptance for Polymarket (https://github.com/rainbow-me/rainbow/pull/7926)
+
+### Changed
+
+- Bump Android version code to 327 (https://github.com/rainbow-me/rainbow/pull/7919)
+- Bump iOS and Android to v2.0.48 (https://github.com/rainbow-me/rainbow/pull/7928)
+- Bump SDK to 0.4.2 for Elysium (https://github.com/rainbow-me/rainbow/pull/7934)
+
+### Fixed
+
+- Prevent `getHighContrastColor` from throwing due to invalid colors (https://github.com/rainbow-me/rainbow/pull/7933)
+- Fix stale currency conversion for perps and Polymarket balances (https://github.com/rainbow-me/rainbow/pull/7935)
+
+## [2.0.47](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.47)
+
+### Added
+
+- Add Recover Lost Passkey to the sign-in gate (https://github.com/rainbow-me/rainbow/pull/7869)
+- Toggle the staging backend from Developer Settings (https://github.com/rainbow-me/rainbow/pull/7884)
+- Support betting from Sports cards on Polymarket (https://github.com/rainbow-me/rainbow/pull/7851)
+- Add unrealized P&L pill on the expanded sheet (https://github.com/rainbow-me/rainbow/pull/7877)
+- Add P&L sheet for ERC-20 spot trades (https://github.com/rainbow-me/rainbow/pull/7878)
+- Add Top Holders on the expanded sheet (https://github.com/rainbow-me/rainbow/pull/7885)
+- Add API client and shared game store for Sports (https://github.com/rainbow-me/rainbow/pull/7852)
+- Update scores and market selection in event sheets for Sports (https://github.com/rainbow-me/rainbow/pull/7853)
+- Add Sports components and page data stores (https://github.com/rainbow-me/rainbow/pull/7854)
+- Add Holding, Unrealized and Realized tabs to Top Holders (https://github.com/rainbow-me/rainbow/pull/7900)
+- Add analytics for P&L sheet, P&L pill and Top Holders (https://github.com/rainbow-me/rainbow/pull/7908)
+- Resolve names and records through the Universal Resolver for ENS (https://github.com/rainbow-me/rainbow/pull/7909)
+
+### Changed
+
+- Clean up and optimize color helpers and Border (https://github.com/rainbow-me/rainbow/pull/7866)
+- Bump iOS and Android to v2.0.47 (https://github.com/rainbow-me/rainbow/pull/7872)
+- Remove Quick Buy section from expanded sheet (https://github.com/rainbow-me/rainbow/pull/7882)
+- Add cubic review instructions (https://github.com/rainbow-me/rainbow/pull/7883)
+- Render charts through native Skia picture views (https://github.com/rainbow-me/rainbow/pull/7823)
+- Clean up and optimize CandlestickChart (https://github.com/rainbow-me/rainbow/pull/7828)
+- Add generated API types for sports (https://github.com/rainbow-me/rainbow/pull/7850)
+- Clean up and optimize live tokens (https://github.com/rainbow-me/rainbow/pull/7890)
+- Replace the Predictions sports list with Sports (https://github.com/rainbow-me/rainbow/pull/7855)
+- Replace King of the Hill with the Sports tab (https://github.com/rainbow-me/rainbow/pull/7856)
+- Update prediction cards and remove the Discover Sports tab (https://github.com/rainbow-me/rainbow/pull/7857)
+- Cover list visibility tracking and live prices with tests (https://github.com/rainbow-me/rainbow/pull/7875)
+- Cover Discover lists and bet loading with tests for Predictions (https://github.com/rainbow-me/rainbow/pull/7859)
+- Cover game caching, search, and price subscriptions with tests for Sports (https://github.com/rainbow-me/rainbow/pull/7860)
+- Configure Cubic auto-approval criteria and exclusions (https://github.com/rainbow-me/rainbow/pull/7904)
+- Consolidate address and name handling for ENS (https://github.com/rainbow-me/rainbow/pull/7910)
+
+### Fixed
+
+- Fix stuck refresh indicators on iOS (https://github.com/rainbow-me/rainbow/pull/7873)
+- Use default remote config in E2E (https://github.com/rainbow-me/rainbow/pull/7880)
+- Offer sign-in when recovery finds the account's passkey already on the device (https://github.com/rainbow-me/rainbow/pull/7870)
+- Clean up list visibility tracking and live price subscriptions (https://github.com/rainbow-me/rainbow/pull/7874)
+- Keep rainbowFetch's timeout off the caller's AbortController (https://github.com/rainbow-me/rainbow/pull/7893)
+- Match the excluded-tokens info sheet to design in spot-pnl (https://github.com/rainbow-me/rainbow/pull/7902)
+- Use one number format for Top Holders, the P&L sheet and the pill (https://github.com/rainbow-me/rainbow/pull/7899)
+- Hide Top Holders for stablecoins and native assets, show holder ENS on P&L sheet (https://github.com/rainbow-me/rainbow/pull/7898)
+- Open the P&L sheet at full height and match the no-P&L state to design (https://github.com/rainbow-me/rainbow/pull/7905)
+- Fix accent color handling in Sports (https://github.com/rainbow-me/rainbow/pull/7901)
+- Keep ENS enum value names so codegen output type-checks (https://github.com/rainbow-me/rainbow/pull/7907)
+- Open the P&L sheet from Top Holders with the row's trades (https://github.com/rainbow-me/rainbow/pull/7906)
+- Fix market caps for sub-$1 entries in Top Holders, abbreviated MCs on the P&L sheet (https://github.com/rainbow-me/rainbow/pull/7913)
+- Replace expired ENS name in E2E (https://github.com/rainbow-me/rainbow/pull/7915)
+- Migrate Polymarket to Data API v2 (https://github.com/rainbow-me/rainbow/pull/7916)
+
+## [2.0.46](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.46)
+
+### Added
+
+- Implement state coming soon sheet for NY (https://github.com/rainbow-me/rainbow/pull/7815)
+- Add `SkiaAnimatedNumber` (https://github.com/rainbow-me/rainbow/pull/7816)
+- Add rejection feedback and interruptible shakes to keypad (https://github.com/rainbow-me/rainbow/pull/7818)
+- Add fee policy and polish Add Cash flow (https://github.com/rainbow-me/rainbow/pull/7817)
+- Warn unsupported wallets before Cash setup (https://github.com/rainbow-me/rainbow/pull/7835)
+- Allow checking KYC fast if bootstrap token is still valid (https://github.com/rainbow-me/rainbow/pull/7827)
+- Handle VPN detection responses (https://github.com/rainbow-me/rainbow/pull/7832)
+- Prompt existing-passkey users to sign in before account recovery in Add Cash (https://github.com/rainbow-me/rainbow/pull/7822)
+- Show unavailable notice to blocked users (https://github.com/rainbow-me/rainbow/pull/7846)
+- Add remote flag to pause Cash sign-ups (https://github.com/rainbow-me/rainbow/pull/7845)
+- Add internal prototype for side drawer (https://github.com/rainbow-me/rainbow/pull/7829)
+- Set up feature flags for Solana (https://github.com/rainbow-me/rainbow/pull/7865)
+- Make order submission hardened against double spend (https://github.com/rainbow-me/rainbow/pull/7824)
+
+### Changed
+
+- Introduce market domain for price-change display (https://github.com/rainbow-me/rainbow/pull/7813)
+- Bump iOS and Android to v2.0.46 (https://github.com/rainbow-me/rainbow/pull/7830)
+- Remove Add Cash gear icon (https://github.com/rainbow-me/rainbow/pull/7834)
+- Bump `react-native-turbo-haptics` to `1.2.0` (https://github.com/rainbow-me/rainbow/pull/7840)
+- Bump `@storesjs/stores` to `0.12.0` (https://github.com/rainbow-me/rainbow/pull/7836)
+- Send analytics events directly to PostHog (https://github.com/rainbow-me/rainbow/pull/7842)
+- Bump `react-native-blur-view` (https://github.com/rainbow-me/rainbow/pull/7847)
+- Migrate tests from Jest to Vitest (https://github.com/rainbow-me/rainbow/pull/7864)
+
+### Fixed
+
+- Correct unequal continuous corners and animated text rendering on iOS (https://github.com/rainbow-me/rainbow/pull/7820)
+- Correct Android `SkiaAnimatedNumber` width style (https://github.com/rainbow-me/rainbow/pull/7833)
+- Fix stuck Cash passkey sign-ins (https://github.com/rainbow-me/rainbow/pull/7831)
+- Use backend unsupported state metadata (https://github.com/rainbow-me/rainbow/pull/7843)
+- Fix e2e failures and input bugs (https://github.com/rainbow-me/rainbow/pull/7863)
+- Support nested button presses on Android (https://github.com/rainbow-me/rainbow/pull/7848)
+- Fix Skia and image rendering bugs on native (https://github.com/rainbow-me/rainbow/pull/7849)
+
+## [2.0.45](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.45)
+
+### Added
+
+- Gate Add Cash screen with authentication (https://github.com/rainbow-me/rainbow/pull/7811)
+
+### Changed
+
+- Bump iOS and Android to v2.0.45 (https://github.com/rainbow-me/rainbow/pull/7810)
+- Refactor design-system to use useState over app lazyRef hook in Skia font manager (https://github.com/rainbow-me/rainbow/pull/7789)
+- Disallow src/vendor importing app code in dep-cruiser (https://github.com/rainbow-me/rainbow/pull/7803)
+- Drop app-level SharedOrDerivedValue alias for reanimated's own types (https://github.com/rainbow-me/rainbow/pull/7804)
+- Move opacity color helper from framework into the design system (https://github.com/rainbow-me/rainbow/pull/7805)
+- Convert local-auth and app-icon features to named exports (https://github.com/rainbow-me/rainbow/pull/7806)
+- Reduce circular dependencies from 30 to 17 (https://github.com/rainbow-me/rainbow/pull/7762)
+- Reduce circular dependencies from 17 to 0 (https://github.com/rainbow-me/rainbow/pull/7763)
+- Document PR scope and review contract in AGENTS.md (https://github.com/rainbow-me/rainbow/pull/7787)
+- Convert all mechanical default exports to named (https://github.com/rainbow-me/rainbow/pull/7812)
+- Update Add Cash intro availability copy for NY and CA (https://github.com/rainbow-me/rainbow/pull/7814)
+- Upgrade SDK for Arc support (https://github.com/rainbow-me/rainbow/pull/7826)
+
+### Fixed
+
+- Fix variable order polling and validate ramp responses (https://github.com/rainbow-me/rainbow/pull/7750)
+- Improve accuracy of displayed gas estimates in swaps (https://github.com/rainbow-me/rainbow/pull/7809)
+- Stop calling arc's Popular in Rainbow endpoint in swaps (https://github.com/rainbow-me/rainbow/pull/7821)
+- Map jinchung GitHub handle to Slack user in E2E failure alerts (https://github.com/rainbow-me/rainbow/pull/7825)
+
 ## [2.0.44](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.44)
 
 ### Added

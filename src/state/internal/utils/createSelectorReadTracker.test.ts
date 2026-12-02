@@ -1,4 +1,5 @@
 import { createBaseStore, type Store } from '@storesjs/stores';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createSelectorReadTracker } from './createSelectorReadTracker';
 
@@ -93,21 +94,20 @@ describe('createSelectorReadTracker', () => {
     expect(store.getState().subscribedKeys).toEqual([]);
   });
 
-  it('moves tracked keys when selector reads change', () => {
+  it('moves tracked keys even when the selected value is unchanged', () => {
     const store = createTestStore();
+    const listener = vi.fn();
     let key = 'BTC';
 
-    const unsubscribe = store.subscribe(
-      state => state.read(key),
-      () => undefined
-    );
+    const unsubscribe = store.subscribe(state => state.read(key), listener);
 
     expect(store.getState().subscribedKeys).toEqual(['BTC']);
 
     key = 'ETH';
-    store.getState().tick();
+    store.setState({});
 
     expect(store.getState().subscribedKeys).toEqual(['ETH']);
+    expect(listener).not.toHaveBeenCalled();
 
     unsubscribe();
 
@@ -169,7 +169,7 @@ describe('createSelectorReadTracker', () => {
       },
     }));
 
-    const trackedStore = reads.install(store, subscribedKeys => store.setState({ subscribedKeys }));
+    const trackedStore = reads.install(store, () => store.setState({ subscribedKeys: reads.getKeys() }));
 
     const unsubscribe = trackedStore.subscribe(
       state => state.read(0),
@@ -199,5 +199,5 @@ function createTestStore(): Store<TestState> {
     tick: () => set(state => ({ version: state.version + 1 })),
   }));
 
-  return reads.install(store, subscribedKeys => store.setState({ subscribedKeys }));
+  return reads.install(store, () => store.setState({ subscribedKeys: reads.getKeys() }));
 }

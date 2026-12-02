@@ -8,7 +8,8 @@ import { type CashDepositSetupRoute } from '@/navigation/types';
 
 import { CardBrand } from '../../services/rampClient';
 import { useCardLinkFlowStore } from '../../stores/cardLinkFlowStore';
-import { useCashSetupSessionStore } from '../../stores/cashSetupSessionStore';
+import { selectCanSubmitReview, selectIsPhoneVerified, useCashSetupSessionStore } from '../../stores/cashSetupSessionStore';
+import { useKycReturnFlowStore, type KycReturnResult } from '../../stores/kycReturnFlowStore';
 import { NATIONAL_NUMBER_LENGTH } from '../../utils/phoneNumber';
 import { CashDepositSetupNavigation, useCashDepositSetupNavigationStore } from './cashDepositSetupNavigator';
 import { completeSetup, completeSetupStep } from './setupNavigation';
@@ -32,6 +33,23 @@ async function submitPhone(): Promise<void> {
   }
 }
 
+export async function signInToExistingAccount(): Promise<void> {
+  if (!CashDepositSetupNavigation.isRouteActive(Routes.CASH_SETUP_PHONE)) return;
+  if (
+    (await useSubmitPhoneFlowStore.getState().signInWithExistingPasskey()) === 'signedIn' &&
+    CashDepositSetupNavigation.isRouteActive(Routes.CASH_SETUP_PHONE)
+  ) {
+    completeSetup();
+  }
+}
+
+export async function recoverExistingAccount(): Promise<void> {
+  if (!CashDepositSetupNavigation.isRouteActive(Routes.CASH_SETUP_PHONE)) return;
+  if ((await useSubmitPhoneFlowStore.getState().chooseRecovery()) && CashDepositSetupNavigation.isRouteActive(Routes.CASH_SETUP_PHONE)) {
+    completeSetupStep();
+  }
+}
+
 export async function submitPhoneCode(): Promise<void> {
   const result = await useVerifyPhoneFlowStore.getState().submit();
   if (result === 'verified') completeSetupStep();
@@ -51,10 +69,26 @@ export async function submitPasskey(): Promise<void> {
   else if (result === 'recovered') completeSetup();
 }
 
+export async function signInWithPasskeyOnDevice(): Promise<void> {
+  if (!CashDepositSetupNavigation.isRouteActive(Routes.CASH_SETUP_PASSKEY)) return;
+  if (
+    (await useAddPasskeyFlowStore.getState().signInWithPasskeyOnDevice()) === 'signedIn' &&
+    CashDepositSetupNavigation.isRouteActive(Routes.CASH_SETUP_PASSKEY)
+  ) {
+    completeSetup();
+  }
+}
+
 export async function submitReview(): Promise<void> {
   const result = await useSubmitReviewFlowStore.getState().submit();
   if (result === 'recovered') CashDepositSetupNavigation.navigate(Routes.CASH_SETUP_PASSKEY);
   else if (result === 'phoneCodeRequired') CashDepositSetupNavigation.navigate(Routes.CASH_SETUP_CONFIRM_PHONE);
+}
+
+export async function checkKycOnReturn(isActive: () => boolean): Promise<KycReturnResult> {
+  const result = await useKycReturnFlowStore.getState().check();
+  if (result === 'expired' && isActive()) CashDepositSetupNavigation.navigate(Routes.CASH_SETUP_PHONE);
+  return result;
 }
 
 export function createSetupActionStore(getCardForm: () => BivoSecureStore, cardFormStore: BaseStore<{ isReady: boolean }>) {
@@ -86,7 +120,10 @@ export function createSetupActionStore(getCardForm: () => BivoSecureStore, cardF
 
     switch (activeRoute) {
       case Routes.CASH_SETUP_PHONE: {
-        const disabled = $(useSubmitPhoneFlowStore, s => s.digits.length !== NATIONAL_NUMBER_LENGTH);
+        const disabled = $(
+          useSubmitPhoneFlowStore,
+          s => s.digits.length !== NATIONAL_NUMBER_LENGTH || s.state === 'existingAccount' || s.state === 'signingIn'
+        );
         const loading = $(useSubmitPhoneFlowStore, s => s.state === 'submitting');
         return { disabled, label, loading, onPress: submitPhone };
       }
@@ -110,10 +147,18 @@ export function createSetupActionStore(getCardForm: () => BivoSecureStore, cardF
         return { disabled: $(useCashSetupSessionStore, s => s.getGovernmentId() === null), label, onPress: completeSetupStep };
 
       case Routes.CASH_SETUP_REVIEW: {
-        const isReady = $(useCashSetupSessionStore, s => s.getIdentity() !== null && s.getGovernmentId() !== null);
+        const kycSubmitted = $(useSubmitReviewFlowStore, s => s.kycSubmitted);
+        const isReady = $(
+          useCashSetupSessionStore,
+          s =>
+            (selectCanSubmitReview(s) || (kycSubmitted && selectIsPhoneVerified(s))) &&
+            s.getIdentity() !== null &&
+            s.getGovernmentId() !== null
+        );
         const state = $(useSubmitReviewFlowStore, s => s.state);
+        const checking = $(useKycReturnFlowStore, s => s.state === 'checking');
         return {
-          disabled: !isReady || state !== 'entry',
+          disabled: !isReady || state !== 'entry' || checking,
           label,
           loading: state === 'submitting',
           onPress: submitReview,

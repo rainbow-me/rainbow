@@ -1,11 +1,11 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { getColorValueForThemeWorklet } from '@/__swaps__/utils/swaps';
-import ButtonPressAnimation from '@/components/animations/ButtonPressAnimation';
+import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import ImgixImage from '@/components/images/ImgixImage';
 import { LiveTokenText } from '@/components/live-token-text/LiveTokenText';
 import { PANEL_WIDTH, PanelSheet } from '@/components/PanelSheet/PanelSheet';
@@ -15,18 +15,24 @@ import { PolymarketChart } from '@/features/charts/polymarket/components/Polymar
 import { PolymarketTimeframeSelector } from '@/features/charts/polymarket/components/PolymarketTimeframeSelector';
 import { getChartLineColors } from '@/features/charts/polymarket/utils/getChartLineColors';
 import { type PolymarketEvent, type PolymarketMarket, type PolymarketMarketEvent } from '@/features/polymarket/types/polymarket-event';
-import { toPercentageWorklet } from '@/framework/core/safeMath';
+import { formatOutcomePercentage } from '@/features/polymarket/utils/formatOutcomePercentage';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
 import { getPolymarketTokenId } from '@/state/liveTokens/polymarketAdapter';
+import { useLiveTokenListSubscription } from '@/state/liveTokens/useLiveTokenListSubscription';
 import { THICKER_BORDER_WIDTH } from '@/styles/constants';
 
 export const PolymarketMarketSheet = memo(function PolymarketMarketSheet() {
   const {
     params: { market, event },
   } = useRoute<RouteProp<RootStackParamList, typeof Routes.POLYMARKET_MARKET_SHEET>>();
+
+  const liveTokenIds = useMemo(() => market.clobTokenIds.map(id => getPolymarketTokenId(id, 'sell')), [market.clobTokenIds]);
+  const setSubscribedTokens = useLiveTokenListSubscription();
+
+  useEffect(() => setSubscribedTokens(liveTokenIds), [liveTokenIds, setSubscribedTokens]);
 
   const { isDarkMode } = useColorMode();
   const green = useForegroundColor('green');
@@ -65,16 +71,19 @@ export const PolymarketMarketSheet = memo(function PolymarketMarketSheet() {
         </Box>
         <Box paddingTop={'24px'} gap={12}>
           {market.outcomes.map((outcome, index) => {
+            const tokenId = liveTokenIds[index];
             const buttonColor = index === 0 ? green : red;
+
             return (
               <ButtonPressAnimation
                 key={outcome}
+                disabled={!tokenId}
                 onPress={() =>
                   Navigation.handleAction(Routes.POLYMARKET_NEW_POSITION_SHEET, {
                     market,
                     event,
                     outcomeIndex: index,
-                    outcomeColor: accentColor,
+                    accentColor: market.color,
                     fromRoute: Routes.POLYMARKET_MARKET_SHEET,
                   })
                 }
@@ -92,19 +101,20 @@ export const PolymarketMarketSheet = memo(function PolymarketMarketSheet() {
                 >
                   <TextShadow blur={40} shadowOpacity={0.6}>
                     <Text size="22pt" weight="heavy" color={{ custom: buttonColor }}>
-                      {i18n.t(i18n.l.predictions.market.buy_outcome, { outcome })}
+                      {tokenId ? i18n.t(i18n.l.predictions.market.buy_outcome, { outcome }) : outcome}
                     </Text>
                   </TextShadow>
 
                   {/* TODO: Causing issues */}
                   {/* <TextShadow blur={40} shadowOpacity={0.6}> */}
                   <LiveTokenText
+                    autoSubscribe={false}
                     size="22pt"
                     weight="heavy"
                     color={{ custom: buttonColor }}
-                    tokenId={getPolymarketTokenId(market.clobTokenIds[index], 'sell')}
-                    selector={token => `${toPercentageWorklet(token.price)}%`}
-                    initialValue={`${toPercentageWorklet(market.outcomePrices[index] ?? 0)}%`}
+                    tokenId={tokenId}
+                    format={formatOutcomePercentage}
+                    fallback={formatOutcomePercentage(market.outcomePrices[index] ?? 0)}
                   />
                   {/* </TextShadow> */}
                 </Box>

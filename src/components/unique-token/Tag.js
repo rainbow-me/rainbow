@@ -14,7 +14,7 @@ import { padding } from '@/styles';
 import magicMemo from '@/utils/magicMemo';
 import { openInBrowser } from '@/utils/openInBrowser';
 
-import ButtonPressAnimation from '../animations/ButtonPressAnimation';
+import { ButtonPressAnimation } from '../animations/ButtonPressAnimation';
 import { Centered, Column } from '../layout';
 import { Text as TextElement } from '../text';
 
@@ -180,9 +180,7 @@ const Tag = ({
         menuConfig={menuConfig}
         {...(Platform.OS === 'android' ? { onPress: onPressAndroid } : {})}
         enableContextMenu
-        isMenuPrimaryAction
         onPressMenuItem={handlePressMenuItem}
-        useActionSheetFallback={false}
         wrapNativeComponent={false}
       >
         <ButtonPressAnimation>{children}</ButtonPressAnimation>

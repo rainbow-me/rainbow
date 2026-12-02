@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import { upperFirst } from 'lodash';
 
-import ButtonPressAnimation from '@/components/animations/ButtonPressAnimation';
+import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { Row } from '@/components/layout';
 import { Text } from '@/components/text';
 import { opacity } from '@/design-system/utils/opacity';
@@ -39,7 +39,7 @@ const GasSpeedLabel = styled(Text).attrs({
   ...padding.object(0, 3),
 });
 
-const GasSpeedLabelPager = ({ label, theme, onPress, colorForAsset, dropdownEnabled }) => {
+const GasSpeedLabelPager = ({ label, theme, onPress = undefined, colorForAsset, dropdownEnabled }) => {
   const { colors } = useTheme();
 
   return (

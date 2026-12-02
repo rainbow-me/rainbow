@@ -28,27 +28,18 @@ export const PolymarketNavigator = memo(function PolymarketNavigator() {
 
 const PolymarketNavigatorContent = () => {
   const { isDarkMode } = useColorMode();
-  const { categorySelectorRef, eventsListRef } = usePolymarketContext();
+  const { categorySelectorRef, scrollBrowseToTop } = usePolymarketContext();
 
   const screenBackgroundColor = isDarkMode ? POLYMARKET_BACKGROUND_DARK : POLYMARKET_BACKGROUND_LIGHT;
 
   useCleanup(PolymarketNavigation.resetNavigationState);
 
-  // Apply a deep-link route intent passed through the outer navigation params: reset stale
-  // virtual history, then switch the virtual navigator to the requested inner tab. Keyed on
-  // routeRequestKey so a repeated request to the same route still re-applies.
-  const { params } = useRoute<typeof Routes.POLYMARKET_NAVIGATOR>();
-  const requestedRoute = params?.initialRoute;
-  const routeRequestKey = params?.routeRequestKey;
+  const scrollBrowseToTopKey = useRoute<typeof Routes.POLYMARKET_NAVIGATOR>().params?.scrollBrowseToTopKey;
 
   useEffect(() => {
-    if (!requestedRoute) return;
-    PolymarketNavigation.resetNavigationState();
-    PolymarketNavigation.navigate(requestedRoute);
-    // Reset list scroll too: a repeated deep link to the same league leaves
-    // selectedLeagueId unchanged, so the value-based useListen won't fire.
-    eventsListRef.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [eventsListRef, requestedRoute, routeRequestKey]);
+    if (scrollBrowseToTopKey === undefined) return;
+    scrollBrowseToTop();
+  }, [scrollBrowseToTopKey, scrollBrowseToTop]);
 
   return (
     <>

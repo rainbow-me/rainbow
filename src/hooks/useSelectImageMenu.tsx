@@ -1,13 +1,11 @@
 import React, { useCallback, useMemo, useRef } from 'react';
-import { Platform } from 'react-native';
 
 import { useFocusEffect } from '@react-navigation/native';
 import { useMutation } from '@tanstack/react-query';
 import { type ImagePickerAsset } from 'expo-image-picker';
-import { ContextMenuButton } from 'react-native-ios-context-menu';
 
+import ContextMenuButton from '@/components/native-context-menu/contextMenu';
 import type { UniqueAsset } from '@/entities/uniqueAssets';
-import { showActionSheetWithOptions } from '@/framework/ui/utils/actionsheet';
 import { uploadImage, type UploadImageReturnData } from '@/handlers/pinata';
 import * as i18n from '@/languages';
 import { useNavigation } from '@/navigation/Navigation';
@@ -24,10 +22,8 @@ const items = {
       return i18n.t(i18n.l.profiles.create.upload_photo);
     },
     icon: {
-      imageValue: {
-        systemName: 'photo.on.rectangle.angled',
-      },
-      type: 'IMAGE_SYSTEM',
+      iconType: 'SYSTEM',
+      iconValue: 'photo.on.rectangle.angled',
     },
   },
   nft: {
@@ -36,11 +32,8 @@ const items = {
       return i18n.t(i18n.l.profiles.create.choose_nft);
     },
     icon: {
-      imageValue: {
-        systemName: 'square.grid.2x2',
-      },
-      testID: 'choose-nft',
-      type: 'IMAGE_SYSTEM',
+      iconType: 'SYSTEM',
+      iconValue: 'square.grid.2x2',
     },
   },
   remove: {
@@ -49,10 +42,8 @@ const items = {
       return i18n.t(i18n.l.profiles.create.remove);
     },
     icon: {
-      imageValue: {
-        systemName: 'trash',
-      },
-      type: 'IMAGE_SYSTEM',
+      iconType: 'SYSTEM',
+      iconValue: 'trash',
     },
     menuAttributes: ['destructive'],
   },
@@ -68,26 +59,22 @@ export default function useSelectImageMenu({
   onUploadError,
   showRemove = false,
   uploadToIPFS = false,
-  testID = '',
 }: {
   imagePickerOptions?: ImagePickerOptions;
   menuItems?: Action[];
   onChangeImage?: ({ asset, image }: { asset?: UniqueAsset; image?: ImagePickerAsset }) => void;
   onRemoveImage?: () => void;
-  onUploading?: ({ image }: { image: ImagePickerAsset }) => void;
+  onUploading?: (uploading: boolean) => void;
   onUploadSuccess?: ({ data, image }: { data: UploadImageReturnData; image: ImagePickerAsset }) => void;
   onUploadError?: ({ error, image }: { error: unknown; image: ImagePickerAsset }) => void;
   showRemove?: boolean;
   uploadToIPFS?: boolean;
-  testID?: string;
 } = {}) {
   const { navigate, getParent: dangerouslyGetParent } = useNavigation();
   const { openPicker } = useImagePicker();
   const { isLoading: isUploading, mutateAsync: upload } = useMutation(['ensImageUpload'], uploadImage);
 
-  // If the image is removed while uploading, we don't want to
-  // call `onUploadSuccess` when the upload has finished.
-  const isRemoved = useRef<boolean>(false);
+  const uploadId = useRef(0);
 
   // When this hook is inside a nested navigator, the child
   // navigator will still think it is focused. Here, we are
@@ -108,7 +95,7 @@ export default function useSelectImageMenu({
   );
 
   const menuItems = useMemo(
-    () => [...initialMenuItems, showRemove ? 'remove' : undefined].filter(Boolean) as (Action | 'remove')[],
+    () => (showRemove ? [...initialMenuItems, 'remove' as const] : initialMenuItems),
     [initialMenuItems, showRemove]
   );
 
@@ -120,7 +107,8 @@ export default function useSelectImageMenu({
     if (!image) return;
 
     if (uploadToIPFS) {
-      onUploading?.({ image });
+      const id = ++uploadId.current;
+      onUploading?.(true);
       try {
         const splitPath = image.uri.split('/');
         const filename = image.fileName || splitPath[splitPath.length - 1] || '';
@@ -129,83 +117,70 @@ export default function useSelectImageMenu({
           mime: image.mimeType || '',
           path: image.uri.replace('file://', ''),
         });
-        if (!isFocused.current || isRemoved.current) return;
+        if (!isFocused.current || id !== uploadId.current) return;
         onUploadSuccess?.({ data, image });
       } catch (err) {
-        if (!isFocused.current || isRemoved.current) return;
+        if (!isFocused.current || id !== uploadId.current) return;
         onUploadError?.({ error: err, image });
+      } finally {
+        if (id === uploadId.current) onUploading?.(false);
       }
     } else {
       onChangeImage?.({ image });
     }
-  }, [imagePickerOptions, isRemoved, onChangeImage, onUploadError, onUploadSuccess, onUploading, openPicker, upload, uploadToIPFS]);
+  }, [imagePickerOptions, onChangeImage, onUploadError, onUploadSuccess, onUploading, openPicker, upload, uploadToIPFS]);
 
   const handleSelectNFT = useCallback(() => {
     navigate(Routes.SELECT_UNIQUE_TOKEN_SHEET, {
-      onSelect: asset => onChangeImage?.({ asset }),
+      onSelect: asset => {
+        uploadId.current++;
+        onUploading?.(false);
+        onChangeImage?.({ asset });
+      },
       springDamping: 1,
       topOffset: 0,
     });
-  }, [navigate, onChangeImage]);
+  }, [navigate, onChangeImage, onUploading]);
 
-  const handlePressMenuItem = useCallback(
-    // @ts-expect-error ContextMenu is an untyped JS component and can't type its onPress handler properly
-    ({ nativeEvent: { actionKey } }) => {
+  const handleSelectAction = useCallback(
+    (actionKey: string) => {
       if (actionKey === 'library') {
-        isRemoved.current = false;
         handleSelectImage();
       }
       if (actionKey === 'nft') {
         handleSelectNFT();
       }
       if (actionKey === 'remove') {
-        isRemoved.current = true;
+        uploadId.current++;
+        onUploading?.(false);
         onRemoveImage?.();
       }
     },
-    [handleSelectImage, handleSelectNFT, onRemoveImage]
+    [handleSelectImage, handleSelectNFT, onRemoveImage, onUploading]
   );
-
-  const handleAndroidPress = useCallback(() => {
-    const actionSheetOptions = menuItems.map(item => items[item]?.actionTitle).filter(Boolean);
-
-    showActionSheetWithOptions(
-      {
-        options: actionSheetOptions,
-      },
-      async buttonIndex => {
-        if (buttonIndex === 0) {
-          isRemoved.current = false;
-          handleSelectImage();
-        } else if (buttonIndex === 1) {
-          handleSelectNFT();
-        } else if (buttonIndex === 2) {
-          isRemoved.current = true;
-          onRemoveImage?.();
-        }
-      }
-    );
-  }, [handleSelectImage, handleSelectNFT, menuItems, onRemoveImage]);
 
   const ContextMenu = useCallback(
-    ({ children }: { children?: React.ReactNode }) => (
-      <ContextMenuButton
-        enableContextMenu
-        menuConfig={{
-          menuItems: menuItems.map(item => items[item]) as any,
-          menuTitle: '',
-        }}
-        {...(Platform.OS === 'android' ? { onPress: handleAndroidPress } : {})}
-        isMenuPrimaryAction
-        onPressMenuItem={handlePressMenuItem}
-        testID={`use-select-image-${testID}`}
-        useActionSheetFallback={false}
-      >
-        {children}
-      </ContextMenuButton>
-    ),
-    [handleAndroidPress, handlePressMenuItem, menuItems, testID]
+    ({ children, testID }: { children?: React.ReactNode; testID?: string }) => {
+      return (
+        <ContextMenuButton
+          menuConfig={{
+            menuItems: menuItems.map(item => items[item]),
+            menuTitle: '',
+          }}
+          onPressMenuItem={({ nativeEvent: { actionKey } }) => handleSelectAction(actionKey)}
+          testID={testID}
+        >
+          {children}
+        </ContextMenuButton>
+      );
+    },
+    [handleSelectAction, menuItems]
   );
 
-  return { ContextMenu, handleSelectImage, handleSelectNFT, isUploading };
+  return {
+    ContextMenu,
+    handleSelectImage,
+    handleSelectNFT,
+    isUploading,
+  };
 }

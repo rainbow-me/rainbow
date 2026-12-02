@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 
-import { usePolymarketBalanceStore } from '@/features/polymarket/stores/polymarketBalanceStore';
 import { toPercentageWorklet } from '@/framework/core/safeMath';
 import { useStableValue } from '@/hooks/useStableValue';
 
@@ -8,23 +7,15 @@ import { createOrderExecutionStore } from '../stores/createOrderExecutionStore';
 import { createOrderFormStore } from '../stores/createOrderFormStore';
 import { useOrderValidation } from './useOrderValidation';
 
-type UseNewPositionFormParams = {
-  conditionId: string;
-  tokenId: string;
-};
-
-export function useNewPositionForm({ tokenId, conditionId }: UseNewPositionFormParams) {
-  const liveAvailableBalance = usePolymarketBalanceStore(state => state.getBalance());
-  const availableBalance = useStableValue(() => liveAvailableBalance);
-
+export function useNewPositionForm(availableBalance: string) {
   const { orderFormStore, executionStore } = useStableValue(() => {
-    const orderFormStore = createOrderFormStore();
-    const executionStore = createOrderExecutionStore(orderFormStore, tokenId, conditionId);
+    const orderFormStore = createOrderFormStore(availableBalance);
+    const executionStore = createOrderExecutionStore(orderFormStore);
     return { orderFormStore, executionStore };
   });
 
-  const buyAmount = orderFormStore(state => state.buyAmount);
-  const setBuyAmount = orderFormStore(state => state.setBuyAmount);
+  const buyAmount = orderFormStore(s => s.buyAmount);
+  const setBuyAmount = orderFormStore(s => s.setBuyAmount);
 
   const {
     bestPrice,
@@ -39,7 +30,7 @@ export function useNewPositionForm({ tokenId, conditionId }: UseNewPositionFormP
     hasNoLiquidityAtMarketPrice,
     hasInsufficientLiquidity,
     isQuoteReady,
-  } = executionStore(state => state);
+  } = executionStore(s => s);
 
   const minBuyAmountUsd = executionMinBuyAmountUsd === '0' ? '1' : executionMinBuyAmountUsd;
 
@@ -54,7 +45,6 @@ export function useNewPositionForm({ tokenId, conditionId }: UseNewPositionFormP
   }, [bestPrice]);
 
   return {
-    availableBalance,
     averagePrice,
     worstPrice,
     spread,

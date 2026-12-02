@@ -1,6 +1,8 @@
+import { describe, expect, it, vi } from 'vitest';
+
 import { calculateFeeToCollectUsd, calculateTradeFeeUsd, getTradeFeeAmount } from './polymarketTradeFee';
 
-jest.mock('@/features/polymarket/constants', () => ({
+vi.mock('@/features/polymarket/constants', () => ({
   POLYMARKET_PUSD_DECIMALS: 6,
 }));
 
@@ -11,6 +13,11 @@ describe('polymarketTradeFee', () => {
     expect(calculateTradeFeeUsd({ notionalUsd: '90', price: '0.9' })).toBe('1.26');
     expect(calculateTradeFeeUsd({ notionalUsd: '95', price: '0.95' })).toBe('0.665');
     expect(calculateTradeFeeUsd({ notionalUsd: '99', price: '0.99' })).toBe('0.1386');
+  });
+
+  it('reserves fees at collectible collateral precision', () => {
+    expect(calculateTradeFeeUsd({ notionalUsd: '1.23456789', price: '0.5' })).toBe('0.037037');
+    expect(calculateTradeFeeUsd({ notionalUsd: '0.00003', price: '0.5' })).toBe('0');
   });
 
   it('calculates the fee to collect from matched amounts and the quoted fee', () => {

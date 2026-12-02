@@ -2,60 +2,54 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { InteractionManager, Keyboard, Platform, StyleSheet, View, type TextInput } from 'react-native';
 
 import { useRoute, type RouteProp } from '@react-navigation/native';
+import { createQueryStore } from '@storesjs/stores';
 import { isEmpty, isEqual, isString } from 'lodash';
 import { useDebounce } from 'use-debounce';
+import { getAddress, isAddress } from 'viem';
 
 import { analytics } from '@/analytics';
 import { Column } from '@/components/layout';
-import { NoResults } from '@/components/list';
-import { NoResultsType } from '@/components/list/NoResults';
+import NoResults, { NoResultsType } from '@/components/list/NoResults';
 import { SheetActionButton } from '@/components/sheet';
 import { AssetType } from '@/entities/assetTypes';
 import { type ParsedAddressAsset } from '@/entities/tokens';
 import { type UniqueAsset } from '@/entities/uniqueAssets';
-import { isENSAddressFormat } from '@/features/address/core/domainFormat';
+import { getNameService, isValidAddressOrDomainFormat } from '@/features/address/core/address';
+import { resolveNameOrAddress } from '@/features/address/data/resolveAddress';
 import { PROFILES } from '@/features/config/constants/experimental';
 import { useExperimentalFlag } from '@/features/config/hooks/experimentalHooks';
 import { convertAmountAndPriceToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { SmartWalletActivationCallout } from '@/features/delegation/components/SmartWalletActivationCallout';
-import { prefetchENSAvatar } from '@/features/ens/hooks/useENSAvatar';
-import { prefetchENSCover } from '@/features/ens/hooks/useENSCover';
-import useENSProfile from '@/features/ens/hooks/useENSProfile';
-import useENSRegistrationActionHandler from '@/features/ens/hooks/useENSRegistrationActionHandler';
-import { debouncedFetchSuggestions } from '@/features/ens/utils/handlers';
+import { useEnsImageStore } from '@/features/ens/data/stores/imageStore';
+import { useENSProfile } from '@/features/ens/hooks/useENSProfile';
+import { useENSRegistrationActionHandler } from '@/features/ens/hooks/useENSRegistrationActionHandler';
 import { REGISTRATION_STEPS } from '@/features/ens/utils/helpers';
-import GasSpeedButton from '@/features/gas/components/GasSpeedButton';
+import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import useGas from '@/features/gas/hooks/useGas';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import styled from '@/framework/ui/styled-thing';
-import {
-  assetIsParsedAddressAsset,
-  assetIsUniqueAsset,
-  buildTransferTransaction,
-  estimateGasLimit,
-  resolveNameOrAddress,
-} from '@/handlers/web3';
+import { assetIsParsedAddressAsset, assetIsUniqueAsset, buildTransferTransaction, estimateGasLimit } from '@/handlers/web3';
 import { convertAmountFromNativeValue, formatInputDecimals, greaterThan, greaterThanOrEqualTo } from '@/helpers/utilities';
-import { checkIsValidAddressOrDomain, checkIsValidAddressOrDomainFormat } from '@/helpers/validators';
 import useAccountSettings from '@/hooks/useAccountSettings';
+import { useCleanup } from '@/hooks/useCleanup';
 import useCoinListEditOptions from '@/hooks/useCoinListEditOptions';
 import useColorForAsset from '@/hooks/useColorForAsset';
 import useContacts from '@/hooks/useContacts';
 import { usePersistentDominantColorFromImage } from '@/hooks/usePersistentDominantColorFromImage';
 import usePrevious from '@/hooks/usePrevious';
 import useUserAccounts from '@/hooks/useUserAccounts';
+import * as i18n from '@/languages';
 import { logger, RainbowError } from '@/logger';
 import { useNavigation } from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
-import { type Contact } from '@/redux/contacts';
 import { rainbowTokenList } from '@/references/rainbow-token-list';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { getWallets, useAccountAddress, useIsHardwareWallet } from '@/state/wallets/walletsStore';
 import { borders } from '@/styles';
 import { useTheme, type ThemeContextProps } from '@/theme/ThemeContext';
-import deviceUtils from '@/utils/deviceUtils';
+import { deviceUtils } from '@/utils/deviceUtils';
 import ethereumUtils from '@/utils/ethereumUtils';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
@@ -167,7 +161,6 @@ export function SendSheet() {
 
   const hiddenAssets = useUserAssetsStore(state => state.hiddenAssets);
   const { pinnedCoinsObj } = useCoinListEditOptions();
-  const [toAddress, setToAddress] = useState<string>('');
   const [amountDetails, setAmountDetails] = useState({
     assetAmount: '',
     isSufficientBalance: false,
@@ -182,23 +175,55 @@ export function SendSheet() {
   const recipientOverride = params?.address;
   const nativeAmountOverride = params?.nativeAmount;
   const [recipient, setRecipient] = useState('');
+  const [validatedRecipient, setValidatedRecipient] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [selected, setSelected] = useState<ParsedAddressAsset | UniqueAsset | undefined>();
   const [maxEnabled, setMaxEnabled] = useState(false);
 
-  const [debouncedInput] = useDebounce(currentInput, 500);
   const [debouncedRecipient] = useDebounce(recipient, 500);
   const [debouncedAssetAmount] = useDebounce(amountDetails.assetAmount, 500);
 
-  const [isValidAddress, setIsValidAddress] = useState(!!recipientOverride);
+  const input = recipient.trim();
+  const address = useMemo(() => (isAddress(input) ? getAddress(input) : null), [input]);
+  const shouldResolveName = useMemo(
+    () => address === null && input === debouncedRecipient.trim() && isValidAddressOrDomainFormat(input),
+    [address, debouncedRecipient, input]
+  );
+  const destinationChainId = selected?.chainId ?? chainId;
+  const recipientStore = useMemo(
+    () =>
+      createQueryStore({
+        fetcher: (_params, controller) => resolveNameOrAddress(input, destinationChainId, controller?.signal),
+        enabled: shouldResolveName,
+        staleTime: Infinity,
+        cacheTime: Infinity,
+        retry: false,
+        disableAutoRefetching: true,
+      }),
+    [input, destinationChainId, shouldResolveName]
+  );
+  useCleanup(() => recipientStore.getState().reset(), [recipientStore]);
+  const resolvedAddress = recipientStore(s => s.getData());
+  const recipientPending = recipientStore(s => s.getStatus('isInitialLoad'));
+  const recipientError = recipientStore(s => s.error);
+  const toAddress = address ?? (shouldResolveName ? resolvedAddress : null) ?? '';
+  const isValidAddress = Boolean(toAddress);
+  const canSelectAsset = isValidAddress || validatedRecipient === input;
+  const isResolvingAddress = shouldResolveName && recipientPending;
+
+  // Keep asset selection available while resolving the same recipient on another chain.
+  useEffect(() => {
+    setValidatedRecipient(previous => (isValidAddress || previous === input ? input : null));
+  }, [input, isValidAddress]);
+
   const theme = useTheme();
   const { colors, isDarkMode } = theme;
 
   const { nativeCurrencyInputRef, setLastFocusedInputHandle, assetInputRef } = useSendSheetInputRefs();
 
-  const showEmptyState = !isValidAddress;
-  const showAssetList = isValidAddress && isEmpty(selected);
-  const showAssetForm = isValidAddress && !isEmpty(selected);
+  const showEmptyState = !canSelectAsset;
+  const showAssetList = canSelectAsset && isEmpty(selected);
+  const showAssetForm = canSelectAsset && !isEmpty(selected);
 
   const isUniqueAsset = assetIsUniqueAsset(selected);
   const selectedAddressAsset = selected && assetIsParsedAddressAsset(selected) ? selected : undefined;
@@ -240,10 +265,7 @@ export function SendSheet() {
   }
 
   const ensName = isENS ? selected?.name : '';
-  const ensProfile = useENSProfile(ensName, {
-    enabled: isENS,
-    supportedRecordsOnly: false,
-  });
+  const ensProfile = useENSProfile(ensName, { supportedRecordsOnly: false });
 
   const sendUpdateAssetAmount = useCallback(
     (newAssetAmount: string) => {
@@ -309,7 +331,6 @@ export function SendSheet() {
 
   useEffect(() => {
     if (recipientOverride && !recipient) {
-      setIsValidAddress(true);
       setRecipient(recipientOverride);
     }
 
@@ -382,23 +403,6 @@ export function SendSheet() {
     [maxEnabled, sendUpdateAssetAmount]
   );
 
-  useEffect(() => {
-    const resolveAddressIfNeeded = async () => {
-      const isValid = checkIsValidAddressOrDomainFormat(debouncedRecipient);
-      if (isValid) {
-        const resolvedAddress = await resolveNameOrAddress(debouncedRecipient);
-        if (resolvedAddress && typeof resolvedAddress === 'string') {
-          setToAddress(resolvedAddress);
-        } else {
-          setIsValidAddress(false);
-        }
-      } else {
-        setIsValidAddress(false);
-      }
-    };
-    debouncedRecipient && resolveAddressIfNeeded();
-  }, [debouncedRecipient]);
-
   const updateTxFeeForOptimism = useCallback(
     async (updatedGasLimit: string) => {
       if (!selected || !currentProvider) return;
@@ -436,12 +440,23 @@ export function SendSheet() {
     sponsoredSendPreparedCalls,
   });
 
+  const recipientErrorMessage =
+    !toAddress && shouldResolveName && !recipientPending
+      ? i18n.t(recipientError ? i18n.l.error_boundary.something_went_wrong : i18n.l.modal.invalid_address)
+      : null;
+
   const { buttonDisabled, buttonLabel } = useMemo(() => {
+    if (recipientErrorMessage) {
+      return { buttonDisabled: true, buttonLabel: recipientErrorMessage };
+    }
+
+    if (!toAddress || currentChainId !== destinationChainId || currentProvider?._network?.chainId !== destinationChainId) {
+      return { buttonDisabled: true, buttonLabel: i18n.t(i18n.l.button.confirm_exchange.loading) };
+    }
     const isGasFeeReady =
       !isEmpty(gasFeeParamsBySpeed) &&
       Boolean(selectedGasFee) &&
       !isEmpty(selectedGasFee?.gasFee) &&
-      Boolean(toAddress) &&
       (!useBackendNetworksStore.getState().getNeedsL1SecurityFeeChains().includes(currentChainId) || l1GasFeeOptimism !== null);
 
     return getSendSubmitButtonState({
@@ -449,7 +464,7 @@ export function SendSheet() {
       canUseSponsoredSend,
       hasResolvedSponsoredSend,
       isENS,
-      isENSProfileLoaded: ensProfile.isSuccess,
+      isENSProfileLoaded: ensProfile.hasTransferData,
       isGasFeeReady,
       isPreparingSponsoredSend,
       isSponsoredSend,
@@ -460,12 +475,15 @@ export function SendSheet() {
       sponsoredAmountIsStale: debouncedAssetAmount !== amountDetails.assetAmount,
     });
   }, [
+    currentProvider,
+    destinationChainId,
+    recipientErrorMessage,
     amountDetails.assetAmount,
     amountDetails.isSufficientBalance,
     canUseSponsoredSend,
     debouncedAssetAmount,
     isENS,
-    ensProfile.isSuccess,
+    ensProfile.hasTransferData,
     gasFeeParamsBySpeed,
     selectedGasFee,
     toAddress,
@@ -478,16 +496,8 @@ export function SendSheet() {
     isValidGas,
   ]);
 
-  const showConfirmationSheet = useCallback(async () => {
-    if (buttonDisabled || !selected) return;
-    let toAddress = recipient;
-    const isValid = await checkIsValidAddressOrDomain(recipient);
-    if (isValid) {
-      const resolvedAddress = await resolveNameOrAddress(recipient);
-      if (resolvedAddress && typeof resolvedAddress === 'string') {
-        toAddress = resolvedAddress;
-      }
-    }
+  const showConfirmationSheet = useCallback(() => {
+    if (buttonDisabled || !selected || !toAddress) return;
     const tokenAddress = !isUniqueAsset ? selected?.address : undefined;
     const validRecipient = validateRecipient(toAddress, tokenAddress);
     assetInputRef?.current?.blur();
@@ -515,7 +525,7 @@ export function SendSheet() {
       ensProfile,
       isENS,
       chainId,
-      toAddress: recipient,
+      toAddress,
     });
     navigate(Routes.SEND_CONFIRMATION_SHEET, {
       amountDetails: amountDetails,
@@ -536,6 +546,7 @@ export function SendSheet() {
     buttonDisabled,
     selected,
     recipient,
+    toAddress,
     isUniqueAsset,
     assetInputRef,
     nativeCurrencyInputRef,
@@ -559,17 +570,14 @@ export function SendSheet() {
 
   const onChangeInput = useCallback(
     (text: string) => {
-      const isValid = checkIsValidAddressOrDomainFormat(text);
-      if (!isValid) {
-        setIsValidAddress(false);
-        setToAddress('');
-      }
       setCurrentInput(text);
       setRecipient(text);
       setNickname(text);
-      if (profilesEnabled && isENSAddressFormat(text)) {
-        prefetchENSAvatar(text);
-        prefetchENSCover(text);
+      if (profilesEnabled && getNameService(text) === 'ens') {
+        void Promise.allSettled([
+          useEnsImageStore.getState().load({ name: text, field: 'avatar' }),
+          useEnsImageStore.getState().load({ name: text, field: 'header' }),
+        ]);
       }
     },
     [profilesEnabled]
@@ -580,30 +588,10 @@ export function SendSheet() {
   }, [updateDefaultGasLimit]);
 
   useEffect(() => {
-    if ((isValidAddress && showAssetList) || (isValidAddress && showAssetForm && assetIsUniqueAsset(selected))) {
+    if (showAssetList || (showAssetForm && assetIsUniqueAsset(selected))) {
       Keyboard.dismiss();
     }
-  }, [isValidAddress, selected, showAssetForm, showAssetList]);
-
-  const checkAddress = useCallback((recipient: string) => {
-    if (recipient) {
-      const isValidFormat = checkIsValidAddressOrDomainFormat(recipient);
-      setIsValidAddress(isValidFormat);
-    }
-  }, []);
-
-  const [ensSuggestions, setEnsSuggestions] = useState<Contact[]>([]);
-  const [loadingEnsSuggestions, setLoadingEnsSuggestions] = useState(false);
-  useEffect(() => {
-    if (chainId === ChainId.mainnet && !recipientOverride && recipient?.length) {
-      setLoadingEnsSuggestions(true);
-      debouncedFetchSuggestions(recipient, setEnsSuggestions, setLoadingEnsSuggestions, profilesEnabled);
-    }
-  }, [chainId, recipient, recipientOverride, setEnsSuggestions, watchedAccounts, profilesEnabled]);
-
-  useEffect(() => {
-    checkAddress(debouncedInput);
-  }, [checkAddress, debouncedInput]);
+  }, [selected, showAssetForm, showAssetList]);
 
   useEffect(() => {
     if (!currentProvider?._network?.chainId) return;
@@ -619,7 +607,6 @@ export function SendSheet() {
       assetChainId === currentChainId &&
       currentProviderChainId === currentChainId &&
       toAddress &&
-      isValidAddress &&
       !isEmpty(selected)
     ) {
       estimateGasLimit(
@@ -649,7 +636,6 @@ export function SendSheet() {
     accountAddress,
     amountDetails.assetAmount,
     currentProvider,
-    isValidAddress,
     isSponsoredSend,
     recipient,
     selected,
@@ -671,8 +657,6 @@ export function SendSheet() {
     analytics.track(analytics.event.tokenList, params);
   }, [isLoadingUserAssets, sortedAssets]);
 
-  const sendContactListDataKey = useMemo(() => `${ensSuggestions?.[0]?.address || '_'}`, [ensSuggestions]);
-
   const isEmptyWallet = !sortedAssets?.length && !sendableUniqueTokens?.length;
 
   const filteredUserAccountsFromContacts = useMemo(() => {
@@ -688,11 +672,11 @@ export function SendSheet() {
           contacts={contacts}
           fromProfile={params?.fromProfile}
           hideDivider={showAssetForm}
-          isValidAddress={isValidAddress}
+          isResolvingAddress={isResolvingAddress}
+          toAddress={toAddress}
           nickname={nickname}
           onChangeAddressInput={onChangeInput}
           onPressPaste={(recipient: string) => {
-            checkAddress(recipient);
             setRecipient(recipient);
           }}
           recipient={recipient}
@@ -706,11 +690,7 @@ export function SendSheet() {
           <SendContactList
             contacts={filteredContacts}
             currentInput={currentInput}
-            ensSuggestions={ensSuggestions}
-            key={sendContactListDataKey}
-            loadingEnsSuggestions={loadingEnsSuggestions}
             onPressContact={(recipient: string, nickname: string) => {
-              setIsValidAddress(true);
               setRecipient(recipient);
               setNickname(nickname);
             }}

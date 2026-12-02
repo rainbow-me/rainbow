@@ -2,7 +2,6 @@ import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useRoute, type RouteProp } from '@react-navigation/native';
-import chroma from 'chroma-js';
 import Animated, {
   runOnJS,
   useAnimatedStyle,
@@ -15,7 +14,7 @@ import { toHex } from 'viem';
 
 import { navigateToSwaps } from '@/__swaps__/screens/Swap/navigateToSwaps';
 import { TIMING_CONFIGS } from '@/components/animations/animationConfigs';
-import ButtonPressAnimation from '@/components/animations/ButtonPressAnimation';
+import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
 import { ImgixImage } from '@/components/images';
 import { SmoothPager, usePagerHistory } from '@/components/SmoothPager/SmoothPager';
@@ -35,8 +34,10 @@ import {
   useColorMode,
   useForegroundColor,
 } from '@/design-system';
+import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
 import { type TextColor } from '@/design-system/color/palettes';
 import { opacity } from '@/design-system/utils/opacity';
+import { abbreviateAddress } from '@/features/address/core/formatAddress';
 import { getDappHost } from '@/features/dapp/utils/dappUrls';
 import { ChainImage } from '@/features/network/components/ChainImage';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
@@ -57,8 +58,7 @@ import { getWalletWithAccount, setSelectedWallet, useAccountAddress } from '@/st
 import { colors } from '@/styles';
 import { fontWithWidthWorklet } from '@/styles/buildTextStyles';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
-import { address } from '@/utils/abbreviations';
-import deviceUtils from '@/utils/deviceUtils';
+import { deviceUtils } from '@/utils/deviceUtils';
 import { addressHashedEmoji } from '@/utils/profileUtils';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 import { getHighContrastTextColorWorklet } from '@/worklets/colors';
@@ -157,7 +157,7 @@ export const ControlPanel = () => {
             ) : (
               <ListEmojiAvatar address={account.address} color={account.color} emoji={account.emoji} label={account.label} />
             ),
-            label: removeFirstEmojiFromString(account.label) || address(account.address, 6, 4),
+            label: removeFirstEmojiFromString(account.label) || abbreviateAddress(account.address, 6, 4),
             secondaryLabel: wallet.type === WalletTypes.readOnly ? i18n.t(i18n.l.wallet.change_wallet.watching) : balanceText,
             uniqueId: account.address,
             color: colors.avatarBackgrounds[account.color],
@@ -306,21 +306,6 @@ export const ControlPanel = () => {
   );
 };
 
-const getHighContrastAccentColor = (accentColor: string, isDarkMode: boolean) => {
-  const contrast = chroma.contrast(accentColor, isDarkMode ? '#191A1C' : globalColors.white100);
-  if (contrast < 2.125) {
-    if (isDarkMode) {
-      const brightenedColor = chroma(accentColor).brighten(1).saturate(0.5).css();
-      return brightenedColor;
-    } else {
-      const darkenedColor = chroma(accentColor).darken(1).saturate(0.5).css();
-      return darkenedColor;
-    }
-  } else {
-    return accentColor;
-  }
-};
-
 const AccentColorSetter = ({
   animatedAccentColor,
   selectedWallet,
@@ -330,8 +315,12 @@ const AccentColorSetter = ({
 }) => {
   const { isDarkMode } = useColorMode();
 
-  const accountColor = usePersistentDominantColorFromImage(selectedWallet?.imageUrl) || selectedWallet?.color || globalColors.blue60;
-  const highContrastAccentColor = useMemo(() => getHighContrastAccentColor(accountColor, isDarkMode), [accountColor, isDarkMode]);
+  const imageColor = usePersistentDominantColorFromImage(selectedWallet?.imageUrl);
+  const walletColor = selectedWallet?.color;
+  const highContrastAccentColor = useMemo(
+    () => getHighContrastColor(imageColor, isDarkMode) ?? getHighContrastColor(walletColor, isDarkMode) ?? globalColors.blue60,
+    [imageColor, isDarkMode, walletColor]
+  );
 
   useSyncSharedValue({
     sharedValue: animatedAccentColor,

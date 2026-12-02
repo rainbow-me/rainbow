@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import { Alert, InteractionManager } from 'react-native';
+import { Alert } from 'react-native';
 
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { runOnJS, useAnimatedReaction, useDerivedValue, useSharedValue } from 'react-native-reanimated';
@@ -7,7 +7,7 @@ import { runOnJS, useAnimatedReaction, useDerivedValue, useSharedValue } from 'r
 import { ETH_COLOR_DARK } from '@/__swaps__/screens/Swap/constants';
 import { analytics } from '@/analytics';
 import { HoldToActivateButton } from '@/components/hold-to-activate-button/HoldToActivateButton';
-import { useLiveTokenValue } from '@/components/live-token-text/LiveTokenText';
+import { useLiveTokenValue } from '@/components/live-token-text/useLiveTokenValue';
 import { SheetHandleFixedToTop } from '@/components/sheet';
 import { controlPanelStyles, Panel, PANEL_BOTTOM_OFFSET } from '@/components/SmoothPager/ListPanel';
 import { TapToDismiss } from '@/components/TapToDismiss';
@@ -26,12 +26,12 @@ import { TriggerOrderType } from '@/features/perps/types';
 import { getHyperliquidTokenId, parseHyperliquidErrorMessage } from '@/features/perps/utils';
 import { waitForTradeByOrderId } from '@/features/perps/utils/waitForTradeByOrderId';
 import { divWorklet, mulWorklet } from '@/framework/core/safeMath';
-import { time } from '@/framework/core/utils/time';
 import * as i18n from '@/languages';
 import { logger, RainbowError } from '@/logger';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
+import { selectMidPrice } from '@/state/liveTokens/selectors';
 import { colors } from '@/styles';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 
@@ -100,10 +100,12 @@ function PanelContent({ symbol }: PanelContentProps) {
     [position]
   );
 
+  const tokenId = getHyperliquidTokenId(symbol);
+
   const liveTokenPrice = useLiveTokenValue({
-    tokenId: getHyperliquidTokenId(symbol),
-    initialValue: '0',
-    selector: state => state.midPrice ?? state.price,
+    tokenId,
+    fallback: '0',
+    selector: selectMidPrice,
   });
 
   const positionEquity = position ? position.equity : '0';
@@ -162,14 +164,10 @@ function PanelContent({ symbol }: PanelContentProps) {
         orderId: getOrderIdFromCloseStatus(closeStatus),
       });
 
-      navigation.goBack();
-
       if (closedTrade) {
-        setTimeout(() => {
-          InteractionManager.runAfterInteractions(() => {
-            Navigation.handleAction(Routes.PERPS_TRADE_DETAILS_SHEET, { trade: closedTrade });
-          });
-        }, time.ms(250));
+        Navigation.replace(Routes.PERPS_TRADE_DETAILS_SHEET, { trade: closedTrade });
+      } else {
+        navigation.goBack();
       }
     } catch (e) {
       const errorMessage = parseHyperliquidErrorMessage(e);

@@ -31,7 +31,6 @@ export type NavigateToSwapsParams<
     goBackOnSwapSubmit?: boolean;
     inputAsset: AssetType;
     outputAsset: AssetType;
-    trackQuickBuyMetadata?: boolean;
   } & InputAmountRequest
 >;
 
@@ -41,6 +40,12 @@ export function navigateToSwaps(params: NavigateToSwapsParams = {}): void {
   const chainId = params.inputAsset?.chainId || params.outputAsset?.chainId || store.getState().settings.chainId;
   if (params.gasSpeed && chainId) setSelectedGasSpeed(chainId, params.gasSpeed);
 
+  const isAlreadyOpen = Navigation.getActiveRouteName() === Routes.SWAP;
+  if (isAlreadyOpen && params.inputAsset === undefined && params.outputAsset === undefined) {
+    Navigation.handleAction(Routes.SWAP, getSwapsNavigationParams());
+    return;
+  }
+
   const inputAsset = getInputAsset(params.inputAsset);
   const outputAsset = getOutputAsset(params.outputAsset);
   const inputMethod = getInputMethod({ ...params, inputAsset, outputAsset });
@@ -48,20 +53,21 @@ export function navigateToSwaps(params: NavigateToSwapsParams = {}): void {
 
   const inputAmounts = getInputAmounts({ ...params, inputAsset, outputAsset });
   const inputChainId = inputAsset?.chainId || ChainId.mainnet;
-  const quickBuyMetadata = params.trackQuickBuyMetadata ? getQuickBuyMetadata({ inputAmounts, inputAsset, outputAsset }) : undefined;
   const slippage =
     params.slippage && !isNaN(+params.slippage)
       ? slippageInBipsToString(+params.slippage)
       : getDefaultSlippage(inputChainId, getRemoteConfig().default_slippage_bips_chainId);
 
-  useSwapsStore.setState(state => ({
-    inputAsset,
-    isSwapsOpen: true,
-    outputAsset,
-    percentageToSell: inputAmounts.percentageToSell,
-    selectedOutputChainId: inputAsset?.chainId ?? state.preferredNetwork ?? state.selectedOutputChainId ?? ChainId.mainnet,
-    slippage,
-  }));
+  if (!isAlreadyOpen) {
+    useSwapsStore.setState(state => ({
+      inputAsset,
+      isSwapsOpen: true,
+      outputAsset,
+      percentageToSell: inputAmounts.percentageToSell,
+      selectedOutputChainId: inputAsset?.chainId ?? state.preferredNetwork ?? state.selectedOutputChainId ?? ChainId.mainnet,
+      slippage,
+    }));
+  }
 
   Navigation.handleAction(Routes.SWAP, {
     ...inputAmounts,
@@ -71,7 +77,6 @@ export function navigateToSwaps(params: NavigateToSwapsParams = {}): void {
     inputMethod,
     lastTypedInput: focusedInput,
     outputAsset,
-    quickBuyMetadata,
     slippage,
   } satisfies SwapsParams);
 }
@@ -85,14 +90,6 @@ export type SwapsParams = InputAmountsToSet & {
   inputMethod: InputMethods;
   lastTypedInput: InputKeys;
   outputAsset: ExtendedAnimatedAssetWithColors | null;
-  quickBuyMetadata:
-    | {
-        buyAmount: string;
-        inputAssetUniqueId: string;
-        nativeCurrencyBuyAmount: string;
-        outputAssetUniqueId: string;
-      }
-    | undefined;
   slippage: string;
 };
 
@@ -112,7 +109,6 @@ function getFallbackParams(): SwapsParams {
     inputMethod: 'inputAmount',
     lastTypedInput: 'inputAmount',
     outputAsset: null,
-    quickBuyMetadata: undefined,
     slippage: getDefaultSlippage(chainId, getRemoteConfig().default_slippage_bips_chainId),
     ...getInputAmounts({ inputAsset }),
   };
@@ -206,22 +202,5 @@ function getInputAmounts(params: NavigateToSwapsParams<ExtendedAnimatedAssetWith
       sliderXPosition: percentageToSell * SLIDER_WIDTH,
     }),
     percentageToSell,
-  };
-}
-
-function getQuickBuyMetadata({
-  inputAmounts,
-  inputAsset,
-  outputAsset,
-}: {
-  inputAmounts: InputAmountsToSet;
-  inputAsset: ExtendedAnimatedAssetWithColors | null;
-  outputAsset: ExtendedAnimatedAssetWithColors | null;
-}): Required<SwapsParams['quickBuyMetadata']> {
-  return {
-    buyAmount: inputAmounts.inputAmount.toString(),
-    inputAssetUniqueId: inputAsset?.uniqueId ?? 'None',
-    nativeCurrencyBuyAmount: inputAmounts.inputNativeValue.toString(),
-    outputAssetUniqueId: outputAsset?.uniqueId ?? 'None',
   };
 }

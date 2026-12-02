@@ -6,6 +6,7 @@ import { time } from '@/framework/core/utils/time';
 import { logger, RainbowError } from '@/logger';
 import { delay } from '@/utils/delay';
 
+import { isCashAccessRefusedError } from '../../../services/cashAccessRefusal';
 import { US_COUNTRY_CODE } from '../../../services/cashSetupIdentityService';
 import {
   finishRecovery,
@@ -14,9 +15,11 @@ import {
   startRecovery,
   startSignupResume,
   submitOnboarding,
+  toKycOutcome,
   type KycOutcome,
+  type KycRejectionReason,
 } from '../../../services/userClient';
-import { useCashSetupSessionStore } from '../../../stores/cashSetupSessionStore';
+import { selectCanSubmitReview, selectIsPhoneVerified, useCashSetupSessionStore } from '../../../stores/cashSetupSessionStore';
 import { OTP_LENGTH, useVerifyPhoneFlowStore } from '../../../stores/verifyPhoneFlowStore';
 import { getTelemetryErrorReason } from '../../../utils/getTelemetryErrorReason';
 
@@ -27,6 +30,7 @@ export type SubmitReviewState = 'entry' | 'submitting' | 'identityMismatch' | 'e
 type SubmitReviewResult =
   | 'approved'
   | 'rejected'
+  | 'unsupportedState'
   | 'awaitingDecision'
   | 'recovered'
   | 'phoneCodeRequired'
@@ -36,6 +40,8 @@ type SubmitReviewResult =
 
 type SubmitReviewFlowStore = {
   state: SubmitReviewState;
+  kycSubmitted: boolean;
+  kycRejectionReason: KycRejectionReason | undefined;
   // Identifies one submission so an abandoned request or poll cannot write
   // into a later one. This module-level store outlives the setup screen.
   run: object | null;
@@ -45,22 +51,25 @@ type SubmitReviewFlowStore = {
 
 export const useSubmitReviewFlowStore = createBaseStore<SubmitReviewFlowStore>((set, get) => ({
   state: 'entry',
+  kycSubmitted: false,
+  kycRejectionReason: undefined,
   run: null,
 
-  reset: () => set({ run: null, state: 'entry' }),
+  reset: () => set({ kycSubmitted: false, run: null, state: 'entry', kycRejectionReason: undefined }),
 
   submit: async () => {
-    const { state } = get();
+    const { kycSubmitted, state } = get();
     if (state === 'submitting' || state === 'reviewing' || state === 'locked') return 'skipped';
 
     const sessionStore = useCashSetupSessionStore.getState();
     const { session } = sessionStore;
+    if (!selectCanSubmitReview(sessionStore) && !(kycSubmitted && selectIsPhoneVerified(sessionStore))) return 'skipped';
     const identity = sessionStore.getIdentity();
     const governmentId = sessionStore.getGovernmentId();
     if (!identity || !governmentId) return 'skipped';
 
     const run = {};
-    set({ run, state: 'submitting' });
+    set({ run, state: 'submitting', kycRejectionReason: undefined });
 
     if (session.status === 'recovery') {
       const code = useVerifyPhoneFlowStore.getState().code;
@@ -122,6 +131,10 @@ export const useSubmitReviewFlowStore = createBaseStore<SubmitReviewFlowStore>((
         return 'phoneCodeRequired';
       } catch (error) {
         if (isStale()) return 'cancelled';
+        if (isCashAccessRefusedError(error)) {
+          set({ run: null, state: 'entry' });
+          return 'failed';
+        }
         logger.error(new RainbowError('[useSubmitReviewFlow]: Failed to recover account', error));
         set({ state: 'error' });
         return 'failed';
@@ -134,8 +147,6 @@ export const useSubmitReviewFlowStore = createBaseStore<SubmitReviewFlowStore>((
     }
     const { bootstrapToken } = session;
 
-    analytics.track(analytics.event.cashKycSubmitted);
-
     const isStale = () => get().run !== run;
     let trackedAwaitingDecision = false;
     const enterReviewing = () => {
@@ -147,15 +158,44 @@ export const useSubmitReviewFlowStore = createBaseStore<SubmitReviewFlowStore>((
     };
 
     let kycStatus: KycStatus;
-    try {
-      ({ kycStatus } = await submitOnboarding({ bootstrapToken, countryCode: US_COUNTRY_CODE, identity, governmentId }));
-    } catch (error) {
+    let kycRejectionReason: KycRejectionReason | undefined;
+    if (kycSubmitted) {
+      try {
+        ({ kycStatus, kycRejectionReason } = await getUserStatus({ bootstrapToken }));
+      } catch (error) {
+        if (isStale()) return 'cancelled';
+        if (isCashAccessRefusedError(error)) {
+          set({ run: null, state: 'entry' });
+          return 'failed';
+        }
+        logger.warn('[useSubmitReviewFlow]: KYC status poll failed', { error });
+        enterReviewing();
+        return 'awaitingDecision';
+      }
+    } else {
+      analytics.track(analytics.event.cashKycSubmitted);
+      try {
+        ({ kycStatus, kycRejectionReason } = await submitOnboarding({
+          bootstrapToken,
+          countryCode: US_COUNTRY_CODE,
+          identity,
+          governmentId,
+        }));
+      } catch (error) {
+        if (isStale()) return 'cancelled';
+        if (isCashAccessRefusedError(error)) {
+          set({ run: null, state: 'entry' });
+          return 'failed';
+        }
+        logger.error(new RainbowError('[useSubmitReviewFlow]: Failed to submit KYC', error));
+        analytics.track(analytics.event.cashKycFailed, { reason: getTelemetryErrorReason(error) });
+        set({ state: 'error' });
+        return 'failed';
+      }
       if (isStale()) return 'cancelled';
-      logger.error(new RainbowError('[useSubmitReviewFlow]: Failed to submit KYC', error));
-      analytics.track(analytics.event.cashKycFailed, { reason: getTelemetryErrorReason(error) });
-      set({ state: 'error' });
-      return 'failed';
+      set({ kycSubmitted: true });
     }
+    sessionStore.markKycSubmitted(bootstrapToken);
     if (isStale()) return 'cancelled';
 
     const reviewingAt = Date.now() + getRemoteConfig().cash_kyc_review_delay_ms;
@@ -165,9 +205,13 @@ export const useSubmitReviewFlowStore = createBaseStore<SubmitReviewFlowStore>((
       await delay(KYC_POLL_INTERVAL_MS);
       if (isStale()) return 'cancelled';
       try {
-        ({ kycStatus } = await getUserStatus({ bootstrapToken }));
+        ({ kycStatus, kycRejectionReason } = await getUserStatus({ bootstrapToken }));
       } catch (error) {
         if (isStale()) return 'cancelled';
+        if (isCashAccessRefusedError(error)) {
+          set({ run: null, state: 'entry' });
+          return 'failed';
+        }
         // The identity data is already with the provider, so a status we cannot
         // read is still an undecided one — never the retryable entry error.
         logger.warn('[useSubmitReviewFlow]: KYC status poll failed', { error });
@@ -177,15 +221,21 @@ export const useSubmitReviewFlowStore = createBaseStore<SubmitReviewFlowStore>((
       if (isStale()) return 'cancelled';
     }
 
-    if (kycStatus === KycStatus.Approved) {
-      analytics.track(analytics.event.cashKycApproved);
-      set({ state: 'approved' });
-      return 'approved';
+    const kycOutcome = toKycOutcome(kycStatus, kycRejectionReason);
+    switch (kycOutcome) {
+      case 'approved':
+        analytics.track(analytics.event.cashKycApproved);
+        set({ state: kycOutcome });
+        return kycOutcome;
+      case 'unsupportedState':
+        analytics.track(analytics.event.cashKycFailed, { reason: 'state_not_supported' });
+        set({ state: kycOutcome, kycRejectionReason });
+        return kycOutcome;
+      default:
+        analytics.track(analytics.event.cashKycFailed, { reason: 'rejected' });
+        set({ state: 'rejected' });
+        return 'rejected';
     }
-
-    analytics.track(analytics.event.cashKycFailed, { reason: 'rejected' });
-    set({ state: 'rejected' });
-    return 'rejected';
   },
 }));
 

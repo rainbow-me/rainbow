@@ -1,78 +1,68 @@
-import { CATEGORIES, DEFAULT_SPORTS_LEAGUE_KEY, type CategoryKey } from '@/features/polymarket/constants';
-import { getLeagueId } from '@/features/polymarket/leagues';
-import { usePolymarketSportsEventsStore, type PolymarketSportsLeagueId } from '@/features/polymarket/stores/polymarketSportsEventsStore';
+import { CATEGORIES, type CategoryKey } from '@/features/polymarket/constants';
+import { PolymarketNavigation } from '@/features/polymarket/navigation/polymarketNavigation';
 import { usePolymarketCategoryStore } from '@/features/polymarket/stores/usePolymarketCategoryStore';
+import { sportsNavigationStores } from '@/features/sports/data/sportsNavigationStore';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
-import { type RootStackParamList } from '@/navigation/types';
+import { type PolymarketRoute, type RootStackParamList } from '@/navigation/types';
 import { device } from '@/storage';
 
-export function navigateToPolymarket(params?: RootStackParamList[typeof Routes.POLYMARKET_NAVIGATOR]) {
-  navigateToPolymarketSection(params);
+export function navigateToPolymarket() {
+  navigateToPolymarketSection();
 }
 
 export function navigateToPolymarketEvent(params: RootStackParamList[typeof Routes.POLYMARKET_EVENT_SCREEN]) {
   Navigation.handleAction(Routes.POLYMARKET_EVENT_SCREEN, params);
 }
 
+/** Opens a Predictions category; unknown tags open the navigator without changing its category. */
 export function navigateToPolymarketCategory(tagId: string): void {
-  const categoryKey = parseCategoryKey(tagId);
-  if (!categoryKey) return;
+  if (!isCategoryKey(tagId)) return navigateToPolymarket();
 
-  usePolymarketCategoryStore.getState().setTagId(categoryKey);
-  usePolymarketSportsEventsStore.getState().setSelectedLeagueId(DEFAULT_SPORTS_LEAGUE_KEY);
+  usePolymarketCategoryStore.getState().setTagId(tagId);
 
-  navigateToPolymarketBrowse();
+  navigateToPolymarketSection(Routes.POLYMARKET_BROWSE_EVENTS_SCREEN);
 }
 
-export function navigateToPolymarketSportsLeague(leagueId: string): void {
-  const selectedLeagueId = parseSportsLeagueKey(leagueId);
-  if (!selectedLeagueId) return;
-
+/** Opens a Sports scope in the Predictions browse tab. */
+export function navigateToPolymarketSportsLeague(scopeId: string): void {
+  sportsNavigationStores.predictions.getState().select(scopeId);
   usePolymarketCategoryStore.getState().setTagId('sports');
-  usePolymarketSportsEventsStore.getState().setSelectedLeagueId(selectedLeagueId);
-  navigateToPolymarketBrowse();
+  navigateToPolymarketSection(Routes.POLYMARKET_BROWSE_EVENTS_SCREEN);
 }
 
-// Monotonic key so a repeated deep link to the same inner route still re-triggers the
-// navigator's route effect even when `initialRoute` is unchanged.
-let polymarketRouteRequestKey = 0;
-
-// Opens the Polymarket navigator on the browse tab. The inner-route intent is passed through
-// the outer navigation params and applied by PolymarketNavigator, so this util never imports
-// the navigator's component/store (avoiding a screen-tree dependency).
-function navigateToPolymarketBrowse(): void {
-  polymarketRouteRequestKey += 1;
-  navigateToPolymarket({
-    initialRoute: Routes.POLYMARKET_BROWSE_EVENTS_SCREEN,
-    routeRequestKey: polymarketRouteRequestKey,
-  });
-}
-
-function parseCategoryKey(tagId: string): CategoryKey | undefined {
-  return isCategoryKey(tagId) ? tagId : undefined;
+/** Opens the Predictions navigator on the Portfolio tab. */
+export function navigateToPolymarketPortfolio(): void {
+  navigateToPolymarketSection(Routes.POLYMARKET_ACCOUNT_SCREEN);
 }
 
 function isCategoryKey(tagId: string): tagId is CategoryKey {
   return Object.prototype.hasOwnProperty.call(CATEGORIES, tagId);
 }
 
-function parseSportsLeagueKey(leagueId: string): PolymarketSportsLeagueId | undefined {
-  if (leagueId === DEFAULT_SPORTS_LEAGUE_KEY) return DEFAULT_SPORTS_LEAGUE_KEY;
-  return getLeagueId(leagueId);
-}
+let scrollBrowseToTopKey = 0;
 
-function navigateToPolymarketSection(params?: RootStackParamList[typeof Routes.POLYMARKET_NAVIGATOR]) {
+function navigateToPolymarketSection(route?: PolymarketRoute) {
+  const openNavigator = () => {
+    if (!route) return Navigation.handleAction(Routes.POLYMARKET_NAVIGATOR);
+
+    // Selecting the tab before the navigator mounts lets its pager start there instead of sliding over from Browse.
+    PolymarketNavigation.resetNavigationState();
+    PolymarketNavigation.navigate(route);
+    scrollBrowseToTopKey += 1;
+    Navigation.handleAction(Routes.POLYMARKET_NAVIGATOR, { scrollBrowseToTopKey });
+  };
+
   const hasSeenExplainSheet = device.get(['hasSeenPolymarketExplainSheet']);
 
   if (!hasSeenExplainSheet) {
     Navigation.handleAction(Routes.POLYMARKET_EXPLAIN_SHEET, {
       onDismiss: () => {
         device.set(['hasSeenPolymarketExplainSheet'], true);
-        Navigation.handleAction(Routes.POLYMARKET_NAVIGATOR, params);
+        openNavigator();
       },
     });
   } else {
-    Navigation.handleAction(Routes.POLYMARKET_NAVIGATOR, params);
+    openNavigator();
   }
 }

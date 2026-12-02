@@ -1,7 +1,7 @@
 import React, { memo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
-import ButtonPressAnimation from '@/components/animations/ButtonPressAnimation';
+import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { Bleed, Box, Stack, Text, TextIcon, TextShadow } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { DOWN_ARROW, UP_ARROW } from '@/features/perps/constants';
@@ -114,7 +114,11 @@ const ActivePositionsList = memo(function ActivePositionsList() {
           key={position.asset}
           position={position}
           onPress={() => {
-            Navigation.handleAction(Routes.POLYMARKET_EVENT_SCREEN, { eventId: position.eventId, event: position.market.events[0] });
+            Navigation.handleAction(Routes.POLYMARKET_EVENT_SCREEN, {
+              eventId: position.eventId,
+              eventSlug: position.eventSlug,
+              event: position.market.events?.[0],
+            });
           }}
         />
       ))}
@@ -162,7 +166,11 @@ const LostPositionsList = memo(function LostPositionsList() {
                 key={position.asset}
                 position={position}
                 onPress={() => {
-                  Navigation.handleAction(Routes.POLYMARKET_EVENT_SCREEN, { eventId: position.eventId, event: position.market.events[0] });
+                  Navigation.handleAction(Routes.POLYMARKET_EVENT_SCREEN, {
+                    eventId: position.eventId,
+                    eventSlug: position.eventSlug,
+                    event: position.market.events?.[0],
+                  });
                 }}
               />
             ))}

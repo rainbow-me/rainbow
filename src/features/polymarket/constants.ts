@@ -8,6 +8,9 @@ export const POLYGON_USDC_ADDRESS: Address = '0x2791Bca1f2de4661ED88A30C99A7a944
 export const POLYGON_USDC_DECIMALS = 6;
 
 // Core trading contracts
+export const POLYMARKET_POSITION_MANAGER: Address = '0x006F54F7f9A22e0000CC2AB60031000000ae9fEF';
+export const POLYMARKET_ROUTER: Address = '0x12121212006e4CD160D18e3f00711DA5c3372600';
+export const POLYMARKET_EXCHANGE_V3: Address = '0xe3333700cA9d93003F00f0F71f8515005F6c00Aa';
 export const POLYMARKET_CTF_ADDRESS: Address = '0x4D97DCd97eC945f40cF65F87097ACe5EA0476045';
 export const POLYMARKET_CTF_EXCHANGE_ADDRESS: Address = '0xE111180000d2663C0091e4f400237545B87B996B';
 export const POLYMARKET_NEG_RISK_CTF_EXCHANGE_ADDRESS: Address = '0xe2222d279d744050d28e00520010520000310F59';
@@ -41,8 +44,8 @@ export const POLYMARKET_SIGNING_PROXY_URL = `${RAINBOW_POLYMARKET_PROXY_URL}/sig
 // const POLYMARKET_CLOB_URL_PREPROD = 'https://clob-preprod-int-v2.polymarket.com';
 const POLYMARKET_CLOB_URL_PROD = 'https://clob.polymarket.com';
 
-//  const POLYMARKET_DATA_API_URL_PREPROD = 'https://data-api-preprod-int.polymarket.com';
-const POLYMARKET_DATA_API_URL_PROD = 'https://data-api.polymarket.com';
+//  const POLYMARKET_DATA_API_URL_PREPROD = 'https://data-api-preprod-int.polymarket.com/v2';
+const POLYMARKET_DATA_API_URL_PROD = 'https://data-api.polymarket.com/v2';
 
 //  const POLYMARKET_GAMMA_API_URL_PREPROD = 'https://gamma-api-preprod-int.polymarket.com';
 const POLYMARKET_GAMMA_API_URL_PROD = 'https://gamma-api.polymarket.com';
@@ -51,9 +54,8 @@ export const POLYMARKET_GAMMA_API_URL = POLYMARKET_GAMMA_API_URL_PROD;
 export const POLYMARKET_DATA_API_URL = POLYMARKET_DATA_API_URL_PROD;
 export const POLYMARKET_CLOB_URL = POLYMARKET_CLOB_URL_PROD;
 
-export const POLYMARKET_SPORTS_WS_URL = 'wss://sports-api.polymarket.com/ws';
-
 export const POLYMARKET_RAINBOW_FEE_RECIPIENT_ADDRESS: Address = '0x757758506d6a4F8a433F8BECaFd52545f9Cb050a';
+export const POLYMARKET_BUILDER_CODE = '0xabce5abdc189cba6fb85edb9170e3e6e41607e946b06d112b7f87e2f2977020c';
 
 export const BUILDER_CONFIG = new BuilderConfig({
   remoteBuilderConfig: { url: POLYMARKET_SIGNING_PROXY_URL, token: PLATFORM_API_KEY },
@@ -89,7 +91,6 @@ export const POLYMARKET_SPORTS_MARKET_TYPE = {
 } as const;
 
 export const DEFAULT_CATEGORY_KEY = 'trending';
-export const DEFAULT_SPORTS_LEAGUE_KEY = 'all' as const;
 export const CATEGORIES = {
   trending: {
     label: 'Trending',

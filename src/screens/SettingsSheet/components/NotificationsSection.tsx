@@ -1,17 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Alert, Linking, Switch } from 'react-native';
 
 import { useNetInfo } from '@react-native-community/netinfo';
 import { useFocusEffect } from '@react-navigation/native';
+import { useListen } from '@storesjs/stores';
 import { checkNotifications, RESULTS } from 'react-native-permissions';
 
 import { Box } from '@/design-system';
+import { abbreviateAddress } from '@/features/address/core/formatAddress';
 import { type RainbowAccount } from '@/features/wallet/types';
 import { isTestnetChain } from '@/handlers/web3';
 import { removeFirstEmojiFromString, returnStringFirstEmoji } from '@/helpers/emojiHandler';
 import WalletTypes from '@/helpers/walletTypes';
 import useAccountSettings from '@/hooks/useAccountSettings';
-import useAppState from '@/hooks/useAppState';
 import * as i18n from '@/languages';
 import { useNavigation } from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
@@ -28,16 +29,16 @@ import {
 } from '@/notifications/settings/types';
 import { showNotificationSubscriptionErrorAlert, showOfflineAlert } from '@/screens/SettingsSheet/components/notificationAlerts';
 import { SettingsLoadingIndicator } from '@/screens/SettingsSheet/components/SettingsLoadingIndicator';
+import { useAppStateStore } from '@/state/appState/appStateStore';
 import { useWallets, useWalletsStore } from '@/state/wallets/walletsStore';
-import abbreviations from '@/utils/abbreviations';
-import deviceUtils from '@/utils/deviceUtils';
+import { deviceUtils } from '@/utils/deviceUtils';
 import profileUtils from '@/utils/profileUtils';
 
 import { ContactAvatar } from '../../../components/contacts';
 import ImageAvatar from '../../../components/contacts/ImageAvatar';
-import Menu from './Menu';
-import MenuContainer from './MenuContainer';
-import MenuItem from './MenuItem';
+import { Menu } from './Menu';
+import { MenuContainer } from './MenuContainer';
+import { MenuItem } from './MenuItem';
 
 type WalletRowProps = {
   ens: string;
@@ -97,7 +98,7 @@ const WalletRow = ({ ens, groupOff, isTestnet, loading, notificationSettings, wa
   const notificationSetting = notificationSettings?.find((x: WalletNotificationSettings) => x.address === wallet.address);
   const cleanedUpLabel = useMemo(() => removeFirstEmojiFromString(wallet.label), [wallet.label]);
 
-  const displayAddress = useMemo(() => abbreviations.address(wallet.address, 4, 6), [wallet.address]);
+  const displayAddress = useMemo(() => abbreviateAddress(wallet.address, 4, 6), [wallet.address]);
   const walletName = cleanedUpLabel || ens || displayAddress || '';
 
   const navigateToWalletSettings = useCallback(
@@ -156,8 +157,7 @@ const WalletRow = ({ ens, groupOff, isTestnet, loading, notificationSettings, wa
   );
 };
 
-const NotificationsSection = () => {
-  const { justBecameActive } = useAppState();
+export const NotificationsSection = () => {
   const { navigate } = useNavigation();
   const { chainId } = useAccountSettings();
   const isTestnet = isTestnetChain({ chainId });
@@ -290,15 +290,14 @@ const NotificationsSection = () => {
     }
   }, [openSystemSettings]);
 
-  const checkPermissions = useCallback(async () => {
-    checkNotifications().then(({ status }) => {
-      setPermissionStatus(status);
-    });
-  }, []);
-
-  useEffect(() => {
-    checkPermissions();
-  }, [checkPermissions, justBecameActive]);
+  useListen(
+    useAppStateStore,
+    s => s === 'active',
+    isActive => {
+      if (isActive) checkNotifications().then(({ status }) => setPermissionStatus(status));
+    },
+    { fireImmediately: true }
+  );
 
   return (
     <Box>
@@ -409,5 +408,3 @@ const NotificationsSection = () => {
     </Box>
   );
 };
-
-export default NotificationsSection;

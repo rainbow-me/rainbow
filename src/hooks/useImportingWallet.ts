@@ -2,18 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { InteractionManager, Keyboard, Platform, type TextInput } from 'react-native';
 
 import { useDispatch } from 'react-redux';
+import { getAddress } from 'viem';
 
 import { analytics } from '@/analytics';
 import { IS_TEST } from '@/env';
-import { isValidAddress, looksLikeAddress } from '@/features/address/core/address';
-import { isENSAddressFormat, isUnstoppableAddressFormat } from '@/features/address/core/domainFormat';
+import { getNameService, isValidAddress, isValidAddressOrDomainFormat, looksLikeAddress } from '@/features/address/core/address';
+import { resolveNameOrAddress } from '@/features/address/data/resolveAddress';
 import { backupsStore } from '@/features/backup/stores/backupsStore';
 import { PROFILES } from '@/features/config/constants/experimental';
 import { useExperimentalFlag } from '@/features/config/hooks/experimentalHooks';
-import { fetchENSAvatar } from '@/features/ens/hooks/useENSAvatar';
-import { fetchReverseRecord } from '@/features/ens/utils/handlers';
+import { useEnsImageStore } from '@/features/ens/data/stores/imageStore';
+import { useEnsNameStore } from '@/features/ens/data/useEnsNameStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { getProvider, isValidBluetoothDeviceId, resolveUnstoppableDomain } from '@/handlers/web3';
+import { isValidBluetoothDeviceId } from '@/handlers/web3';
 import { WrappedAlert as Alert } from '@/helpers/alert';
 import { isValidWallet } from '@/helpers/validators';
 import WalletBackupStepTypes from '@/helpers/walletBackupStepTypes';
@@ -140,13 +141,18 @@ export default function useImportingWallet({
       const input = sanitizeSeedPhrase(seedPhrase || forceAddress);
       let name: string | null = null;
 
-      // Validate ENS
-      if (isENSAddressFormat(input)) {
+      const nameService = getNameService(input);
+
+      if (nameService === 'ens') {
         try {
-          const provider = getProvider({ chainId: ChainId.mainnet });
           const [address, avatar] = await Promise.all([
-            provider.resolveName(input),
-            !avatarUrl && profilesEnabled && fetchENSAvatar(input, { swallowError: true }),
+            resolveNameOrAddress(input, ChainId.mainnet),
+            !avatarUrl &&
+              profilesEnabled &&
+              useEnsImageStore
+                .getState()
+                .load({ name: input, field: 'avatar' })
+                .catch(() => null),
           ]);
           if (!address) {
             setBusy(false);
@@ -156,7 +162,7 @@ export default function useImportingWallet({
           setResolvedAddress(address);
           name = input;
 
-          const finalAvatarUrl = avatarUrl || (avatar && avatar?.imageUrl);
+          const finalAvatarUrl = avatarUrl || avatar;
           setBusy(false);
 
           if (type === 'watch') {
@@ -176,10 +182,9 @@ export default function useImportingWallet({
           Alert.alert(i18n.t(i18n.l.wallet.sorry_cannot_add_ens));
           return;
         }
-        // Look up ENS for 0x address
-      } else if (isUnstoppableAddressFormat(input)) {
+      } else if (nameService === 'unstoppable') {
         try {
-          const address = await resolveUnstoppableDomain(input);
+          const address = await resolveNameOrAddress(input, ChainId.mainnet);
           if (!address) {
             setBusy(false);
             Alert.alert(i18n.t(i18n.l.wallet.invalid_unstoppable_name));
@@ -208,19 +213,28 @@ export default function useImportingWallet({
         }
       } else if (isValidAddress(input)) {
         let finalAvatarUrl: string | null | undefined = avatarUrl;
-        let ens: string = input;
+        let ens: string | null = input;
         try {
-          ens = await fetchReverseRecord(input);
+          ens = await useEnsNameStore
+            .getState()
+            .load(getAddress(input))
+            .then(
+              name => name ?? null,
+              () => null
+            );
           if (ens && ens !== input) {
             name = ens;
             if (!avatarUrl && profilesEnabled) {
-              const avatar = await fetchENSAvatar(name, { swallowError: true });
-              finalAvatarUrl = avatar?.imageUrl;
+              const avatar = await useEnsImageStore
+                .getState()
+                .load({ name, field: 'avatar' })
+                .catch(() => null);
+              finalAvatarUrl = avatar;
             }
           }
 
           analytics.track(analytics.event.showWalletProfileModalForReadOnlyWallet, {
-            ens,
+            ens: ens ?? input,
             input,
           });
         } catch (e) {
@@ -231,7 +245,7 @@ export default function useImportingWallet({
 
         if (type === 'watch') {
           analytics.track(analytics.event.watchWallet, {
-            addressOrEnsName: ens,
+            addressOrEnsName: ens ?? input,
             address: input,
           });
         }
@@ -253,15 +267,19 @@ export default function useImportingWallet({
             return null;
           }
 
-          const ens = await fetchReverseRecord(walletResult.address);
+          const ens = await useEnsNameStore
+            .getState()
+            .load(getAddress(walletResult.address))
+            .catch(() => null);
           let finalAvatarUrl: string | null | undefined = avatarUrl;
           if (ens && ens !== input) {
             name = ens;
             if (!finalAvatarUrl && profilesEnabled) {
-              const avatar = await fetchENSAvatar(name, {
-                swallowError: true,
-              });
-              finalAvatarUrl = avatar?.imageUrl;
+              const avatar = await useEnsImageStore
+                .getState()
+                .load({ name, field: 'avatar' })
+                .catch(() => null);
+              finalAvatarUrl = avatar;
             }
           }
 
@@ -269,7 +287,7 @@ export default function useImportingWallet({
 
           if (type === 'watch') {
             analytics.track(analytics.event.watchWallet, {
-              addressOrEnsName: ens,
+              addressOrEnsName: ens ?? input,
               address: input,
             });
           }
@@ -321,13 +339,7 @@ export default function useImportingWallet({
         if (
           flowContext === 'in_app' &&
           backupProvider === walletBackupTypes.cloud &&
-          !(
-            IS_TEST ||
-            isENSAddressFormat(input) ||
-            isUnstoppableAddressFormat(input) ||
-            isValidAddress(input) ||
-            isValidBluetoothDeviceId(input)
-          )
+          !(IS_TEST || isValidAddressOrDomainFormat(input) || isValidBluetoothDeviceId(input))
         ) {
           Navigation.handleAction(Routes.BACKUP_SHEET, {
             step: WalletBackupStepTypes.backup_prompt_cloud,

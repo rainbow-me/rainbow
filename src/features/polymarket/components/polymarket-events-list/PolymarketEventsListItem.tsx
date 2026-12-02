@@ -4,8 +4,8 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { getColorValueForThemeWorklet } from '@/__swaps__/utils/swaps';
-import ButtonPressAnimation from '@/components/animations/ButtonPressAnimation';
-import ShimmerAnimation from '@/components/animations/ShimmerAnimation';
+import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
+import { ShimmerAnimation } from '@/components/animations/ShimmerAnimation';
 import { GradientBorderView } from '@/components/gradient-border/GradientBorderView';
 import ImgixImage from '@/components/images/ImgixImage';
 import { LiveTokenText } from '@/components/live-token-text/LiveTokenText';
@@ -17,7 +17,8 @@ import { POLYMARKET_SPORTS_MARKET_TYPE } from '@/features/polymarket/constants';
 //   usePolymarketRecommendationsStore,
 // } from '@/features/polymarket/stores/polymarketRecommendationsStore';
 import { type PolymarketEvent, type PolymarketMarket } from '@/features/polymarket/types/polymarket-event';
-import { formatOdds } from '@/features/polymarket/utils/sportsEventBetData';
+import { formatOdds } from '@/features/polymarket/utils/formatOdds';
+import { isActivePolymarketMarket } from '@/features/polymarket/utils/marketProtocol';
 import { roundWorklet, toPercentageWorklet } from '@/framework/core/safeMath';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
@@ -134,10 +135,10 @@ export const PolymarketEventsListItem = memo(function PolymarketEventsListItem({
               />
               <View style={styles.row}>
                 <LiveTokenText
-                  autoSubscriptionEnabled={false}
                   color={colors.textColor}
-                  initialValue={markets[0].odds}
-                  selector={token => formatOdds(token.price)}
+                  fallback={markets[0].odds}
+                  format={formatOdds}
+                  autoSubscribe={false}
                   size="13pt"
                   tokenId={markets[0].tokenId ?? ''}
                   weight="heavy"
@@ -154,10 +155,10 @@ export const PolymarketEventsListItem = memo(function PolymarketEventsListItem({
               {markets[1] ? (
                 <View style={styles.row}>
                   <LiveTokenText
-                    autoSubscriptionEnabled={false}
                     color={colors.textColor}
-                    initialValue={markets[1].odds}
-                    selector={token => formatOdds(token.price)}
+                    fallback={markets[1].odds}
+                    format={formatOdds}
+                    autoSubscribe={false}
                     size="13pt"
                     tokenId={markets[1].tokenId ?? ''}
                     weight="heavy"
@@ -219,7 +220,7 @@ type PolymarketEventsListOutcome = {
  * truth shared by the card render and the live-odds subscription so they can't drift.
  */
 export function getPolymarketEventsListOutcomes(event: PolymarketEvent): PolymarketEventsListOutcome[] {
-  const activeMarkets = event.markets.filter(m => m.active && !m.closed);
+  const activeMarkets = event.markets.filter(isActivePolymarketMarket);
   const firstMarket = activeMarkets[0];
   const isGame =
     firstMarket &&
@@ -263,19 +264,8 @@ export function getPolymarketEventsListOutcomes(event: PolymarketEvent): Polymar
   }));
 }
 
-/**
- * Token ids for the outcomes this list item renders. Derived from the SAME selection
- * as the render, so subscribed == rendered by construction.
- */
-export function getPolymarketEventsListTokenIds(event: PolymarketEvent): string[] {
-  const tokenIds = getPolymarketEventsListOutcomes(event)
-    .map(outcome => outcome.tokenId)
-    .filter((tokenId): tokenId is string => Boolean(tokenId));
-  return Array.from(new Set(tokenIds));
-}
-
 function navigateToEvent(event: PolymarketEvent): void {
-  Navigation.handleAction(Routes.POLYMARKET_EVENT_SCREEN, { event, eventId: event.id });
+  Navigation.handleAction(Routes.POLYMARKET_EVENT_SCREEN, { eventId: event.id, eventSlug: event.slug, event });
 }
 
 function calculateOddsPrice(market: PolymarketMarket): number {

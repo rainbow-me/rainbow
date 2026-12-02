@@ -81,20 +81,6 @@ query getRewardsDataForWallet($address: String!) {
   }
 }
 
-query reverseResolveENSProfile($chainID: Int!, $address: String!, $fields: [String!]) {
-  reverseResolveENSProfile(chainID: $chainID, address: $address, fields: $fields) {
-    name
-    address
-    resolverAddress
-    reverseResolverAddress
-    chainID
-    fields {
-      key
-      value
-    }
-  }
-}
-
 query getdApp($shortName: String!, $url: String!, $status: Boolean!) {
   dApp(shortName: $shortName, url: $url) {
     name
@@ -338,11 +324,24 @@ query externalToken($address: String!, $chainId: Int!, $currency: String) {
       value
     }
     symbol
+    type
   }
 }
 
 query tokenMetadata($address: String!, $chainId: Int!, $currency: String) {
   token(address: $address, chainID: $chainId, currency: $currency) {
+    asset {
+      assetClass
+      issuer {
+        name
+        iconUrl
+      }
+      underlyingAsset {
+        name
+        ticker
+        iconUrl
+      }
+    }
     circulatingSupply
     colors {
       ...TokenColorsFragment
@@ -473,129 +472,6 @@ query marketStats($chainID: Int!, $address: String!) {
         buyers
         sellers
         priceChangePct
-      }
-    }
-  }
-}
-
-query kingOfTheHill($currency: String) {
-  kingOfTheHill(currency: $currency) {
-    current {
-      token {
-        chainId
-        address
-        decimals
-        name
-        symbol
-        iconUrl
-        colors {
-          primary
-          fallback
-          shadow
-        }
-        marketData {
-          marketCapFDV
-          volume24h
-          holders
-        }
-        marketCap
-        volume1d
-        price {
-          value
-          relativeChange24h
-        }
-        rainbowTokenDetails {
-          onchainData {
-            creatorAddress
-          }
-        }
-      }
-      window {
-        start
-        end
-        durationSeconds
-        interval
-        secondsRemaining
-        isActive
-      }
-      rankingDetails {
-        rankingCriteria
-        rankingCriteriaDesc
-        windowTradingVolume
-        lastUpdated
-      }
-    }
-    lastWinner {
-      token {
-        chainId
-        address
-        decimals
-        name
-        symbol
-        iconUrl
-        colors {
-          primary
-          fallback
-          shadow
-        }
-        marketData {
-          marketCapFDV
-          volume24h
-          holders
-        }
-        marketCap
-        volume1d
-        price {
-          value
-          relativeChange24h
-        }
-      }
-      window {
-        start
-        end
-        durationSeconds
-        interval
-        secondsRemaining
-        isActive
-      }
-      rankingDetails {
-        rankingCriteria
-        rankingCriteriaDesc
-        windowTradingVolume
-        lastUpdated
-      }
-    }
-  }
-  kingOfTheHillLeaderBoard(currency: $currency) {
-    window {
-      start
-      end
-      durationSeconds
-      interval
-      secondsRemaining
-      isActive
-    }
-    rankings {
-      rank
-      windowTradingVolume
-      token {
-        chainId
-        address
-        decimals
-        name
-        symbol
-        iconUrl
-        colors {
-          primary
-          fallback
-          shadow
-        }
-        marketCap
-        volume1d
-        price {
-          value
-          relativeChange24h
-        }
       }
     }
   }

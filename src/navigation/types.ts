@@ -28,6 +28,8 @@ import { type HlTrade, type PerpMarket, type PerpsPosition, type TriggerOrderSou
 import { type PolymarketPosition } from '@/features/polymarket/types';
 import { type PolymarketEvent, type PolymarketMarket, type PolymarketMarketEvent } from '@/features/polymarket/types/polymarket-event';
 import { type RainbowPosition } from '@/features/positions/types';
+import { type PolymarketOutcome } from '@/features/sports/core/generated/external/sports/payload';
+import { type SpotPnlSheetEntryPoint, type WalletTokenTrades } from '@/features/spot-pnl/core/spotPnl';
 import { type Checkbox } from '@/features/transfer/screens/SendConfirmationSheet';
 import { type WalletconnectApprovalSheetRouteParams, type WalletconnectResultType } from '@/features/wallet-connect/types';
 import { type RainbowWallet } from '@/features/wallet/types';
@@ -42,6 +44,8 @@ import { type WalletNotificationSettings } from '@/notifications/settings/types'
 import { type Contact } from '@/redux/contacts';
 import { type Claimable, type RainbowClaimable } from '@/resources/addys/claimables/types';
 import { type ExpandedSheetParamAsset } from '@/screens/expandedAssetSheet/context/ExpandedAssetSheetContext';
+import { type InfoTextPart } from '@/screens/expandedAssetSheet/utils/assetClassification';
+import { type ResponseByTheme } from '@/theme/types';
 import { type AreAllKeysOptional, type ExtractOptionalKeys } from '@/types/objects';
 
 export type PortalSheetProps = {
@@ -425,7 +429,6 @@ type ParamsByRoute = {
   };
   [Routes.TRANSACTION_DETAILS]: {
     transaction: RainbowTransaction;
-    longFormHeight?: number;
   };
   [Routes.REGISTER_ENS_NAVIGATOR]: {
     ensName?: string;
@@ -444,7 +447,6 @@ type ParamsByRoute = {
     onClose?: () => void;
   };
   [Routes.APP_ICON_UNLOCK_SHEET]: {
-    longFormHeight?: number;
     appIconKey: UnlockableAppIconKey;
   };
   [Routes.CUSTOM_GAS_SHEET]: {
@@ -684,10 +686,9 @@ type ParamsByRoute = {
   [Routes.PERPS_TRADE_DETAILS_SHEET]: {
     trade: HlTrade;
   };
-  [Routes.POLYMARKET_EVENT_SCREEN]: {
-    eventId: string;
-    event: PolymarketMarketEvent | PolymarketEvent;
-  };
+  [Routes.POLYMARKET_EVENT_SCREEN]:
+    | { gameId: string }
+    | { eventId: string; eventSlug: string; event?: PolymarketMarketEvent | PolymarketEvent };
   [Routes.POLYMARKET_MANAGE_POSITION_SHEET]: {
     position: PolymarketPosition;
   };
@@ -699,15 +700,16 @@ type ParamsByRoute = {
     event: PolymarketMarketEvent | PolymarketEvent;
   };
   [Routes.POLYMARKET_NEW_POSITION_SHEET]: {
-    market: PolymarketMarket;
-    outcomeIndex: number;
-    outcomeColor: string;
-    event: PolymarketMarketEvent | PolymarketEvent;
-    fromRoute:
-      | typeof Routes.POLYMARKET_EVENT_SCREEN
-      | typeof Routes.POLYMARKET_MARKET_SHEET
-      | typeof Routes.POLYMARKET_BROWSE_EVENTS_SCREEN;
-  };
+    fromRoute: Route;
+    accentColor: ResponseByTheme<string>;
+  } & (
+    | { outcome: PolymarketOutcome }
+    | {
+        market: PolymarketMarket;
+        outcomeIndex: number;
+        event: PolymarketMarketEvent | PolymarketEvent;
+      }
+  );
   [Routes.POLYMARKET_MARKET_DESCRIPTION_SHEET]: {
     description: string;
   };
@@ -715,10 +717,8 @@ type ParamsByRoute = {
     onDismiss?: () => void;
   };
   [Routes.POLYMARKET_NAVIGATOR]: {
-    // Deep-link intent: which inner tab to open, with a monotonic key so repeated
-    // requests to the same route still re-trigger the navigator's route effect.
-    initialRoute?: PolymarketRoute;
-    routeRequestKey?: number;
+    // Changes on every inner-tab request, so an already-open navigator scrolls Browse back to the top.
+    scrollBrowseToTopKey?: number;
   };
   [Routes.RNBW_REWARDS_CLAIM_SHEET]: undefined;
   [Routes.RNBW_REWARDS_ESTIMATE_SHEET]: {
@@ -727,6 +727,26 @@ type ParamsByRoute = {
   [Routes.RNBW_STAKING_LEARN_SCREEN]: undefined;
   [Routes.RNBW_STAKING_SCREEN]: undefined;
   [Routes.RNBW_UNSTAKE_SHEET]: undefined;
+  [Routes.ASSET_TYPE_INFO_SHEET]: {
+    title: string;
+    infoText: InfoTextPart[];
+    tokenName: string;
+    iconUrl: string | undefined;
+    symbol: string;
+    chainId: ChainId;
+    accentColor: string;
+  };
+  [Routes.SPOT_PNL_SHEET]: {
+    address: string;
+    chainId: ChainId;
+    /** Defaults to the selected wallet. */
+    walletAddress?: string;
+    /** The wallet's ENS name when already resolved, shown for wallets that are not the user's. */
+    ensName?: string;
+    /** The wallet's trades when already fetched, shown instead of fetching them. Ignored for the selected wallet, whose balance they could predate. */
+    trades?: WalletTokenTrades;
+    entryPoint: SpotPnlSheetEntryPoint;
+  };
   [Routes.REVOKE_DELEGATION_PANEL]: {
     address: Address;
     delegationsToRevoke: Array<{
