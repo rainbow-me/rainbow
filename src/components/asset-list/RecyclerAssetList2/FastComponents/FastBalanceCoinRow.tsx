@@ -114,7 +114,7 @@ const MemoizedBalanceCoinRow = React.memo(
           <View style={[sx.container]}>
             <View style={sx.iconContainer}>
               <RainbowCoinIcon
-                icon={item?.icon_url}
+                icon={item?.underlyingStock?.iconUrl ?? item?.icon_url}
                 chainId={chainId}
                 symbol={item?.symbol || ''}
                 color={item?.colors?.primary || item?.colors?.fallback || undefined}
