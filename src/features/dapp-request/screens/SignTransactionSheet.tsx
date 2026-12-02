@@ -1,11 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Image, InteractionManager, PixelRatio, Platform, ScrollView } from 'react-native';
 
 import { isAddress } from '@ethersproject/address';
 import { type Transaction } from '@ethersproject/transactions';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { toChecksumAddress } from 'ethereumjs-util';
-import { AnimatePresence, MotiView } from 'moti';
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { type Address } from 'viem';
@@ -18,16 +17,15 @@ import {
   EXPANDED_CARD_BOTTOM_INSET,
   GAS_BUTTON_SPACE,
   infoForEventType,
-  motiTimingConfig,
   SCREEN_BOTTOM_INSET,
   SCREEN_FOR_REQUEST_SOURCE,
 } from '@/components/Transactions/constants';
 import { VerifiedBadge } from '@/components/Transactions/TransactionIcons';
 import { Bleed, Box, Columns, globalColors, Inline, Inset, Stack, Text, useBackgroundColor, useForegroundColor } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
-import { type ParsedAddressAsset } from '@/entities/tokens';
 import { TransactionStatus, type NewTransaction } from '@/entities/transactions';
 import { SigningQueryProvider } from '@/features/dapp-request/ui/SigningQueryProvider';
+import { useSigningBalance } from '@/features/dapp-request/ui/useSigningBalance';
 import { useSigningDapp } from '@/features/dapp-request/ui/useSigningDapp';
 import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import { useCalculateGasLimit } from '@/features/gas/hooks/useCalculateGasLimit';
@@ -55,13 +53,11 @@ import { switchWallet } from '@/state/wallets/switchWallet';
 import { getAccountProfileInfo, getWalletWithAccount, useAccountAddress, useWallets } from '@/state/wallets/walletsStore';
 import { useTheme } from '@/theme/ThemeContext';
 import { deviceUtils } from '@/utils/deviceUtils';
-import ethereumUtils from '@/utils/ethereumUtils';
 
 import { RequestDetailsCard } from '../components/RequestDetailsCard';
 import { RequestSimulationCard, type SimulationUnavailableReason } from '../components/RequestSimulationCard';
 import { SignedMessageCard } from '../components/SignedMessageCard';
 import { useConfirmTransaction } from '../hooks/useConfirmTransaction';
-import { useHasEnoughBalance } from '../hooks/useHasEnoughBalance';
 import { useNonceForDisplay } from '../hooks/useNonceForDisplay';
 import { useTransactionSubmission } from '../hooks/useSubmitTransaction';
 import { useTransactionSetup } from '../hooks/useTransactionSetup';
@@ -86,53 +82,6 @@ type SignTransactionSheetParams = {
 };
 
 export type SignTransactionSheetRouteProp = RouteProp<{ SignTransactionSheet: SignTransactionSheetParams }, 'SignTransactionSheet'>;
-
-// Render the cached native asset balance, fetch async, and re-render if balance changes
-// This re-fetch helps in wallet switching scenarios where balances could be stale
-const useOptimisticNativeAssetBalance = (chainId: ChainId, address: string): ParsedAddressAsset | undefined => {
-  const [nativeAsset, setNativeAsset] = useState<ParsedAddressAsset | undefined>(() => {
-    return ethereumUtils.getNetworkNativeAsset({ chainId, address });
-  });
-
-  const accountSelectionKey = `${chainId}_${address}`;
-  const selectedAccount = useRef(accountSelectionKey);
-
-  const setNativeAssetIfChanged = (selectionKey: string, asset?: ParsedAddressAsset) => {
-    // bail on late async response from prior account/chain selection
-    if (selectionKey !== accountSelectionKey) {
-      return;
-    }
-
-    setNativeAsset(prev => {
-      if (selectedAccount.current !== selectionKey) {
-        selectedAccount.current = selectionKey;
-        return asset;
-      } else if (!prev && asset) {
-        return asset;
-      } else if (prev && !asset) {
-        return asset;
-      } else if (prev && asset) {
-        const tokenChanged = prev.chainId !== asset.chainId || prev.address !== asset.address;
-        const balanceChanged = prev.balance?.amount !== asset.balance?.amount;
-        if (tokenChanged || balanceChanged) return asset;
-      }
-      return prev;
-    });
-  };
-
-  useEffect(() => {
-    const cachedAsset = ethereumUtils.getNetworkNativeAsset({ chainId, address });
-    setNativeAssetIfChanged(accountSelectionKey, cachedAsset);
-
-    // lazy async network fetch to refresh asset balance
-    (async () => {
-      const fetchedAsset = await ethereumUtils.getNativeAssetForNetwork({ chainId, address });
-      setNativeAssetIfChanged(accountSelectionKey, fetchedAsset);
-    })();
-  }, [chainId, address, accountSelectionKey]);
-
-  return nativeAsset;
-};
 
 export function SignTransactionSheet() {
   return (
@@ -169,9 +118,6 @@ function SigningRequest() {
   // Native asset metadata for UI (decoupled from wallet asset balance)
   const nativeAsset = useBackendNetworksStore.getState().getChainsNativeAsset()[chainId];
 
-  // Native asset balance reactive to wallet switching
-  const nativeAssetBalance = useOptimisticNativeAssetBalance(chainId, addressToUse);
-
   const isMessageRequest = isMessageDisplayType(transactionDetails.payload.method);
   const isPersonalSignRequest = isPersonalSign(transactionDetails.payload.method);
 
@@ -197,7 +143,16 @@ function SigningRequest() {
         };
   }, [isMessageRequest, transactionDetails?.displayDetails?.request, nativeAsset]);
 
-  const { gasLimit, isValidGas, startPollingGasFees, stopPollingGasFees, updateTxFee, selectedGasFee, gasFeeParamsBySpeed } = useGas({
+  const {
+    chainId: gasChainId,
+    gasLimit,
+    isValidGas,
+    startPollingGasFees,
+    stopPollingGasFees,
+    updateTxFee,
+    selectedGasFee,
+    gasFeeParamsBySpeed,
+  } = useGas({
     enableTracking: true,
   });
 
@@ -209,12 +164,16 @@ function SigningRequest() {
     source,
   });
 
-  const { isBalanceEnough } = useHasEnoughBalance({
-    isMessageRequest,
-    nativeAssetBalance,
+  const {
+    asset: nativeAssetBalance,
+    sufficient: isBalanceEnough,
+    retry: retryBalance,
+  } = useSigningBalance({
+    address: addressToUse,
     chainId,
-    selectedGasFee,
-    req,
+    isMessage: isMessageRequest,
+    fee: gasChainId === chainId ? selectedGasFee.gasFee : undefined,
+    value: req?.value,
   });
 
   useCalculateGasLimit({
@@ -574,30 +533,26 @@ function SigningRequest() {
     source,
   });
 
-  const canPressConfirm = useMemo(() => {
-    if (isMessageRequest) {
-      return !isAuthorizing; // Only check authorization state for message requests
-    }
-
-    // We navigate to add cash sheet to top up balance so default this to true
-    if (!isBalanceEnough) {
-      return true;
-    }
-
-    return !isAuthorizing && !!chainId && !!selectedGasFee?.gasFee?.estimatedFee;
-  }, [isAuthorizing, isMessageRequest, isBalanceEnough, chainId, selectedGasFee?.gasFee?.estimatedFee]);
+  const canPressConfirm =
+    !isAuthorizing &&
+    (isMessageRequest ||
+      !!retryBalance ||
+      isBalanceEnough === false ||
+      (isBalanceEnough === true && !!selectedGasFee.gasFee?.estimatedFee));
 
   const primaryActionButtonLabel = useMemo(() => {
     if (isAuthorizing) {
       return i18n.t(i18n.l.walletconnect.simulation.buttons.confirming);
     }
 
-    if (!txSimulationLoading && isBalanceEnough === false) {
+    if (retryBalance) return i18n.t(i18n.l.walletconnect.simulation.buttons.check_balance);
+
+    if (isBalanceEnough === false) {
       return i18n.t(i18n.l.walletconnect.simulation.buttons.buy_native_token, { symbol: nativeAsset.symbol });
     }
 
     return i18n.t(i18n.l.walletconnect.simulation.buttons.confirm);
-  }, [isAuthorizing, txSimulationLoading, isBalanceEnough, nativeAsset.symbol]);
+  }, [isAuthorizing, isBalanceEnough, nativeAsset.symbol, retryBalance]);
 
   const primaryActionButtonColor = useMemo(() => {
     let color = colors.appleBlue;
@@ -749,25 +704,17 @@ function SigningRequest() {
                           </Text>
                         ) : (
                           <Box style={{ height: 9 }}>
-                            <AnimatePresence>
-                              {!!chainId && (nativeAssetBalance || nativeAsset) && (
-                                <MotiView animate={{ opacity: 1 }} from={{ opacity: 0 }} transition={{ opacity: motiTimingConfig }}>
-                                  <Inline alignVertical="center" space={{ custom: 5 }} wrap={false}>
-                                    <Bleed vertical="4px">
-                                      <ChainImage chainId={chainId} size={12} position="relative" />
-                                    </Bleed>
-                                    <Text color="labelQuaternary" size="13pt" weight="semibold">
-                                      {`${nativeAssetBalance?.balance?.display || `0 ${nativeAsset.symbol}`} ${i18n.t(
-                                        i18n.l.walletconnect.simulation.profile_section.on_network,
-                                        {
-                                          network: useBackendNetworksStore.getState().getChainsName()[chainId],
-                                        }
-                                      )}`}
-                                    </Text>
-                                  </Inline>
-                                </MotiView>
-                              )}
-                            </AnimatePresence>
+                            <Inline alignVertical="center" space={{ custom: 5 }} wrap={false}>
+                              <Bleed vertical="4px">
+                                <ChainImage chainId={chainId} size={12} position="relative" />
+                              </Bleed>
+                              <Text color="labelQuaternary" size="13pt" weight="semibold">
+                                {nativeAssetBalance?.balance?.display ?? `— ${nativeAsset.symbol}`}{' '}
+                                {i18n.t(i18n.l.walletconnect.simulation.profile_section.on_network, {
+                                  network: useBackendNetworksStore.getState().getChainsName()[chainId],
+                                })}
+                              </Text>
+                            </Inline>
                           </Box>
                         )}
                       </Stack>
@@ -789,7 +736,7 @@ function SigningRequest() {
                     testID="sign-transaction"
                     label={primaryActionButtonLabel}
                     newShadows
-                    onPress={submitFn}
+                    onPress={retryBalance ?? submitFn}
                     disabled={!canPressConfirm}
                     size="big"
                     weight="heavy"

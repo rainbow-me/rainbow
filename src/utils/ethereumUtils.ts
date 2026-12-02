@@ -33,6 +33,7 @@ import {
 import { userAssetsActions, useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { getAccountAddress } from '@/state/wallets/walletsStore';
+import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 import { openInBrowser } from '@/utils/openInBrowser';
 
 /**
@@ -69,24 +70,18 @@ export const getAddressAndChainIdFromUniqueId = (uniqueId: string): { address: A
 };
 
 /**
- * Synchronously get native asset from cache. Fast but may return stale/missing data.
- * @param chainId - The chain to get native asset for
- * @param address - Optional wallet address (defaults to global selected wallet)
- * @returns Cached native asset or undefined if not in store
+ * Reads the selected wallet's native asset. A different account is a cache miss.
  */
-const getNetworkNativeAsset = ({ chainId, address }: { chainId: ChainId; address?: EthereumAddress }) => {
+function getNetworkNativeAsset({ chainId, address }: { chainId: ChainId; address?: EthereumAddress }): ParsedAddressAsset | undefined {
+  if (address !== undefined && (!address || !isLowerCaseMatch(address, getAccountAddress()))) return;
+
   const nativeAsset = useBackendNetworksStore.getState().getChainsNativeAsset()[chainId];
-  if (!nativeAsset) return;
-  const nativeAssetUniqueId = getUniqueId(nativeAsset.address, chainId);
-  return getAccountAsset(nativeAssetUniqueId, address);
-};
+  if (nativeAsset) return getAccountAsset(getUniqueId(nativeAsset.address, chainId));
+}
 
 /**
- * Asynchronously get native asset with fresh balance. Accurate but slower.
- * Falls back to external API + blockchain if cache miss or different wallet.
- * @param chainId - The chain to get native asset for
- * @param address - Optional wallet address (defaults to global selected wallet)
- * @returns Native asset with up-to-date balance from cache, API, or blockchain
+ * Uses holdings for the selected account, otherwise fetches the native asset
+ * and looks up the requested account's balance on-chain.
  */
 export const getNativeAssetForNetwork = async ({
   chainId,
@@ -95,14 +90,10 @@ export const getNativeAssetForNetwork = async ({
   chainId: ChainId;
   address?: EthereumAddress;
 }): Promise<ParsedAddressAsset | undefined> => {
-  const networkNativeAsset = getNetworkNativeAsset({ chainId });
-  const accountAddress = getAccountAddress();
-  const nativeCurrency = userAssetsStoreManager.getState().currency;
-  const differentWallet = address?.toLowerCase() !== accountAddress?.toLowerCase();
-  let nativeAsset = differentWallet ? undefined : networkNativeAsset;
+  let nativeAsset = address ? getNetworkNativeAsset({ chainId, address }) : undefined;
 
-  // If the asset is on a different wallet, or not available in this wallet
-  if (differentWallet || !nativeAsset) {
+  if (!nativeAsset) {
+    const nativeCurrency = userAssetsStoreManager.getState().currency;
     const chainNativeAsset = useBackendNetworksStore.getState().getChainsNativeAsset()[chainId];
     const mainnetAddress = chainNativeAsset?.address || ETH_ADDRESS;
     const nativeAssetAddress = chainNativeAsset.address as AddressOrEth;
