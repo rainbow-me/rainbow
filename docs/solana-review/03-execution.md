@@ -7,7 +7,7 @@ This layer adds execution services and tests, without exposing swap controls. Ex
 ## Reading order (25–35 minutes)
 
 1. `loadSolanaSigner.ts` authenticates and limits signer lifetime/cluster; its added lifecycle test covers signature, account changes and capability expiry.
-2. `mvpRoutes.ts`, `swap.ts` and `swapTypes.ts` define supported assets, amounts, fee reserve, minimum output and quote expiry checks; compare their tests. Existing fixed-route helper APIs remain for testing; the final layer exposes swaps through the normal swap flow.
+2. `swap.ts` and `swapTypes.ts` define the final selected-token descriptor API, exact amounts, sponsored Max, minimum output and quote expiry checks. Execution accepts Base ETH and arbitrary Solana descriptors from this layer onward; it has no token catalog or fixed test-route API. Test assets live in `core/__fixtures__/swapAssets.ts`; the final layer supplies search results and empty-query defaults.
 3. `mvpSdk.ts` isolates preview configuration/cache and retains bounded prepared messages for fee estimation; read configuration tests.
 4. `mvpTrades.ts` handles funds checks, exact prepared-object submission, sponsorship, source fees and uncertain outcomes; read its tests before reviewing success/error paths.
 5. `package.json`, `yarn.lock`, Metro and the preview tarball establish the build boundary. The preview bundle is built from Christian's `@christian/solana` revision `b9edb57d97affd8633ab0cf0d25f044957f59b76` ([SDK PR #14](https://github.com/rainbow-me/sdk/pull/14)), with package version `0.5.0-solana.b9edb57`. No SDK source patches are applied: upstream v3.2 permits and fee-payer checks supersede our diagnostic permit patch and source-fee guard.
@@ -23,8 +23,7 @@ Native bundle verification, device authentication, service availability and fund
 - `metro.config.js`
 - `package.json`
 - `rainbow-me-sdk-0.5.0-solana.b9edb57.tgz`
-- `src/features/solana/core/mvpRoutes.test.ts`
-- `src/features/solana/core/mvpRoutes.ts`
+- `src/features/solana/core/__fixtures__/swapAssets.ts`
 - `src/features/solana/core/swap.test.ts`
 - `src/features/solana/core/swap.ts`
 - `src/features/solana/data/mvpSdk.test.ts`
@@ -36,9 +35,9 @@ Native bundle verification, device authentication, service availability and fund
 - `src/features/wallet/data/solanaWallet.test.ts`
 - `yarn.lock`
 
-This guide and its listed 15 implementation/configuration/test files define this layer.
+This guide and its listed 14 implementation/configuration/test files define this layer.
 
-Validation: 158 wallet/balances/execution tests, TypeScript and dependency checks passed. Existing EVM swap tests also pass (149 tests) before presentation extraction.
+Descriptor-split validation: 165 wallet/balances/execution tests pass against the isolated PR3 tree. Persistence, recovery, signing and submission tests now call `prepareSwapTrade`; fixed-dollar and fixed-route-only tests are removed with their unused APIs. The full stack passes 347 Solana/wallet/EVM swap tests, changed-file ESLint and dependency checks. TypeScript is blocked by the existing ignored `src/config/debug.ts` missing `sportsApiBaseUrl`; native and funded-swap checks were not run.
 
 ## Preview bundle provenance
 
