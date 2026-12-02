@@ -21,7 +21,7 @@ import {
   type MvpRoute,
 } from '@/features/solana/core/mvpRoutes';
 import { SWAP_ASSETS, swapInputAmount, validateSwapReview, type SolanaSwapAssetId, type SwapAssetId } from '@/features/solana/core/swap';
-import { configureSolanaMvpSdk, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
+import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
 import { assertSolanaSource, getEnabledSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
 import { withSolanaSigner } from '@/features/wallet/data/loadSolanaSigner';
@@ -149,11 +149,12 @@ export async function executeMvpTrade(trade: MvpTrade | PreparedSwap): Promise<v
   assertNoPendingAttempt();
   validateTrade(trade);
   executing = true;
-  let signatureProduced = false;
   const begin = () => {
     assertAccount(trade.account);
     validateTrade(trade);
     submitted.add(trade.prepared);
+  };
+  const stopTrackingSubmission = onSolanaMvpSubmission(trade.prepared.executionId, () => {
     useSolanaMvpExecutionStore.setState({
       attempt: {
         executionId: trade.prepared.executionId,
@@ -162,7 +163,7 @@ export async function executeMvpTrade(trade: MvpTrade | PreparedSwap): Promise<v
         status: 'SUBMISSION_UNCERTAIN',
       },
     });
-  };
+  });
   const setSubmissionStatus = (status: RelayExecutionStatus) => {
     useSolanaMvpExecutionStore.setState(state =>
       state.attempt?.executionId === trade.prepared.executionId && !isTerminalStatus(state.attempt.status)
@@ -205,9 +206,7 @@ export async function executeMvpTrade(trade: MvpTrade | PreparedSwap): Promise<v
                     }
                     assertAccount(trade.account);
                     validateSwapReview(trade);
-                    const signature = await signer.signTransactionMessage(request);
-                    signatureProduced = true;
-                    return signature;
+                    return signer.signTransactionMessage(request);
                   },
                 },
         });
@@ -218,12 +217,10 @@ export async function executeMvpTrade(trade: MvpTrade | PreparedSwap): Promise<v
   } catch (error) {
     if (error instanceof ManagedExecutionFailedError && error.executionId === trade.prepared.executionId) {
       setSubmissionStatus(RelayExecutionStatus.Failed);
-    } else if (trade.route === 'swap' && trade.inputAsset !== 'base-eth' && !signatureProduced) {
-      // No signature left the signer, so this attempt cannot have funded a source transaction.
-      useSolanaMvpExecutionStore.setState(state => (state.attempt?.executionId === trade.prepared.executionId ? { attempt: null } : state));
     }
     throw error;
   } finally {
+    stopTrackingSubmission();
     // Keep the execution ID after ambiguous failures; a new quote could spend twice.
     // eslint-disable-next-line require-atomic-updates -- only the operation holding this lock reaches finally
     executing = false;

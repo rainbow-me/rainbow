@@ -7,7 +7,7 @@ This layer adds execution services and tests, without exposing swap controls. Ex
 ## Reading order (25–35 minutes)
 
 1. `loadSolanaSigner.ts` authenticates and limits signer lifetime/cluster; its added lifecycle test covers signature, account changes and capability expiry.
-2. `mvpRoutes.ts`, `swap.ts` and `swapTypes.ts` define supported assets, amounts, fee reserve, minimum output and quote expiry checks; compare their tests. Existing fixed-route helper APIs remain for compatibility/testing, but only SOL → Base USDC gets a developer action in the final layer.
+2. `mvpRoutes.ts`, `swap.ts` and `swapTypes.ts` define supported assets, amounts, fee reserve, minimum output and quote expiry checks; compare their tests. Existing fixed-route helper APIs remain for testing; the final layer exposes swaps through the normal swap flow.
 3. `mvpSdk.ts` isolates preview configuration/cache and retains bounded prepared messages for fee estimation; read configuration tests.
 4. `mvpTrades.ts` handles funds checks, exact prepared-object submission, sponsorship, source fees and uncertain outcomes; read its tests before reviewing success/error paths.
 5. `package.json`, `yarn.lock`, Metro and the preview tarball establish the build boundary. The preview bundle is built from Christian's `@christian/solana` revision `b9edb57d97affd8633ab0cf0d25f044957f59b76` ([SDK PR #14](https://github.com/rainbow-me/sdk/pull/14)), with package version `0.5.0-solana.b9edb57`. No SDK source patches are applied: upstream v3.2 permits and fee-payer checks supersede our diagnostic permit patch and source-fee guard.

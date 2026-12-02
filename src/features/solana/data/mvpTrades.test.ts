@@ -9,7 +9,7 @@ import { loadWallet } from '@/features/wallet/data/loadWallet';
 import { getSolanaAccount } from '@/features/wallet/data/stores/accountMetadataStore';
 import { getProvider } from '@/handlers/web3';
 import { fetchExternalToken } from '@/resources/assets/externalAssetsQuery';
-import { ManagedExecutionFailedError } from '@rainbow-me/solana-sdk';
+import { ManagedExecutionFailedError, type RelayService } from '@rainbow-me/solana-sdk';
 
 import { SWAP_ASSETS } from '../core/swap';
 import { checkMvpExecution, executeMvpTrade, prepareMvpTrade, prepareSwapTrade, useSolanaMvpExecutionStore } from './mvpTrades';
@@ -24,10 +24,16 @@ const mocks = vi.hoisted(() => ({
   fee: vi.fn(),
   feeRequest: vi.fn(),
   gasless: true,
+  relayExecute: vi.fn(),
+  relay: undefined as RelayService | undefined,
 }));
 vi.mock('@rainbow-me/solana-sdk', async original => ({
   ...(await original<typeof import('@rainbow-me/solana-sdk')>()),
   execute: { prepare: { route: mocks.prepare }, route: mocks.execute, status: mocks.status },
+  configure: vi.fn(options => {
+    mocks.relay = options.relayService;
+  }),
+  createRelayService: vi.fn(() => ({ execute: mocks.relayExecute })),
 }));
 vi.mock('@solana/rpc', () => ({
   createSolanaRpc: () => ({
@@ -36,9 +42,24 @@ vi.mock('@solana/rpc', () => ({
     getFeeForMessage: mocks.feeRequest,
   }),
 }));
-vi.mock('./mvpSdk', () => ({ configureSolanaMvpSdk: vi.fn(), takeSolanaRouteMessage: () => 'AQID' }));
+vi.mock('./mvpSdk', async original => ({
+  ...(await original<typeof import('./mvpSdk')>()),
+  takeSolanaRouteMessage: () => 'AQID',
+}));
+vi.mock('react-native-dotenv', () => ({
+  RAINBOW_RELAY_API_KEY: 'test',
+  RAINBOW_RELAY_URL: 'https://reference-relay.example.invalid',
+  RAINBOW_RELAY_QUOTE_SIGNER: '0x0000000000000000000000000000000000000001',
+}));
+vi.mock('@/resources/platform/client', () => ({ getPlatformClient: () => ({}) }));
+vi.mock('@/state/wallets/walletsStore', () => ({ useWalletsStore: {} }));
+vi.mock('@/logger', () => ({ logger: { DebugContext: { sdk: 'sdk' }, createServiceLogger: () => ({}) } }));
 vi.mock('@/features/delegation/utils/calls', () => ({ createDelegationPublicClient: vi.fn() }));
-vi.mock('@/features/wallet/data/enableSolanaAccount', () => ({ assertSolanaSource: vi.fn(), getEnabledSolanaAccount: vi.fn() }));
+vi.mock('@/features/wallet/data/enableSolanaAccount', () => ({
+  assertSolanaSource: vi.fn(),
+  getEnabledSolanaAccount: vi.fn(),
+  getSolanaSource: vi.fn(),
+}));
 vi.mock('@/features/wallet/data/loadWallet', () => ({ loadWallet: vi.fn() }));
 vi.mock('@/features/wallet/data/loadSolanaSigner', () => ({ withSolanaSigner: vi.fn() }));
 vi.mock('@/features/wallet/data/stores/accountMetadataStore', () => ({ getSolanaAccount: vi.fn() }));
@@ -56,6 +77,11 @@ const account = {
 };
 const executionId = `0x${'01'.repeat(32)}` as const;
 
+function submitToRelay() {
+  if (!mocks.relay) throw new Error('Missing configured relay');
+  return mocks.relay.execute({ executionId, approval: { kind: 'provider', signature: '0x', walletResults: [] } });
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.gasless = true;
@@ -72,7 +98,8 @@ beforeEach(() => {
   mocks.feeRequest.mockReturnValue({ send: mocks.fee });
   mocks.fee.mockResolvedValue({ value: 5000n });
   mocks.balance.mockResolvedValue({ value: 13_686_013n });
-  mocks.execute.mockResolvedValue({ executionId });
+  mocks.relayExecute.mockResolvedValue({ status: 'PENDING', updatedAtMs: 1 });
+  mocks.execute.mockImplementation(submitToRelay);
   mocks.send.mockResolvedValue({
     value: [
       {
@@ -194,7 +221,7 @@ describe('MVP SDK entry points', () => {
 
   it('keeps ambiguous submissions across retries and unlocks new swaps only after terminal status', async () => {
     const trade = await prepareMvpTrade('buy');
-    mocks.execute.mockRejectedValueOnce(new Error('network interrupted'));
+    mocks.relayExecute.mockRejectedValueOnce(new Error('network interrupted'));
     await expect(executeMvpTrade(trade)).rejects.toThrow('network interrupted');
     expect(useSolanaMvpExecutionStore.getState().attempt?.executionId).toBe(executionId);
     expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('SUBMISSION_UNCERTAIN');
@@ -228,7 +255,7 @@ describe('MVP SDK entry points', () => {
     async route => {
       const trade = await prepareMvpTrade(route);
       const error = new ManagedExecutionFailedError(executionId, { code: 'INSUFFICIENT_SPONSOR_BALANCE', message: 'Sponsor unavailable' });
-      mocks.execute.mockRejectedValueOnce(error);
+      mocks.relayExecute.mockRejectedValueOnce(error);
       await expect(executeMvpTrade(trade)).rejects.toBe(error);
       expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ executionId, status: 'FAILED' });
       expect(mocks.status).not.toHaveBeenCalled();
@@ -239,16 +266,18 @@ describe('MVP SDK entry points', () => {
 
   it('does not mark the current attempt failed for a different SDK execution', async () => {
     const trade = await prepareMvpTrade('buy');
-    mocks.execute.mockRejectedValueOnce(new ManagedExecutionFailedError(`0x${'02'.repeat(32)}`, { code: 'FAILED' }));
+    mocks.relayExecute.mockRejectedValueOnce(new ManagedExecutionFailedError(`0x${'02'.repeat(32)}`, { code: 'FAILED' }));
     await expect(executeMvpTrade(trade)).rejects.toThrow();
     expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ executionId, status: 'SUBMISSION_UNCERTAIN' });
     await expect(prepareMvpTrade('buy')).rejects.toThrow('previous execution');
   });
 
-  it('preserves confirmation received while the SDK submission is still returning', async () => {
+  it('preserves confirmation across an SDK relay retry and completion', async () => {
     const trade = await prepareMvpTrade('buy');
     mocks.execute.mockImplementationOnce(async () => {
+      await submitToRelay();
       await checkMvpExecution();
+      await submitToRelay();
       return { executionId };
     });
     await executeMvpTrade(trade);
@@ -374,15 +403,16 @@ describe('normal swap UI SDK entry points', () => {
     expect(sign).not.toHaveBeenCalled();
     expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
   });
-  it('retains uncertain submissions after a Solana signature leaves the signer', async () => {
+  it('retains uncertain submissions after the signed Solana request reaches the relay', async () => {
     const sign = vi.fn().mockResolvedValue(new Uint8Array(64));
     vi.mocked(withSolanaSigner).mockImplementation(async (_account, operation) =>
       operation({ address: address(account.address), signTransactionMessage: sign })
     );
     mocks.execute.mockImplementation(async (_prepared, client) => {
       await client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1]) });
-      throw new Error('network unavailable');
+      return submitToRelay();
     });
+    mocks.relayExecute.mockRejectedValueOnce(new Error('network unavailable'));
     const trade = await prepareSwapTrade('sol', 'bonk', '0.001');
     await expect(executeMvpTrade(trade)).rejects.toThrow('network unavailable');
     expect(useSolanaMvpExecutionStore.getState().attempt?.status).toBe('SUBMISSION_UNCERTAIN');
@@ -453,4 +483,58 @@ it.each([null, new Error('RPC unavailable')])('does not offer a Solana review wi
   await expect(prepareSwapTrade('bonk', 'sol', '100000')).rejects.toThrow();
   expect(withSolanaSigner).not.toHaveBeenCalled();
   expect(mocks.execute).not.toHaveBeenCalled();
+});
+
+describe('relay submission boundary', () => {
+  it.each(['buy', 'buyBonk', 'sell', 'solToBase'] as const)('allows a fresh %s quote after SDK preflight fails', async route => {
+    const trade = await prepareMvpTrade(route);
+    mocks.execute.mockRejectedValueOnce(new Error('Quote needs refreshing'));
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Quote needs refreshing');
+    expect(mocks.relayExecute).not.toHaveBeenCalled();
+    expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
+    await expect(prepareMvpTrade(route)).resolves.toBeDefined();
+    await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
+  });
+
+  it.each(['base-eth', 'sol'] as const)('allows a fresh normal %s swap after SDK preflight fails', async input => {
+    const trade = await prepareSwapTrade(input, 'bonk', '0.001');
+    mocks.execute.mockRejectedValueOnce(new Error('Quote needs refreshing'));
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Quote needs refreshing');
+    expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
+    await expect(prepareSwapTrade(input, 'bonk', '0.001')).resolves.toBeDefined();
+    // A failed execution must not leave a callback attached to the relay.
+    await submitToRelay();
+    expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
+  });
+
+  it('persists the attempt before forwarding the request to the relay', async () => {
+    const trade = await prepareSwapTrade('base-eth', 'bonk', '0.001');
+    mocks.execute.mockImplementationOnce(async () => {
+      expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
+      return submitToRelay();
+    });
+    mocks.relayExecute.mockImplementationOnce(async () => {
+      expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ executionId, status: 'SUBMISSION_UNCERTAIN' });
+      throw new Error('Response lost');
+    });
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Response lost');
+    await expect(prepareSwapTrade('sol', 'bonk', '0.001')).rejects.toThrow('previous execution');
+  });
+
+  it('does not block new quotes when signing succeeds but no request reaches the relay', async () => {
+    const sign = vi.fn().mockResolvedValue(new Uint8Array(64));
+    vi.mocked(withSolanaSigner).mockImplementation(async (_account, operation) =>
+      operation({ address: address(account.address), signTransactionMessage: sign })
+    );
+    const trade = await prepareSwapTrade('sol', 'bonk', '0.001');
+    mocks.execute.mockImplementationOnce(async (_prepared, client) => {
+      await client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1]) });
+      throw new Error('Stopped before relay submission');
+    });
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Stopped before relay submission');
+    expect(sign).toHaveBeenCalledOnce();
+    expect(mocks.relayExecute).not.toHaveBeenCalled();
+    expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
+    await expect(prepareSwapTrade('sol', 'bonk', '0.001')).resolves.toBeDefined();
+  });
 });

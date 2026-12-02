@@ -10,8 +10,15 @@ import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { configure, createRelayService, type RelayExecutionId } from '@rainbow-me/solana-sdk';
 
 let configured = false;
+const SUBMISSION_CALLBACKS = new Map<RelayExecutionId, () => void>();
+
 // shortcut: the preview SDK hides prepared messages; retain a bounded, transient copy for the review fee RPC until it exposes them.
 const solanaRouteMessages = new Map<RelayExecutionId, TransactionMessageBytesBase64>();
+
+export function onSolanaMvpSubmission(executionId: RelayExecutionId, callback: () => void): () => void {
+  SUBMISSION_CALLBACKS.set(executionId, callback);
+  return () => SUBMISSION_CALLBACKS.delete(executionId);
+}
 
 export function takeSolanaRouteMessage(executionId: RelayExecutionId): TransactionMessageBytesBase64 {
   const message = solanaRouteMessages.get(executionId);
@@ -54,6 +61,12 @@ export function configureSolanaMvpSdk(): void {
     },
     relayService: {
       ...relayService,
+      execute: request => {
+        // Persist before dispatch; retries must not overwrite an observed terminal status.
+        SUBMISSION_CALLBACKS.get(request.executionId)?.();
+        SUBMISSION_CALLBACKS.delete(request.executionId);
+        return relayService.execute(request);
+      },
       prepare: async request => {
         const prepared = await relayService.prepare(request);
         const step = prepared.walletProgram[0];
