@@ -10,7 +10,8 @@ import { VerificationStatus, type SigningContractDetailsQuery } from '@/graphql/
 
 import { signingQueryContext } from './SigningQueryProvider';
 
-type SigningTarget = {
+/** The recipient identified by the signing request, with its available contract metadata. */
+export type SigningTarget = {
   address: string;
   type: 'to' | 'contract';
   name?: string;

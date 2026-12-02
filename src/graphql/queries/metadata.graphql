@@ -215,8 +215,8 @@ query simulateTransactions($chainId: Int!, $transactions: [Transaction!], $domai
   }
 }
 
-query simulateMessage($address: String!, $chainId: Int!, $message: Message!, $domain: String!) {
-  simulateMessage(address: $address, chainID: $chainId, message: $message, domain: $domain) {
+query simulateMessage($address: String!, $chainId: Int!, $message: Message!, $domain: String!, $currency: String!) {
+  simulateMessage(address: $address, chainID: $chainId, message: $message, domain: $domain, currency: $currency) {
     error {
       ...simulationError
     }
