@@ -1,10 +1,10 @@
+import { getAddressDecoder, type Address } from '@solana/addresses';
 import { HDKey } from 'micro-key-producer/slip10.js';
 
 import { RainbowError } from '@/logger';
 
-import { base58Encode, requireSolanaAddress, type SolanaAddress } from './address';
-
 const PURPOSE_BIP44 = 44;
+const ADDRESS_DECODER = getAddressDecoder();
 
 /** SLIP-0044's registered coin type for Solana. */
 export const SOLANA_COIN_TYPE = 501;
@@ -17,7 +17,7 @@ const SEED_MAX_BYTES = 64;
  * private key is a 32-byte ed25519 scalar seed, not a signature-ready expanded key.
  */
 type Ed25519Node = {
-  readonly address: SolanaAddress;
+  readonly address: Address;
   readonly privateKey: Uint8Array;
   readonly chainCode: Uint8Array;
 };
@@ -30,10 +30,7 @@ export function deriveSolanaAccountNode(seed: Uint8Array, accountIndex: number):
 
   const node = HDKey.fromMasterSeed(seed).derive(`m/${PURPOSE_BIP44}'/${SOLANA_COIN_TYPE}'/${accountIndex}'/0'`);
   return {
-    address: requireSolanaAddress(
-      base58Encode(node.publicKeyRaw),
-      '[solana/derivation]: derived public key did not encode to a Solana address'
-    ),
+    address: ADDRESS_DECODER.decode(node.publicKeyRaw),
     privateKey: node.privateKey,
     chainCode: node.chainCode,
   };

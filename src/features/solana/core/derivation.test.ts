@@ -1,7 +1,8 @@
 import { ed25519 } from '@noble/curves/ed25519';
+import { type Address } from '@solana/addresses';
 import { mnemonicToSeedSync } from 'bip39';
 import { HDKey } from 'micro-key-producer/slip10.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { base58Decode, SOLANA_ADDRESS_BYTE_LENGTH } from './address';
 import { deriveSolanaAccountNode } from './derivation';
@@ -190,7 +191,9 @@ describe('derived Solana account addresses', () => {
   it('derives the addresses Phantom and Solflare show for the BIP-39 test mnemonic', () => {
     const seed = testSeed();
     EXPECTED_ADDRESSES.forEach((expected, accountIndex) => {
-      expect(deriveSolanaAccountNode(seed, accountIndex).address).toBe(expected);
+      const { address } = deriveSolanaAccountNode(seed, accountIndex);
+      expectTypeOf(address).toEqualTypeOf<Address>();
+      expect(address).toBe(expected);
     });
   });
 
