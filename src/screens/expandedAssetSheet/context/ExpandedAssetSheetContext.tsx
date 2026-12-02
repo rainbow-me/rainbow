@@ -18,6 +18,7 @@ import { isNativeAsset } from '@/handlers/assets';
 import useAccountAsset from '@/hooks/useAccountAsset';
 import useAdditionalAssetData, { type TokenMetadata } from '@/hooks/useAdditionalAssetData';
 import useColorForAsset from '@/hooks/useColorForAsset';
+import * as i18n from '@/languages';
 import { useExternalToken, type FormattedExternalAsset } from '@/resources/assets/externalAssetsQuery';
 import { getAssetClassification, type AssetClassification } from '@/screens/expandedAssetSheet/utils/assetClassification';
 import { useSuperTokenStore } from '@/screens/token-launcher/state/rainbowSuperTokenStore';
@@ -89,6 +90,11 @@ type ExpandedAssetSheetContextType = {
   accountAsset: ParsedAddressAsset | undefined;
   assetMetadata: TokenMetadata | null | undefined;
   assetClassification: AssetClassification | undefined;
+  /**
+   * The name and icon the sheet shows instead of the token's own, and its label: the token metadata's classification,
+   * or, until it arrives or if it fails, the stock already known from the wallet's balances, so a held stock doesn't change on load
+   */
+  displayClassification: Pick<AssetClassification, 'header' | 'label'> | undefined;
   expandedSections: SharedValue<Record<SectionId, boolean>>;
   hideClaimSection: boolean;
   isOwnedAsset: boolean;
@@ -237,6 +243,14 @@ export function ExpandedAssetSheetContextProvider({
     [superMetadata?.asset, fullAsset.name, fullAsset.symbol, chainId, chainLabel]
   );
 
+  const underlyingStock = accountAsset?.underlyingStock;
+  const displayClassification = useMemo(
+    () =>
+      assetClassification ??
+      (underlyingStock ? { header: underlyingStock, label: i18n.t(i18n.l.expanded_state.asset_type.stock_label) } : undefined),
+    [assetClassification, underlyingStock]
+  );
+
   const accentColors: AssetAccentColors = useMemo(() => {
     const background = isDarkMode
       ? chroma(
@@ -282,6 +296,7 @@ export function ExpandedAssetSheetContextProvider({
         accountAsset,
         assetMetadata: superMetadata,
         assetClassification,
+        displayClassification,
         expandedSections,
         hideClaimSection,
         isOwnedAsset,

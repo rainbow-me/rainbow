@@ -7,26 +7,19 @@ import { RainbowCoinEffect } from '@/components/rainbow-coin-effect/RainbowCoinE
 import { Box, Text, TextShadow, useColorMode } from '@/design-system';
 import { RAINBOW_COIN_EFFECT } from '@/features/config/constants/experimental';
 import { useExperimentalFlag } from '@/features/config/hooks/experimentalHooks';
-import * as i18n from '@/languages';
 
 import { useExpandedAssetSheetContext } from '../../context/ExpandedAssetSheetContext';
-import { type AssetClassification } from '../../utils/assetClassification';
 import { AssetContextMenu } from '../AssetContextMenu';
 
 const PILL_ENTERING = FadeIn.duration(160);
 
 export const NameAndLogoSection = memo(function NameAndLogoSection() {
-  const { basicAsset: asset, accountAsset, isRainbowToken, accentColors, assetClassification } = useExpandedAssetSheetContext();
+  const { basicAsset: asset, isRainbowToken, accentColors, displayClassification } = useExpandedAssetSheetContext();
   const shouldUseRainbowCoinEffect = useExperimentalFlag(RAINBOW_COIN_EFFECT);
   const { isDarkMode } = useColorMode();
-  // A held stock is already known from the wallet's balances: use it until the token metadata arrives,
-  // or if it fails, so the header doesn't change on load and matches the wallet row
-  const stock = accountAsset?.underlyingStock;
-  const classification: Pick<AssetClassification, 'header' | 'label'> | undefined =
-    assetClassification ?? (stock ? { header: stock, label: i18n.t(i18n.l.expanded_state.asset_type.stock_label) } : undefined);
-  const name = classification?.header?.name ?? asset.name;
-  const iconUrl = classification?.header?.iconUrl ?? asset.iconUrl;
-  const label = classification?.label;
+  const name = displayClassification?.header?.name ?? asset.name;
+  const iconUrl = displayClassification?.header?.iconUrl ?? asset.iconUrl;
+  const label = displayClassification?.label;
 
   return (
     <Box gap={20}>
