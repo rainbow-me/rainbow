@@ -76,6 +76,13 @@ export async function prefetchDappMetadata({ url }: { url: string }) {
   });
 }
 
+/**
+ * Returns previously fetched branding without delaying a signing request on a cache miss.
+ */
+export function getCachedDappMetadata(url: string): DappMetadata | undefined {
+  return queryClient.getQueryData(DappMetadataQueryKey({ url }));
+}
+
 export async function getDappMetadata(
   { url }: { url: string },
   config: QueryConfigWithSelect<DappMetadata, Error, DappMetadata, DappMetadataQueryKey> = {}
