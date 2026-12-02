@@ -2,7 +2,7 @@ import { ed25519 } from '@noble/curves/ed25519';
 import { mnemonicToSeedSync } from 'bip39';
 import { describe, expect, it } from 'vitest';
 
-import { base58Decode, base58Encode } from '@/features/solana/core/address';
+import { assertIsSolanaAddress, base58Decode, base58Encode } from '@/features/solana/core/address';
 import { deriveSolanaAccountNode } from '@/features/solana/core/derivation';
 import { type AccountPrivateKeyData } from '@/features/wallet/types';
 
@@ -59,6 +59,7 @@ describe('Solana persisted key format', () => {
     { bytes: new Uint8Array(32).fill(255), length: 44 },
   ])('decodes a 32-byte seed encoded in $length Base58 characters', ({ bytes, length }) => {
     const address = base58Encode(ed25519.getPublicKey(bytes));
+    assertIsSolanaAddress(address);
     const record: AccountPrivateKeyData = { address, privateKey: base58Encode(bytes), format: 'ed25519-seed-base58', version: 1 };
     expect(record.privateKey).toHaveLength(length);
     expect(decodeSolanaKey(record, address)).toEqual(bytes);
