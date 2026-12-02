@@ -3092,12 +3092,34 @@
             "malicious": "Signing this transaction could result in losing access to everything in your wallet."
           },
           "event_row": {
+            "approval_details": "Approval details",
+            "all_nfts": "All NFTs in this collection",
+            "all_collection_nfts": "All %{collection} NFTs",
+            "base_units": "%{amount} base units",
+            "collection_contract": "Collection: %{address}",
+            "token_contract": "Token: %{address}",
+            "spender": "Spender: %{address}",
+            "spender_via_permit": "Spender (via Permit2): %{address}",
+            "expires": "Expires: %{date}",
+            "duration": {
+              "under_minute": "<1MIN",
+              "minute": "%{count}MIN",
+              "hour": "%{count}H",
+              "day": "%{count}D",
+              "week": "%{count}W",
+              "month": "%{count}MO",
+              "year": "%{count}Y"
+            },
+            "distant_expiry": "Unix time %{timestamp}",
+            "reduce_approval_to": "Lower limit to",
+            "approval_unavailable": "Approval unavailable: %{asset}",
+            "balance_unavailable": "Balance change unavailable: %{asset}",
             "unlimited": "Unlimited",
             "types": {
               "send": "Send",
               "receive": "Receive",
               "approve": "Approve",
-              "revoke": "Revoke"
+              "revoke": "Revoke Approval"
             }
           }
         },
