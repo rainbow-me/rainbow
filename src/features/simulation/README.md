@@ -45,6 +45,12 @@ NFT labels already include `#tokenId`, and token IDs are also supplied as string
 for identity and navigation. An NFT revocation has `spender: null` when the prior
 approved address is unknown; its zero-address sentinel stays internal.
 
+Permissions measured inside Permit2 use the same approval, reduction, revocation and unavailable
+actions, with `via: 'permit2'` and the spender. An active grant reports its resulting
+limit and `expiresAt`: the last valid Unix second, or `null` for maximum duration.
+An unlimited amount can still expire. A lower limit is a reduction only if it does not
+extend the expiry. Changing only the expiry of an active limit is a change. These permissions are independent of the ERC-20 approval to Permit2.
+
 Symbols are limited to 24 Unicode code points plus an ellipsis. Whitespace, control
 characters, and invisible formatting characters are treated as separators; an empty
 or missing symbol falls back to the contract address, or `NFT #tokenId` for an individual NFT. Missing
@@ -80,6 +86,15 @@ EIP-2612 approval events, and WETH-style deposits and withdrawals. ERC-20 and
 ERC-1155 quantities come from state reads; ERC-721 quantities follow standard
 one-token transfer events. ERC-20 permission changes compare both states;
 NFT and operator approval assignments are read from the final state.
+
+Wallet-owned `Approval`, `Permit`, and `Lockdown` events at the Permit2 candidate address
+identify allowance slots. Only those transactions need an `eth_getCode` read. It runs at the
+same parent block as the measurements; an unrecognized deployment makes the preview unavailable.
+
+[Deployment verification](./permit2.ts) uses the [verified Ethereum compiler output](https://sourcify.dev/server/v2/contract/1/0x000000000022D473030F116dDEE9F6B43aC78BA3?fields=compilation,runtimeBytecode).
+The two immutable words must match the chain ID and EIP-712 domain separator. With those words
+zeroed, the full runtime must match the recompiled template. [ZKsync Era](https://explorer.zksync.io/address/0x0000000000225e31D15943971F47aD3022F714Fa#contract)
+has a different address and build, checked against its exact deployed code hash.
 
 Discovery is event-based: a silent change to an unmentioned slot or asset cannot
 be reported. Off-chain signatures are not transactions and are not simulated.
