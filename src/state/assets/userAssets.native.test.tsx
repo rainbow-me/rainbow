@@ -1,5 +1,7 @@
+import { BigNumber } from '@ethersproject/bignumber';
+import { StaticJsonRpcProvider } from '@ethersproject/providers';
 import { createBaseStore, getQueryKey } from '@storesjs/stores';
-import { type Address } from 'viem';
+import { toHex, type Address } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type AddressOrEth, type ParsedSearchAsset } from '@/__swaps__/types/assets';
@@ -9,6 +11,8 @@ import { ChainId } from '@/features/network/types/backendNetworks';
 import { createMockPool, createMockPositionsData, createMockRainbowPosition } from '@/features/positions/__fixtures__/mocks/positions';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
 import { useWalletAssetsStore } from '@/features/wallet/data/walletAssetsStore';
+import { DAI_ADDRESS } from '@/references/constants';
+import { useConnectedToAnvilStore } from '@/state/connectedToAnvil';
 import { type TokenData } from '@/state/liveTokens/types';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { createDepositConfig } from '@/systems/funding/config';
@@ -240,6 +244,27 @@ describe('user assets', () => {
     userAssetsActions.setHiddenAssets([TOKEN_ID]);
     expect(useUserAssetSearchResults.getState()).toEqual([]);
     stop();
+  });
+});
+
+describe('Anvil holdings', () => {
+  beforeEach(() => useConnectedToAnvilStore.getState().setConnectedToAnvil(true));
+
+  afterEach(() => {
+    useConnectedToAnvilStore.getState().setConnectedToAnvil(false);
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the last holdings when a token balance read fails', async () => {
+    vi.spyOn(StaticJsonRpcProvider.prototype, 'getBalance').mockResolvedValue(BigNumber.from(0));
+    vi.spyOn(StaticJsonRpcProvider.prototype, 'call')
+      .mockResolvedValue(toHex(0, { size: 32 }))
+      .mockRejectedValueOnce(new Error('Anvil RPC unavailable'));
+    userAssetsActions.updateAssets([asset(DAI_ADDRESS, '100')]);
+
+    await userAssetsActions.fetch(undefined, { force: true });
+
+    expect(userAssetsActions.getUserAsset(getUniqueId(DAI_ADDRESS, ChainId.mainnet))?.native.balance.amount).toBe('100');
   });
 });
 

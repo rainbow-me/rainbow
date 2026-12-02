@@ -9,9 +9,9 @@ import { anvilAssets } from '@/references/testnet-assets-by-chain';
 import { type UserAsset } from '@/state/assets/types';
 
 /**
- * Fetches balances for the mainnet assets configured for Anvil. Logs RPC failures and returns an empty list.
+ * Fetches balances for the mainnet assets configured for Anvil. Returns null if a balance read fails.
  */
-export async function fetchAnvilUserAssets(address: Address): Promise<UserAsset[]> {
+export async function fetchAnvilUserAssets(address: Address): Promise<UserAsset[] | null> {
   const provider = getProvider({ chainId: ChainId.mainnet });
 
   try {
@@ -26,7 +26,7 @@ export async function fetchAnvilUserAssets(address: Address): Promise<UserAsset[
       })
     );
   } catch (error) {
-    logger.error(new RainbowError(`[anvilAssets]: Error fetching balances from Anvil node: ${error}`));
-    return [];
+    logger.error(new RainbowError('[anvilAssets]: Failed to fetch balances', error));
+    return null;
   }
 }
