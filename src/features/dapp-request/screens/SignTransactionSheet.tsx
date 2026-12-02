@@ -5,6 +5,7 @@ import { isAddress } from '@ethersproject/address';
 import { type Transaction } from '@ethersproject/transactions';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { toChecksumAddress } from 'ethereumjs-util';
+import { uniqueId } from 'lodash';
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { type Address } from 'viem';
@@ -13,13 +14,7 @@ import { analytics } from '@/analytics';
 import { ContactAvatar } from '@/components/contacts';
 import ImageAvatar from '@/components/contacts/ImageAvatar';
 import { SheetActionButton } from '@/components/sheet';
-import {
-  EXPANDED_CARD_BOTTOM_INSET,
-  GAS_BUTTON_SPACE,
-  infoForEventType,
-  SCREEN_BOTTOM_INSET,
-  SCREEN_FOR_REQUEST_SOURCE,
-} from '@/components/Transactions/constants';
+import { infoForEventType, SCREEN_BOTTOM_INSET, SCREEN_FOR_REQUEST_SOURCE } from '@/components/Transactions/constants';
 import { VerifiedBadge } from '@/components/Transactions/TransactionIcons';
 import { Bleed, Box, Columns, globalColors, Inline, Inset, Stack, Text, useBackgroundColor, useForegroundColor } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
@@ -27,6 +22,7 @@ import { TransactionStatus, type NewTransaction } from '@/entities/transactions'
 import { SigningQueryProvider } from '@/features/dapp-request/ui/SigningQueryProvider';
 import { useSigningBalance } from '@/features/dapp-request/ui/useSigningBalance';
 import { useSigningDapp } from '@/features/dapp-request/ui/useSigningDapp';
+import { useSigningWarning } from '@/features/dapp-request/ui/useSimulation';
 import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import { useCalculateGasLimit } from '@/features/gas/hooks/useCalculateGasLimit';
 import useGas from '@/features/gas/hooks/useGas';
@@ -45,7 +41,6 @@ import { sendTransaction, signPersonalMessage, signTransaction, signTypedDataMes
 import { useNavigation } from '@/navigation/Navigation';
 import type Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
-import { useSimulation } from '@/resources/transactions/transactionSimulation';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { addNewTransaction } from '@/state/pendingTransactions/addNewTransaction';
 import { executeFn, TimeToSignOperation } from '@/state/performance/performance';
@@ -54,22 +49,12 @@ import { getAccountProfileInfo, getWalletWithAccount, useAccountAddress, useWall
 import { useTheme } from '@/theme/ThemeContext';
 import { deviceUtils } from '@/utils/deviceUtils';
 
-import { RequestDetailsCard } from '../components/RequestDetailsCard';
-import { RequestSimulationCard, type SimulationUnavailableReason } from '../components/RequestSimulationCard';
-import { SignedMessageCard } from '../components/SignedMessageCard';
+import { SigningRequestCards } from '../components/SigningRequestCards';
 import { useConfirmTransaction } from '../hooks/useConfirmTransaction';
-import { useNonceForDisplay } from '../hooks/useNonceForDisplay';
 import { useTransactionSubmission } from '../hooks/useSubmitTransaction';
 import { useTransactionSetup } from '../hooks/useTransactionSetup';
 import { RequestSource, type RequestData } from '../types';
-import {
-  isMessageDisplayType,
-  isPersonalSign,
-  PERSONAL_SIGN,
-  SEND_TRANSACTION,
-  SIGN_TYPED_DATA,
-  SIGN_TYPED_DATA_V4,
-} from '../utils/requestMethods';
+import { isMessageDisplayType, PERSONAL_SIGN, SEND_TRANSACTION, SIGN_TYPED_DATA, SIGN_TYPED_DATA_V4 } from '../utils/requestMethods';
 
 type SignTransactionSheetParams = {
   transactionDetails: RequestData;
@@ -94,8 +79,8 @@ export function SignTransactionSheet() {
 function SigningRequest() {
   const { goBack } = useNavigation();
   const { colors, isDarkMode } = useTheme();
-  const nativeCurrency = userAssetsStoreManager(state => state.currency);
   const accountAddress = useAccountAddress();
+  const currency = userAssetsStoreManager(state => state.currency);
 
   const { params } = useRoute<RouteProp<RootStackParamList, typeof Routes.CONFIRM_REQUEST>>();
   const wallets = useWallets();
@@ -113,13 +98,9 @@ function SigningRequest() {
   const signingDapp = useSigningDapp(source === RequestSource.BROWSER ? transactionDetails.dappUrl : undefined);
   const addressToUse = specifiedAddress ?? accountAddress;
 
-  const provider = getProvider({ chainId });
-
-  // Native asset metadata for UI (decoupled from wallet asset balance)
-  const nativeAsset = useBackendNetworksStore.getState().getChainsNativeAsset()[chainId];
-
   const isMessageRequest = isMessageDisplayType(transactionDetails.payload.method);
-  const isPersonalSignRequest = isPersonalSign(transactionDetails.payload.method);
+  const provider = getProvider({ chainId });
+  const nativeAsset = useBackendNetworksStore.getState().getChainsNativeAsset()[chainId];
 
   const label = useForegroundColor('label');
   const surfacePrimary = useBackgroundColor('surfacePrimary');
@@ -134,15 +115,6 @@ function SigningRequest() {
   }, [transactionDetails]);
 
   const req = transactionDetails?.payload?.params?.[0];
-  const request = useMemo(() => {
-    return isMessageRequest
-      ? { message: transactionDetails?.displayDetails?.request || '' }
-      : {
-          ...transactionDetails?.displayDetails?.request,
-          nativeAsset,
-        };
-  }, [isMessageRequest, transactionDetails?.displayDetails?.request, nativeAsset]);
-
   const {
     chainId: gasChainId,
     gasLimit,
@@ -185,50 +157,20 @@ function SigningRequest() {
     chainId,
   });
 
-  const { nonceForDisplay } = useNonceForDisplay({
-    isMessageRequest,
-    address: addressToUse,
-    chainId,
-  });
+  // Navigation can reuse this sheet for a new request, even an identical transaction.
+  const simulationRequest = useMemo(() => {
+    const preview = { previewId: uniqueId('signing:'), address: addressToUse, chainId };
 
-  // Unknown support (networks persisted before the field existed) still tries the simulation.
-  const isChainSimulationDisabled = useBackendNetworksStore.getState().getChainSimulationSupport(chainId)?.enabled === false;
-
-  const {
-    data: simulationResult,
-    isLoading: txSimulationLoading,
-    error: txSimulationApiError,
-  } = useSimulation(
-    {
-      address: addressToUse,
-      chainId,
-      isMessageRequest,
-      nativeCurrency,
-      req,
-      requestMessage: request.message,
-      simulationUnavailable: isPersonalSignRequest,
-      transactionDetails,
-    },
-    {
-      enabled: !isPersonalSignRequest && !isChainSimulationDisabled,
-    }
-  );
-
-  const simulationUnavailableReason: SimulationUnavailableReason | undefined = isPersonalSignRequest
-    ? 'personalSign'
-    : isChainSimulationDisabled
-      ? 'unsupportedChain'
-      : txSimulationApiError
-        ? 'failed'
-        : undefined;
-
-  const itemCount =
-    (simulationResult?.simulationData?.in?.length || 0) +
-    (simulationResult?.simulationData?.out?.length || 0) +
-    (simulationResult?.simulationData?.approvals?.length || 0);
-
-  const noChanges =
-    !!(simulationResult?.simulationData && itemCount === 0) && simulationResult?.simulationScanResult === TransactionScanResultType.Ok;
+    return isMessageRequest
+      ? {
+          ...preview,
+          method: transactionDetails.payload.method,
+          message: transactionDetails.displayDetails?.request || '',
+          domain: transactionDetails.dappUrl,
+        }
+      : { ...preview, transaction: req, rpcUrl: provider.connection.url, nativeCurrency: nativeAsset };
+  }, [addressToUse, chainId, isMessageRequest, nativeAsset, provider.connection.url, req, transactionDetails]);
+  const warning = useSigningWarning(simulationRequest, currency);
 
   const accountInfo = useMemo(() => {
     const selectedWallet = wallets ? getWalletWithAccount(addressToUse) : undefined;
@@ -554,26 +496,10 @@ function SigningRequest() {
     return i18n.t(i18n.l.walletconnect.simulation.buttons.confirm);
   }, [isAuthorizing, isBalanceEnough, nativeAsset.symbol, retryBalance]);
 
-  const primaryActionButtonColor = useMemo(() => {
-    let color = colors.appleBlue;
-
-    if (
-      simulationResult?.simulationError ||
-      (simulationResult?.simulationScanResult && simulationResult.simulationScanResult !== TransactionScanResultType.Ok)
-    ) {
-      if (simulationResult?.simulationScanResult === TransactionScanResultType.Warning) {
-        color = colors.orange;
-      } else {
-        color = colors.red;
-      }
-    }
-
-    return opacity(color, canPressConfirm ? 1 : 0.6);
-  }, [colors, simulationResult?.simulationError, simulationResult?.simulationScanResult, canPressConfirm]);
+  const buttonColor = warning?.scan === TransactionScanResultType.Warning ? colors.orange : warning ? colors.red : colors.appleBlue;
+  const primaryActionButtonColor = opacity(buttonColor, canPressConfirm ? 1 : 0.6);
 
   const onPressCancel = useCallback(() => onCancel(), [onCancel]);
-
-  const expandedCardBottomInset = EXPANDED_CARD_BOTTOM_INSET + (isMessageRequest ? 0 : GAS_BUTTON_SPACE);
 
   return (
     <PanGestureHandler enabled={Platform.OS === 'ios'}>
@@ -621,12 +547,7 @@ function SigningRequest() {
                     <Stack space="12px">
                       <Inline alignVertical="center" space={{ custom: 5 }} wrap={false}>
                         <Text
-                          color={
-                            simulationResult?.simulationScanResult &&
-                            simulationResult?.simulationScanResult !== TransactionScanResultType.Ok
-                              ? infoForEventType[simulationResult?.simulationScanResult].textColor
-                              : 'label'
-                          }
+                          color={warning?.scan ? infoForEventType[warning.scan].textColor : 'label'}
                           numberOfLines={1}
                           size="20pt"
                           weight="heavy"
@@ -644,38 +565,13 @@ function SigningRequest() {
                   </Inline>
                 </Inset>
 
-                <Box style={{ gap: 14, zIndex: 2 }}>
-                  <RequestSimulationCard
-                    chainId={chainId}
-                    expandedCardBottomInset={expandedCardBottomInset}
-                    isBalanceEnough={isBalanceEnough}
-                    isLoading={txSimulationLoading}
-                    simulationUnavailableReason={simulationUnavailableReason}
-                    noChanges={noChanges}
-                    simulation={simulationResult?.simulationData}
-                    simulationError={simulationResult?.simulationError}
-                    simulationScanResult={simulationResult?.simulationScanResult}
-                    nativeAsset={nativeAsset}
-                  />
-                  {isMessageRequest ? (
-                    <SignedMessageCard
-                      expandedCardBottomInset={expandedCardBottomInset}
-                      message={request.message || ''}
-                      method={transactionDetails?.payload?.method}
-                    />
-                  ) : (
-                    <RequestDetailsCard
-                      chainId={chainId}
-                      expandedCardBottomInset={expandedCardBottomInset}
-                      isBalanceEnough={isBalanceEnough}
-                      isLoading={txSimulationLoading}
-                      callData={req?.data}
-                      noChanges={noChanges}
-                      nonce={nonceForDisplay}
-                      toAddress={req?.to}
-                    />
-                  )}
-                </Box>
+                <SigningRequestCards
+                  key={simulationRequest.previewId}
+                  request={simulationRequest}
+                  currency={currency}
+                  nativeSymbol={nativeAsset.symbol}
+                  insufficientBalance={isBalanceEnough === false}
+                />
 
                 <Box pointerEvents="none" style={{ zIndex: -1 }}>
                   <Inset horizontal="12px">
@@ -772,7 +668,7 @@ function SigningRequest() {
                   chainId={chainId}
                   theme={'dark'}
                   marginBottom={0}
-                  fallbackColor={simulationResult?.simulationError ? colors.red : undefined}
+                  fallbackColor={warning?.failed ? colors.red : undefined}
                 />
               </Box>
             )}

@@ -21,30 +21,27 @@ import * as i18n from '@/languages';
 import ethereumUtils from '@/utils/ethereumUtils';
 import { formatDate } from '@/utils/formatDate';
 
-import { useSigningTarget } from '../ui/useSigningTarget';
+import { useNonceForDisplay } from '../hooks/useNonceForDisplay';
+import type { SigningTarget } from '../ui/useSigningTarget';
 
 interface RequestDetailsCardProps {
   chainId: ChainId;
   expandedCardBottomInset: number;
-  isBalanceEnough: boolean | undefined;
   isLoading: boolean;
-  callData?: string;
   noChanges: boolean;
-  nonce: string | undefined;
-  toAddress?: string;
+  address: string;
+  target?: SigningTarget;
 }
 
 export const RequestDetailsCard = ({
   chainId,
   expandedCardBottomInset,
-  isBalanceEnough,
   isLoading,
-  callData,
   noChanges,
-  nonce,
-  toAddress,
+  address,
+  target,
 }: RequestDetailsCardProps) => {
-  const target = useSigningTarget(chainId, toAddress, callData);
+  const nonce = useNonceForDisplay(address, chainId);
   const cardHeight = useSharedValue(COLLAPSED_CARD_HEIGHT);
   const contentHeight = useSharedValue(COLLAPSED_CARD_HEIGHT - CARD_BORDER_WIDTH * 2);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -61,11 +58,6 @@ export const RequestDetailsCard = ({
   }));
 
   const collapsedTextColor: TextColor = isLoading ? 'labelQuaternary' : 'blue';
-
-  // Hide DetailsCard if balance is insufficient once loaded
-  if (!isLoading && isBalanceEnough === false) {
-    return null;
-  }
 
   return (
     <FadedScrollCard
