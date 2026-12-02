@@ -170,7 +170,7 @@ function SigningRequest() {
 
   // Navigation can reuse this sheet for a new request, even an identical transaction.
   const simulationRequest = useMemo(() => {
-    const preview = { previewId: uniqueId('signing:'), address: addressToUse, chainId };
+    const preview = { previewId: uniqueId('signing:'), address: addressToUse, chainId, rpcUrl: provider.connection.url };
 
     return isMessageRequest
       ? {
@@ -179,7 +179,7 @@ function SigningRequest() {
           message: getDisplayMessage(transactionDetails.payload.method, message ?? ''),
           domain: transactionDetails.dappUrl,
         }
-      : { ...preview, transaction: req, rpcUrl: provider.connection.url, nativeCurrency: nativeAsset };
+      : { ...preview, transaction: req, nativeCurrency: nativeAsset };
   }, [addressToUse, chainId, isMessageRequest, message, nativeAsset, provider.connection.url, req, transactionDetails]);
   const warning = useSigningWarning(simulationRequest, currency);
 

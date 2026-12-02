@@ -11,8 +11,9 @@ import { previewTransaction, type TransactionPreview, type TransactionPreviewReq
 import type { PrepareIcon } from '../data/simulationAssets';
 import { PERSONAL_SIGN } from '../utils/requestMethods';
 import { signingQueryContext } from './SigningQueryProvider';
+import { useSignedApproval, type SignedApproval } from './useSignedApproval';
 
-type MessageRequest = { address: string; chainId: ChainId; method: string; message: string; domain: string };
+type MessageRequest = { address: string; chainId: ChainId; rpcUrl: string; method: string; message: string; domain: string };
 export type SigningRequest = { previewId: string } & (TransactionPreviewRequest | MessageRequest);
 
 /** Display values returned by the typed-message scanner, in the scanner's units. */
@@ -25,7 +26,8 @@ export type MessageEffect = {
 
 type SimulationResult = (TransactionPreview | { rows: MessageEffect[] | null }) & { scan?: TransactionScanResultType };
 type SigningWarning = { scan?: TransactionScanResultType; failed: boolean };
-export type SigningPreview = { data?: SimulationResult; error: unknown; pending: boolean };
+type ApprovalPreview = { approval: SignedApproval; scan?: TransactionScanResultType };
+export type SigningPreview = { data?: SimulationResult | ApprovalPreview; error: unknown; pending: boolean };
 
 function previewKey(request: SigningRequest, currency: NativeCurrencyKey): readonly unknown[] {
   return ['signingPreview', request.previewId, currency];
@@ -72,7 +74,12 @@ export function useSimulation(request: SigningRequest, currency: NativeCurrencyK
     retry: isMessage && retryMessageScan,
   });
 
-  return { data, error, pending: enabled && status === 'loading' };
+  const local = useSignedApproval(request);
+
+  if (data && 'failed' in data) return { data, error, pending: false };
+  if (local.approval) return { data: { approval: local.approval, scan: data?.scan }, error: null, pending: false };
+
+  return { data, error, pending: (enabled && status === 'loading') || local.pending };
 }
 
 async function scanMessage(request: MessageRequest, currency: NativeCurrencyKey, signal?: AbortSignal): Promise<SimulationResult> {

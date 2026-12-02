@@ -6,6 +6,14 @@ query getContractFunction($chainID: Int!, $hex: String!) {
   }
 }
 
+query signingToken($address: String!, $chainId: Int!) {
+  token(address: $address, chainID: $chainId) {
+    symbol
+    decimals
+    iconUrl
+  }
+}
+
 query signingContractDetails($chainID: Int!, $address: String!, $selector: String!, $hasSelector: Boolean!) {
   contract(chainID: $chainID, address: $address) {
     name
