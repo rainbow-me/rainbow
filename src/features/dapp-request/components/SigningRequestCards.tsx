@@ -1,13 +1,14 @@
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useEffect, useState, type ReactNode } from 'react';
 
 import { EXPANDED_CARD_BOTTOM_INSET, GAS_BUTTON_SPACE } from '@/components/Transactions/constants';
 import { Box } from '@/design-system';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { TransactionScanResultType } from '@/graphql/__generated__/metadataPOST';
 
-import { useSimulationIcons } from '../ui/SimulationEffectIcon';
-import { SimulationRow } from '../ui/SimulationRow';
-import { useSigningTarget } from '../ui/useSigningTarget';
+import { getApprovalRow } from '../ui/getSimulationRowContent';
+import { SimulationEffectIcon, useSimulationIcons } from '../ui/SimulationEffectIcon';
+import { EffectRow, SimulationRow } from '../ui/SimulationRow';
+import { useSigningTarget, type SigningTarget } from '../ui/useSigningTarget';
 import { useSimulation, type SigningPreview, type SigningRequest } from '../ui/useSimulation';
 import { PERSONAL_SIGN } from '../utils/requestMethods';
 import { MessageEffectRow } from './MessageEffectRow';
@@ -38,7 +39,6 @@ export const SigningRequestCards = memo(function SigningRequestCards({ request, 
   const { prepareIcon, preload } = useSimulationIcons();
   const preview = useSimulation(request, currency, prepareIcon);
   const status = useCardStatus(preview, request, insufficientBalance);
-  const rows = preview.data && 'rows' in preview.data ? preview.data.rows : undefined;
   const failed = !!preview.data && 'failed' in preview.data;
   const bottomInset = EXPANDED_CARD_BOTTOM_INSET + (isMessage ? 0 : GAS_BUTTON_SPACE);
 
@@ -52,16 +52,7 @@ export const SigningRequestCards = memo(function SigningRequestCards({ request, 
         failed={failed}
         nativeSymbol={nativeSymbol}
       >
-        {status !== 'loading' &&
-          status !== 'insufficientBalance' &&
-          rows?.map((row, index) => {
-            if (!('effect' in row)) return <MessageEffectRow key={index} effect={row} currency={currency} />;
-
-            const asset = row.effect.asset;
-            const contractName =
-              asset.kind === 'collection' && asset.address.toLowerCase() === target?.address.toLowerCase() ? target?.name : undefined;
-            return <SimulationRow key={index} row={row} currency={currency} contractName={contractName} />;
-          })}
+        {status !== 'loading' && status !== 'insufficientBalance' && renderRows(preview.data, currency, target)}
       </RequestSimulationCard>
       {isMessage ? (
         <SignedMessageCard expandedCardBottomInset={bottomInset} message={request.message} method={request.method} />
@@ -78,6 +69,23 @@ export const SigningRequestCards = memo(function SigningRequestCards({ request, 
     </Box>
   );
 });
+
+function renderRows(data: SigningPreview['data'], currency: NativeCurrencyKey, target?: SigningTarget): ReactNode {
+  if (!data || 'failed' in data) return null;
+  if ('approval' in data) {
+    const { effect, icon } = data.approval;
+    return <EffectRow content={getApprovalRow(effect)} nft={false} icon={icon ? <SimulationEffectIcon url={icon} /> : null} />;
+  }
+
+  return data.rows?.map((row, index) => {
+    if (!('effect' in row)) return <MessageEffectRow key={index} effect={row} currency={currency} />;
+
+    const asset = row.effect.asset;
+    const contractName =
+      asset.kind === 'collection' && asset.address.toLowerCase() === target?.address.toLowerCase() ? target?.name : undefined;
+    return <SimulationRow key={index} row={row} currency={currency} contractName={contractName} />;
+  });
+}
 
 /**
  * Keeps the first loading state visible briefly without postponing a fetch or holding back a warning.
@@ -105,6 +113,7 @@ function useCardStatus(
   if ('method' in request && request.method === PERSONAL_SIGN) return 'personalSign';
   if (failed) return 'failed';
   if (error || !data) return 'unavailable';
+  if ('approval' in data) return 'approval';
   if (!data.rows) return 'unavailable';
   if (!data.rows.length && (!('method' in request) || scan === TransactionScanResultType.Ok)) return 'empty';
   return 'result';

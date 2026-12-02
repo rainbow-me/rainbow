@@ -32,9 +32,9 @@ export function getSimulationRowContent(
   metadata: AssetDetails,
   contractName?: string
 ): RowContent {
-  const asset = metadata.name || effect.asset.label;
+  if ('spender' in effect) return getApprovalRow(effect, metadata.name, contractName);
 
-  if ('spender' in effect) return getApprovalRow(effect, asset, contractName);
+  const asset = metadata.name || effect.asset.label;
   if (effect.action === 'unavailable') return { type: 'unavailable', label: i18n.t(labels.balance_unavailable, { asset }) };
 
   const { quantity } = effect;
@@ -50,7 +50,11 @@ export function getSimulationRowContent(
   };
 }
 
-function getApprovalRow(effect: Approval, asset: string, contractName?: string): RowContent {
+/**
+ * Formats the spending limit and disclosure identically for signed and transacted approvals.
+ */
+export function getApprovalRow(effect: Approval, name?: string, contractName?: string): RowContent {
+  const asset = name || effect.asset.label;
   const unnamedCollection = effect.asset.kind === 'collection' && asset === effect.asset.address;
   const label = unnamedCollection ? contractName || abbreviateAddress(effect.asset.address, 4, 6) : asset;
 
