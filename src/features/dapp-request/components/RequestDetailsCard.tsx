@@ -17,34 +17,31 @@ import { type TextColor } from '@/design-system/color/palettes';
 import { abbreviateAddress } from '@/features/address/core/formatAddress';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
-import { type TransactionSimulationMeta } from '@/graphql/__generated__/metadataPOST';
 import * as i18n from '@/languages';
 import ethereumUtils from '@/utils/ethereumUtils';
 import { formatDate } from '@/utils/formatDate';
 
+import { useNonceForDisplay } from '../hooks/useNonceForDisplay';
+import type { SigningTarget } from '../ui/useSigningTarget';
+
 interface RequestDetailsCardProps {
   chainId: ChainId;
   expandedCardBottomInset: number;
-  isBalanceEnough: boolean | undefined;
   isLoading: boolean;
-  meta: TransactionSimulationMeta | undefined;
-  methodName: string;
   noChanges: boolean;
-  nonce: string | undefined;
-  toAddress: string;
+  address: string;
+  target?: SigningTarget;
 }
 
 export const RequestDetailsCard = ({
   chainId,
   expandedCardBottomInset,
-  isBalanceEnough,
   isLoading,
-  meta,
-  methodName,
   noChanges,
-  nonce,
-  toAddress,
+  address,
+  target,
 }: RequestDetailsCardProps) => {
+  const nonce = useNonceForDisplay(address, chainId);
   const cardHeight = useSharedValue(COLLAPSED_CARD_HEIGHT);
   const contentHeight = useSharedValue(COLLAPSED_CARD_HEIGHT - CARD_BORDER_WIDTH * 2);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -62,13 +59,6 @@ export const RequestDetailsCard = ({
 
   const collapsedTextColor: TextColor = isLoading ? 'labelQuaternary' : 'blue';
 
-  const showFunctionRow = meta?.to?.function || (methodName && methodName.substring(0, 2) !== '0x');
-  const isContract = showFunctionRow || meta?.to?.created || meta?.to?.sourceCodeStatus;
-  const showTransferToRow = !!meta?.transferTo?.address;
-  // Hide DetailsCard if balance is insufficient once loaded
-  if (!isLoading && isBalanceEnough === false) {
-    return <></>;
-  }
   return (
     <FadedScrollCard
       cardHeight={cardHeight}
@@ -98,29 +88,19 @@ export const RequestDetailsCard = ({
               detailType="chain"
               value={useBackendNetworksStore.getState().getChainsLabel()[chainId]}
             />
-            {!!(meta?.to?.address || toAddress || showTransferToRow) && (
+            {target ? (
               <TransactionDetailsRow
-                detailType={isContract ? 'contract' : 'to'}
-                onPress={() =>
-                  ethereumUtils.openAddressInBlockExplorer({
-                    address: meta?.to?.address || toAddress || meta?.transferTo?.address || '',
-                    chainId,
-                  })
-                }
-                value={
-                  meta?.to?.name ||
-                  abbreviateAddress(meta?.to?.address || toAddress, 4, 6) ||
-                  meta?.to?.address ||
-                  toAddress ||
-                  meta?.transferTo?.address ||
-                  ''
-                }
+                detailType={target.type}
+                onPress={() => ethereumUtils.openAddressInBlockExplorer({ address: target.address, chainId })}
+                value={target.name || abbreviateAddress(target.address, 4, 6)}
               />
-            )}
-            {showFunctionRow && <TransactionDetailsRow detailType="function" value={methodName} />}
-            {!!meta?.to?.sourceCodeStatus && <TransactionDetailsRow detailType="sourceCodeVerification" value={meta.to.sourceCodeStatus} />}
-            {!!meta?.to?.created && <TransactionDetailsRow detailType="dateCreated" value={formatDate(meta?.to?.created)} />}
-            {nonce && <TransactionDetailsRow detailType="nonce" value={nonce} />}
+            ) : null}
+            {target?.method ? <TransactionDetailsRow detailType="function" value={target.method} /> : null}
+            {target?.sourceCodeStatus ? (
+              <TransactionDetailsRow detailType="sourceCodeVerification" value={target.sourceCodeStatus} />
+            ) : null}
+            {target?.createdAt ? <TransactionDetailsRow detailType="dateCreated" value={formatDate(target.createdAt)} /> : null}
+            {nonce ? <TransactionDetailsRow detailType="nonce" value={nonce} /> : null}
           </Stack>
         </Animated.View>
       </Stack>
