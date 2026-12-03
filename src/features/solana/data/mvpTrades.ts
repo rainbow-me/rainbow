@@ -1,5 +1,4 @@
 import { Wallet } from '@ethersproject/wallet';
-import { address, type Address } from '@solana/addresses';
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { createSolanaRpc } from '@solana/rpc';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
@@ -8,6 +7,7 @@ import { getAddress } from 'viem';
 
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SolanaAddress } from '@/features/solana/core/address';
 import { swapInputAmount, validateSwapReview, type SolanaSwapAsset, type SwapAsset } from '@/features/solana/core/swap';
 import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
@@ -32,7 +32,7 @@ const rpc = createSolanaRpc('https://api.mainnet-beta.solana.com');
 type Attempt = {
   executionId: RelayExecutionId;
   account: EnabledSolanaAccount;
-  status: string;
+  status: RelayExecutionStatus | 'SUBMISSION_UNCERTAIN';
   expiresAtMs: number;
 };
 export const useSolanaMvpExecutionStore = createBaseStore<{ attempt: Attempt | null }>(() => ({ attempt: null }), {
@@ -53,8 +53,8 @@ function assertNoPendingAttempt(): void {
   if (attempt && !isTerminalStatus(attempt.status)) throw new Error('Check the previous execution status before starting another swap.');
 }
 
-async function tokenBalance(owner: string, mint: Address): Promise<bigint> {
-  const result = await rpc.getTokenAccountsByOwner(address(owner), { mint }, { encoding: 'jsonParsed', commitment: 'confirmed' }).send();
+async function tokenBalance(owner: SolanaAddress, mint: SolanaAddress): Promise<bigint> {
+  const result = await rpc.getTokenAccountsByOwner(owner, { mint }, { encoding: 'jsonParsed', commitment: 'confirmed' }).send();
   return result.value.reduce((total, item) => {
     const data = item.account.data;
     if (!('parsed' in data)) throw new Error('Unable to read token balance.');
@@ -121,7 +121,7 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
                 const message = getBase64Decoder().decode(request.messageBytes) as TransactionMessageBytesBase64;
                 const [fee, balance] = await Promise.all([
                   rpc.getFeeForMessage(message, { commitment: 'confirmed' }).send(),
-                  rpc.getBalance(address(trade.account.address), { commitment: 'confirmed' }).send(),
+                  rpc.getBalance(trade.account.address, { commitment: 'confirmed' }).send(),
                 ]);
                 if (fee.value === null) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
                 if (balance.value < fee.value + (trade.inputAsset.asset.kind === 'native' ? trade.input : 0n))
@@ -184,7 +184,7 @@ export async function getSwapBalances(account: EnabledSolanaAccount, assets: rea
         asset.chain === 'evm'
           ? BigInt((await getProvider({ chainId: ChainId.base }).getBalance(account.sourceEvmAddress)).toString())
           : asset.asset.kind === 'native'
-            ? (await rpc.getBalance(address(account.address), { commitment: 'confirmed' }).send()).value
+            ? (await rpc.getBalance(account.address, { commitment: 'confirmed' }).send()).value
             : await tokenBalance(account.address, asset.asset.address);
       return [asset.id, balance] as const;
     })
@@ -199,7 +199,7 @@ async function assertSwapFunds(account: EnabledSolanaAccount, asset: SwapAsset, 
     const balance = await getProvider({ chainId: ChainId.base }).getBalance(account.sourceEvmAddress);
     if (BigInt(balance.toString()) < amount) throw new Error('Insufficient Base ETH for this swap.');
   } else {
-    const sol = (await rpc.getBalance(address(account.address), { commitment: 'confirmed' }).send()).value;
+    const sol = (await rpc.getBalance(account.address, { commitment: 'confirmed' }).send()).value;
     const balance = asset.asset.kind === 'native' ? sol : await tokenBalance(account.address, asset.asset.address);
     if (balance < amount) throw new Error(`Insufficient ${asset.symbol} for this swap.`);
   }
@@ -213,7 +213,7 @@ export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: Solan
   assertNoPendingAttempt();
   configureSolanaMvpSdk();
   await assertSwapFunds(account, inputAsset, input);
-  const destination = { asset: outputAsset.asset, recipient: address(account.address) };
+  const destination = { asset: outputAsset.asset, recipient: account.address };
   let trade: PreparedSwap;
   if (inputAsset.chain === 'evm') {
     const prepared = await execute.prepare.route({
@@ -227,7 +227,7 @@ export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: Solan
     trade = { sourceChain: 'evm', account, inputAsset, outputAsset, input, prepared, networkFeeLamports: 0n };
   } else {
     const prepared = await execute.prepare.route({
-      account: address(account.address),
+      account: account.address,
       source: { asset: inputAsset.asset, amount: { kind: 'exact-input', input } },
       destination,
       sponsorship: 'required',
