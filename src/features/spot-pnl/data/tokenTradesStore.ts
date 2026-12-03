@@ -6,6 +6,7 @@ import { isHyperliquidToken } from '@/features/charts/utils';
 import { SPOT_PNL } from '@/features/config/constants/experimental';
 import { useExperimentalConfigStore } from '@/features/config/stores/experimentalConfigStore';
 import { useRemoteConfigStore } from '@/features/config/stores/remoteConfig';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
 import { logger, RainbowError } from '@/logger';
 import { postCodex } from '@/resources/platform/codex';
@@ -92,7 +93,7 @@ export const useTokenTradesStore = createTokenTradesStore({
   enabled: $ => $(useSpotPnlEnabledStore),
   params: {
     walletAddress: $ => $(useWalletsStore).accountAddress,
-    codexTokenId: $ => $(usePnlEligibleToken, token => token?.codexTokenId ?? null),
+    codexTokenId: $ => $(usePnlEligibleToken, token => (token?.chainId === SOLANA_CHAIN_ID ? null : (token?.codexTokenId ?? null))),
     heldBalance: $ => $(useViewedTokenBalance),
   },
 });

@@ -54,7 +54,7 @@ const address = (index: number) => wallet.addresses[index].address as `0x${strin
 const snapshot = (solanaAddress: SolanaAddress, currency: string, values: [SolanaAssetId, string][]): SolanaBalancesData => ({
   address: solanaAddress,
   currency,
-  balances: new Map(values.map(([uniqueId, value]) => [uniqueId, { assetId: uniqueId, uniqueId, amount: '1', value }])),
+  balances: new Map(values.map(([uniqueId, value]) => [uniqueId, { assetId: uniqueId, uniqueId, decimals: 9, amount: '1', value }])),
 });
 function select(index: number) {
   useWalletsStore.setState({ accountAddress: address(index) });

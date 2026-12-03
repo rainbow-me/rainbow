@@ -79,7 +79,13 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances[0]).toMatchObject({ symbol: 'SOL', value: '1.2699333673753511952', relativeChange24h: 2.2169296146002506 });
+    expect(data.balances[0]).toMatchObject({
+      symbol: 'SOL',
+      decimals: 9,
+      price: 73.7896106781,
+      value: '1.2699333673753511952',
+      relativeChange24h: 2.2169296146002506,
+    });
     expect(data.balances[1]).toMatchObject({
       name: 'Backend Bonk',
       symbol: 'BONK',
