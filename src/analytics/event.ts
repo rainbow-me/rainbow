@@ -545,10 +545,10 @@ export type EventProperties = {
   [event.cashDepositIntroViewed]: undefined;
   [event.cashDepositSignupPausedViewed]: undefined;
   [event.cashAmountEntered]: {
-    /** The USD amount confirmed with Hold to Add. */
+    /** The USD amount confirmed with the Add with Apple Pay button. */
     amount: number | undefined;
     /** The amount-entry surface at confirmation. */
-    entryMode: 'preset' | 'keypad';
+    entryMode: 'keypad';
   };
   [event.cashBuyOrderSubmitted]: {
     /** The submitted USD amount. */
