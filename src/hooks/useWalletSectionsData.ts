@@ -20,6 +20,7 @@ import { usePolymarketPositions } from '@/features/polymarket/stores/derived/use
 import { type PolymarketPosition, type PolymarketWalletListData } from '@/features/polymarket/types';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
 import { useRnbwFeatureCard } from '@/features/rnbw-rewards/hooks/useRnbwFeatureCard';
+import { useSolanaBalanceList, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { useWalletAssetsStore } from '@/features/wallet/data/walletAssetsStore';
 import { buildBriefWalletSectionsSelector, type WalletSectionsState } from '@/helpers/buildWalletSections';
 import useHiddenTokens from '@/hooks/useHiddenTokens';
@@ -67,8 +68,11 @@ export default function useWalletSectionsData({
   const cashBalanceEnabled = useIsCashBalanceEnabled() && !IS_TEST;
 
   const hiddenAssets = useUserAssetsStore(state => state.hiddenAssets);
-  const isLoadingUserAssets = useUserAssetsStore(state => state.getStatus('isInitialLoad'));
+  const isLoadingEvmAssets = useUserAssetsStore(state => state.getStatus('isInitialLoad'));
   const sortedAssets = useWalletAssetsStore(state => state.assets);
+  const solanaBalances = useSolanaBalanceList();
+  const isLoadingSolanaAssets = useSolanaWalletBalances(state => state.isLoading);
+  const isLoadingUserAssets = isLoadingEvmAssets || (type === 'wallet' && isLoadingSolanaAssets);
 
   const positionsData = usePositionsStore(state => state.getData());
   const positions = positionsEnabled ? positionsData : null;
@@ -130,11 +134,13 @@ export default function useWalletSectionsData({
       hiddenAssets,
       isCoinListEdited,
       isLoadingUserAssets,
+      isLoadingEvmAssets,
       language,
       nativeCurrency,
       network,
       pinnedCoins,
       sortedAssets,
+      solanaBalances: type === 'wallet' ? solanaBalances : undefined,
       accountBalanceDisplay: accountWithBalance?.balancesMinusHiddenBalances,
       isLoadingBalance: !accountWithBalance?.balancesMinusHiddenBalances,
       hiddenTokens,
@@ -173,11 +179,13 @@ export default function useWalletSectionsData({
     hiddenAssets,
     isCoinListEdited,
     isLoadingUserAssets,
+    isLoadingEvmAssets,
     language,
     nativeCurrency,
     network,
     pinnedCoins,
     sortedAssets,
+    solanaBalances,
     accountWithBalance?.balancesMinusHiddenBalances,
     hiddenTokens,
     isReadOnlyWallet,

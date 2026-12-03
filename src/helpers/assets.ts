@@ -34,7 +34,7 @@ const getTotal = (assets: any) =>
   }, 0);
 
 export const buildCoinsList = (
-  sortedAssets: Map<UniqueId, ParsedSearchAsset>,
+  sortedAssets: Map<UniqueId, CoinListAsset>,
   nativeCurrency: NativeCurrencyKey,
   isCoinListEdited: boolean,
   pinnedCoins: Record<string, boolean>,
@@ -55,7 +55,7 @@ export const buildCoinsList = (
 
   // separate into standard, pinned, small balances, hidden assets
   sortedAssets.forEach(parsedAsset => {
-    const asset = parsedSearchAssetToParsedAddressAsset(parsedAsset);
+    const asset = 'cellType' in parsedAsset ? parsedAsset : parsedSearchAssetToParsedAddressAsset(parsedAsset);
     if (hiddenCoins.has(asset.uniqueId)) {
       hiddenAssets.push({
         isCoin: true,
@@ -125,8 +125,16 @@ export const buildCoinsList = (
   };
 };
 
+export type CoinListAsset =
+  | ParsedSearchAsset
+  | {
+      uniqueId: UniqueId;
+      native: { balance: { amount: string } };
+      cellType: CellType.SOLANA_COIN;
+    };
+
 export const buildBriefCoinsList = (
-  sortedAssets: Map<UniqueId, ParsedSearchAsset>,
+  sortedAssets: Map<UniqueId, CoinListAsset>,
   nativeCurrency: NativeCurrencyKey,
   isCoinListEdited: boolean,
   pinnedCoins: BooleanMap,
@@ -152,14 +160,14 @@ export const buildBriefCoinsList = (
       } else if (asset.smallBalancesContainer) {
         for (const smallAsset of asset.assets) {
           briefAssets.push({
-            type: CellType.COIN,
+            type: smallAsset.cellType ?? CellType.COIN,
             uid: 'coin-' + smallAsset.uniqueId,
             uniqueId: smallAsset.uniqueId,
           });
         }
       } else {
         briefAssets.push({
-          type: CellType.COIN,
+          type: asset.cellType ?? CellType.COIN,
           uid: 'coin-' + asset.uniqueId,
           uniqueId: asset.uniqueId,
         });
