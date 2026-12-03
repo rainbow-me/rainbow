@@ -10,7 +10,7 @@ function toToastId(tx: RainbowTransaction): string {
   const hasWalletNonce = tx.nonce !== null && tx.nonce !== undefined && tx.nonce >= 0;
   const identity = tx.relayExecutionId ?? (hasWalletNonce ? String(tx.nonce) : tx.hash);
 
-  return `${identity}-${tx.chainId || tx.asset?.chainId}`;
+  return `${tx.relayV2 ? 'v2-' : ''}${identity}-${tx.chainId || tx.asset?.chainId}`;
 }
 
 export type ToastState = {

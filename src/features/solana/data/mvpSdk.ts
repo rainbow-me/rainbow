@@ -1,13 +1,12 @@
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
-import { RAINBOW_RELAY_API_KEY, RAINBOW_RELAY_QUOTE_SIGNER, RAINBOW_RELAY_URL } from 'react-native-dotenv';
-import { getAddress } from 'viem';
 
+import { getRelayV2Service } from '@/features/solana/data/relayService';
 import { getSolanaSource } from '@/features/wallet/data/enableSolanaAccount';
 import { logger } from '@/logger';
 import { getPlatformClient } from '@/resources/platform/client';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
-import { configure, createRelayService, type RelayExecutionId, type RelayServiceClient } from '@rainbow-me/solana-sdk';
+import { configure, type RelayExecutionId, type RelayServiceClient } from '@rainbow-me/solana-sdk';
 
 let configuredRelay: RelayServiceClient | undefined;
 const SUBMISSION_CALLBACKS = new Map<RelayExecutionId, () => void>();
@@ -30,17 +29,7 @@ export function takeSolanaRouteMessage(executionId: RelayExecutionId): Transacti
 export function configureSolanaMvpSdk(): RelayServiceClient {
   getSolanaSource();
   if (configuredRelay) return configuredRelay;
-  const relayService = createRelayService({
-    // Christian's Solana testing uses the Cloudflare reference relay; keep the production relay setting independent.
-    apiKey: RAINBOW_RELAY_API_KEY,
-    baseUrl: RAINBOW_RELAY_URL,
-    relayDomain: {
-      environment: 'production',
-      relayId: 'rainbow-relay',
-      relayVersion: 2n,
-      prepareSigner: getAddress(RAINBOW_RELAY_QUOTE_SIGNER),
-    },
-  });
+  const relayService = getRelayV2Service();
   configure({
     platformClient: getPlatformClient(),
     logger: logger.createServiceLogger(logger.DebugContext.sdk),
@@ -62,7 +51,7 @@ export function configureSolanaMvpSdk(): RelayServiceClient {
     relayService: {
       ...relayService,
       execute: request => {
-        // Persist before dispatch; retries must not overwrite an observed terminal status.
+        // Track before dispatch; persistence follows the shared queue’s delay.
         SUBMISSION_CALLBACKS.get(request.executionId)?.();
         SUBMISSION_CALLBACKS.delete(request.executionId);
         return relayService.execute(request);
