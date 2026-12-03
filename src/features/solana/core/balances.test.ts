@@ -1,3 +1,4 @@
+import { address as solanaAddress } from '@solana/addresses';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { logger } from '@/logger';
@@ -8,7 +9,7 @@ import { SOLANA_MAINNET_CHAIN as chain } from './chainId';
 vi.mock('@/logger', () => ({ logger: { error: vi.fn() }, RainbowError: Error }));
 beforeEach(() => vi.clearAllMocks());
 
-const address = 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS';
+const address = solanaAddress('EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS');
 const accountId = solanaBalanceAccountId(address);
 const sol = {
   accountId,
@@ -148,8 +149,8 @@ describe('balances v2 boundary', () => {
       quantity: '-1',
       asset: { ...sol.asset, chainId: 'different-chain', assetId: `${chain}/other:backend-reference`, decimals: 256, price: { value: -1 } },
     };
-    const data = parseSolanaBalances(response([item]), 'requested-address', 'EUR');
-    expect(data).toMatchObject({ address: 'requested-address', currency: 'EUR' });
+    const data = parseSolanaBalances(response([item]), address, 'EUR');
+    expect(data).toMatchObject({ address, currency: 'EUR' });
     expect(data.balances[0]).toMatchObject({ uniqueId: 'backend-reference_1399811149', amount: `-0.${'0'.repeat(255)}1` });
   });
   it.each([

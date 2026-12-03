@@ -2,13 +2,14 @@ import BigNumber from 'bignumber.js';
 import { z } from 'zod';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
+import { type SolanaAddress } from '@/features/solana/core/address';
 import { logger, RainbowError } from '@/logger';
 
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from './chainId';
 
 const SOLANA_ASSET_ID_PREFIX = `${SOLANA_MAINNET_CHAIN}/`;
 
-export function solanaBalanceAccountId(address: string): string {
+export function solanaBalanceAccountId(address: SolanaAddress): string {
   return `${SOLANA_MAINNET_CHAIN}:${address}`;
 }
 
@@ -53,12 +54,12 @@ export type SolanaBalance = {
   value?: string;
 };
 export type SolanaBalances = {
-  address: string;
+  address: SolanaAddress;
   currency: string;
   balances: SolanaBalance[];
 };
 
-export function parseSolanaBalances(response: unknown, address: string, currency: string): SolanaBalances {
+export function parseSolanaBalances(response: unknown, address: SolanaAddress, currency: string): SolanaBalances {
   const parsed = responseSchema.parse(response);
   if (parsed.result.failedQueries.length) throw new RainbowError('[solanaBalances]: Failed to fetch balances');
   if (parsed.errors.length) {

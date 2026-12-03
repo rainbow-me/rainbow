@@ -1,5 +1,6 @@
 import { PLATFORM_API_KEY, PLATFORM_BASE_URL } from 'react-native-dotenv';
 
+import { type SolanaAddress } from '@/features/solana/core/address';
 import { parseSolanaBalances, solanaBalanceAccountId } from '@/features/solana/core/balances';
 import { RainbowFetchClient } from '@/framework/data/http/rainbowFetch';
 import { logger, RainbowError } from '@/logger';
@@ -10,7 +11,7 @@ const client = new RainbowFetchClient({
   headers: { Authorization: `Bearer ${PLATFORM_API_KEY}` },
 });
 
-export async function fetchSolanaBalances(address: string, currency: string, abortController: AbortController | null) {
+export async function fetchSolanaBalances(address: SolanaAddress, currency: string, abortController: AbortController | null) {
   try {
     const { data } = await client.post<unknown>(
       '/balances/GetBalances',
