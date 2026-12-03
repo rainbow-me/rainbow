@@ -1,125 +1,89 @@
-# EVM transaction effects
+# EVM transaction simulation
 
-`simulateTransaction` returns interpreted wallet effects for an opaque transaction.
-It uses the existing chain RPC and native metadata; its only external dependency is Ox.
+`simulateTransaction` uses `eth_simulateV1` on the selected chain’s RPC endpoint to determine how an unsigned transaction affects the signing wallet’s balances and approvals. Native transfer traces and token events identify wallet activity throughout the call tree and determine which contract reads are needed. The engine requires neither the destination contract’s ABI nor a separate simulation service.
+
+## API
+
+Pass an unsigned Ox transaction request with the signing wallet as `from`, along with the RPC URL and native currency for its `chainId`. This call previews a 1 ETH deposit into WETH:
 
 ```ts
-import { simulateTransaction } from './simulation';
+import * as AbiFunction from 'ox/AbiFunction';
 
-const result = await simulateTransaction({ transaction, rpcUrl, nativeCurrency, signal });
+import { simulateTransaction } from '@/features/simulation/simulation';
+
+const result = await simulateTransaction({
+  transaction: { chainId, from: wallet, to: weth, data: AbiFunction.getSelector('deposit()'), value: 10n ** 18n },
+  rpcUrl,
+  nativeCurrency: { symbol: 'ETH', decimals: 18 },
+  onAssetsDiscovered: prefetchMetadata,
+  signal,
+});
 ```
 
-`transaction` is an Ox transaction request with `from` and `chainId` required. `nativeCurrency` is the
-selected chain's existing `{ symbol, decimals }`.
+Use the optional `onAssetsDiscovered` callback to fetch metadata while the engine measures wallet effects. It runs after the initial execution succeeds, before token state reads, and reports native movement, token contracts, NFT IDs, and collections. An event can identify a balance or allowance that the transaction leaves unchanged, so a discovered asset need not appear in the final effects.
 
-An optional `onAssetsDiscovered` callback identifies native movement, candidate ERC-20 contracts, NFT IDs and collection-wide approvals before the state reads. A candidate need not produce a final effect. Lookups for prices, names and artwork belong to the consumer.
-
-## Consumer result
-
-A successful result has an `effects` array. Each effect already contains its
-action and a complete asset label. Quantities are exact, positive display strings.
-The module owns direction, decimal scaling, permission classification, and label
-fallbacks. No token ABI, bigint sentinel, or zero-address rule belongs in a consumer.
+On success, `result.effects` describes the wallet’s net transfers and spending permissions. For the deposit above:
 
 ```ts
-// Representative returned effects; tokenAddress and spender retain their identities.
 [
-  { action: 'send', asset: { kind: 'token', address: tokenAddress, label: 'USDC' }, quantity: { value: '25.5', unit: 'token' } },
-  { action: 'approve', asset: { kind: 'token', address: tokenAddress, label: 'USDC' }, spender, quantity: 'unlimited' },
-  { action: 'revoke', asset: { kind: 'token', address: tokenAddress, label: 'USDC' }, spender },
+  { action: 'send', asset: { kind: 'native', label: 'ETH' }, quantity: { value: '1', unit: 'token' } },
+  { action: 'receive', asset: { kind: 'token', address: weth, label: 'WETH' }, quantity: { value: '1', unit: 'token' } },
 ];
 ```
 
-The consumer localizes the named actions and the `unlimited`, `all`, and `base`
-unit labels. Finite approval quantities are exact limits, not approximate transfer
-amounts. Collection-wide approval has quantity `all`.
-ERC-20 permissions compare initial and final allowances: increases are `approve`,
-positive reductions are `reduceApproval`, removals are `revoke`, and unchanged
-allowances are omitted. Only the full uint256 allowance is labeled unlimited;
-smaller token-specific sentinels are shown as their measured amount. Permission
-quantities always name the resulting limit;
-`reduceApproval` means reducing it **to** that quantity. Spending an existing
-allowance therefore cannot appear as a new approval. NFT and operator rows
-describe the final assignment made by their approval events.
-NFT labels already include `#tokenId`, and token IDs are also supplied as strings
-for identity and navigation. An NFT revocation has `spender: null` when the prior
-approved address is unknown; its zero-address sentinel stays internal.
+Both [result types](./types.ts) include the parent `blockHash` and the original transaction’s `gasUsed`:
 
-Permissions measured inside Permit2 use the same approval, reduction, revocation and unavailable
-actions, with `via: 'permit2'` and the spender. An active grant reports its resulting
-limit and `expiresAt`: the last valid Unix second, or `null` for maximum duration.
-An unlimited amount can still expire. A lower limit is a reduction only if it does not
-extend the expiry. Changing only the expiry of an active limit is a change. These permissions are independent of the ERC-20 approval to Permit2.
+- **`status: 'success'`** includes `effects`. An empty array means the engine found no supported wallet changes. If a balance or approval cannot be read, the array includes an `unavailable` action for that asset with `subject: 'balance'` or `'approval'`. Other effects remain available.
+- **`status: 'reverted'`** includes the original execution’s revert `message` and `data`, without effects. The discovery callback does not run.
 
-Symbols are limited to 24 Unicode code points plus an ellipsis. Whitespace, control
-characters, and invisible formatting characters are treated as separators; an empty
-or missing symbol falls back to the contract address, or `NFT #tokenId` for an individual NFT. Missing
-decimals produce an exact quantity in explicitly identified base units. A failed
-balance or permission read produces an `unavailable` effect for that subject;
-it cannot become a zero amount, a revocation, or an invented direction.
+The promise rejects on RPC failure, cancellation via `signal`, or expiry of the shared 10-second deadline. It also rejects if the engine cannot pin the parent block, reproduce the simulated timestamp, decode a complete read batch, or verify a candidate Permit2 deployment. A revert on replay rejects the promise rather than returning `status: 'reverted'`: the original execution succeeded, but its effects could not be measured.
 
-A reverted result includes its message and revert data, without effects. Both
-outcomes include `gasUsed` and the selected parent `blockHash`. RPC failures and
-incomplete measurement batches reject the operation.
+### Effects
 
-## Internal execution
+Transfer amounts are unsigned; `action` gives the direction, and native transfers exclude gas fees. With `unit: 'token'`, `quantity.value` is an exact decimal string with the scale already applied. If token decimals are unreadable, the engine returns the unscaled integer as a string with `unit: 'base'`. The caller chooses display precision, localizes actions and units, and supplies prices and artwork.
 
-Discovery executes the transaction at a pinned parent hash. The module then reads
-initial balances and allowances in a separate simulation and replays the unchanged
-transaction followed by final reads. The original transaction always comes first.
-Both read sets reuse the timestamp returned by discovery. `internal/ContractReader.sol`
-performs bounded `STATICCALL`s and reverts its encoded results, requiring no deployed
-helper.
+The engine uses the token’s onchain symbol for `asset.label`, sanitizing it for display and falling back to the contract address if no usable symbol remains. Individual NFT labels take the form `<symbol> #<id>` or `NFT #<id>`. Because different contracts can publish the same symbol, look up metadata by chain and contract address, plus `tokenId` for an individual NFT.
 
-`transactionLogs.ts` owns event discovery and ordering. `tokenBalances.ts` and
-`tokenApprovals.ts` each prepare their reads together with the interpretation of
-those results. `contractReader.ts` binds every read to its result position, so
-interpretation does not reconstruct the batch layout. `tokenMetadata.ts` resolves
-labels and units once per contract and shares them with its changes.
+Approval effects report the **resulting permission**:
 
-Only discovery enables native transfer tracing. Empty read sets make no RPC call;
-native-only and zero-net NFT effects require no measurement replay.
+- **ERC-20:** An allowance increase is `approve`, a decrease to a positive limit is `reduceApproval`, and clearing a positive allowance is `revoke`. The quantity is the new spending limit, not the amount added or removed. Unchanged limits are omitted. Only the `uint256` maximum is `'unlimited'`. EIP-2612 permits submitted onchain are covered through their `Approval` events; offchain signatures are not simulated.
+- **NFTs:** A single-token grant names the spender and token ID. Revoking it returns `spender: null` because no individual approval remains for that ID. An operator grant names the operator as `spender`, with `asset.kind: 'collection'` and `quantity: 'all'` scoped to that collection.
+- **Permit2:** A spender’s allowance through Permit2 (`via: 'permit2'`) is reported separately from the ERC-20 allowance granted to Permit2 itself. Active grants report both their cap and `expiresAt`, the last valid Unix second or `null` for maximum duration. Even an `'unlimited'` cap (the `uint160` maximum) can expire.
 
-Coverage includes native transfers, ERC-20 balances and allowances, ERC-721
-transfers and token approvals, ERC-1155 single/batch transfers, operator approvals,
-EIP-2612 approval events, and WETH-style deposits and withdrawals. ERC-20 and
-ERC-1155 quantities come from state reads; ERC-721 quantities follow standard
-one-token transfer events. ERC-20 permission changes compare both states;
-NFT and operator approval assignments are read from the final state.
+  The engine compares the initial and final Permit2 allowances at the simulated timestamp, counting expired grants as zero. Loss of an active grant is `revoke`. A lower positive cap is `reduceApproval` only if the expiry is not extended. Any other change to the cap or expiry that leaves the grant active is `approve` with the resulting terms.
 
-Wallet-owned `Approval`, `Permit`, and `Lockdown` events at the Permit2 candidate address
-identify allowance slots. Only those transactions need an `eth_getCode` read. It runs at the
-same parent block as the measurements; an unrecognized deployment makes the preview unavailable.
+## Discovery and measurement
 
-[Deployment verification](./permit2.ts) uses the [verified Ethereum compiler output](https://sourcify.dev/server/v2/contract/1/0x000000000022D473030F116dDEE9F6B43aC78BA3?fields=compilation,runtimeBytecode).
-The two immutable words must match the chain ID and EIP-712 domain separator. With those words
-zeroed, the full runtime must match the recompiled template. [ZKsync Era](https://explorer.zksync.io/address/0x0000000000225e31D15943971F47aD3022F714Fa#contract)
-has a different address and build, checked against its exact deployed code hash.
+The engine pins the latest block by hash and simulates the transaction with native transfer tracing enabled. It nets native transfers from the trace and ERC-721 transfers from ordered events. For ERC-20 and ERC-1155 balances, events identify which balances to inspect; the amounts come from comparing balances before and after execution, not from event arguments. A token balance or permission that no matching event identifies is not read.
 
-Discovery is event-based: a silent change to an unmentioned slot or asset cannot
-be reported. Off-chain signatures are not transactions and are not simulated.
+| Wallet activity   | What identifies it                                           | What determines the effect                                       |
+| ----------------- | ------------------------------------------------------------ | ---------------------------------------------------------------- |
+| Native transfer   | Native transfer trace                                        | Net value sent or received                                       |
+| ERC-20 balance    | `Transfer`, WETH-style `Deposit` or `Withdrawal`             | Change in `balanceOf(wallet)`                                    |
+| ERC-721 transfer  | `Transfer` with an indexed token ID                          | Net movement of that ID in the transfer events                   |
+| ERC-1155 balance  | `TransferSingle` or `TransferBatch`                          | Change in `balanceOf(wallet, id)`                                |
+| ERC-20 allowance  | `Approval`, including from an onchain `permit`               | Change in `allowance(owner, spender)`                            |
+| NFT approval      | `Approval` or `ApprovalForAll`                               | Final `getApproved(id)` or `isApprovedForAll(owner, operator)`   |
+| Permit2 allowance | `Approval`, `Permit`, or `Lockdown` at the candidate address | Change in `allowance(owner, token, spender)` (amount and expiry) |
 
-The signing preview uses `validation: false` and does not supply the gas limit or
-price selected at confirmation. On Geth the default simulated base fee is zero.
-Contracts that depend on gas or block-header values can execute differently when
-mined. Native quantities exclude gas fees; a successful preview does not establish
-broadcast validity or quote the full network fee.
+[Discovery](./internal/transactionLogs.ts) processes ERC-721 events in order because a transfer clears any preceding individual approval for that token ID.
 
-## Endpoint requirement
+Initial and final reads use the same parent hash and simulated timestamp so neither a new block nor the passage of time can change the comparison. The two batches run in parallel: the initial batch executes the reader alone, while the final batch replays the unchanged transaction followed by the reader in the same block. Empty batches make no RPC call. ERC-721 transfers or operator approvals alone need no initial batch; native-only transfers and ERC-721 round trips with no other token activity need neither.
 
-The RPC must support `eth_simulateV1` with contract-creation calls and consistent
-context for requests pinned to the same parent. Geth 1.17.10 supports this path.
-Anvil 1.7.1 exposes the method but rejects constructor calls. Rainbow’s configured
-Ethereum, Arbitrum and Base endpoints handled the pinned simulation and reader calls.
+The [reader](./internal/ContractReader.sol) batches gas-capped `STATICCALL`s in a constructor that reverts with their results, so no deployed helper is needed. Even a reverted creation advances the sender’s nonce: running the reader before the transaction in the same simulation could change the address of a contract the wallet creates.
 
-Reader bytecode is compiled from `internal/ContractReader.sol` with Solidity 0.8.30,
-optimizer runs 200, EVM Paris, and `metadata.bytecodeHash: 'none'`.
+Each read records whether the target has code. If the transaction creates a token contract, the wallet starts with zero balance and zero ERC-20 allowances for that token. A failed balance or permission getter on an existing contract instead leaves the value unknown.
 
-## Running the invariant tests
+When the candidate Permit2 address emits an allowance event naming the signer as owner, the engine verifies the emitter’s bytecode at the pinned parent hash in parallel with the allowance reads. For the [standard deployment][standard], the embedded chain ID and EIP-712 domain separator must match the chain and address, and the remaining runtime must match the verified Ethereum build. The [ZKsync Era deployment][era] uses a distinct address and is checked against its full runtime hash. A mismatch rejects the preview.
 
-`yarn test src/features/simulation` runs the wallet accounting and permission cases
-without a node. To include the execution cases, start a disposable local Geth and
-run the same suite in a second terminal:
+[standard]: https://sourcify.dev/server/v2/contract/1/0x000000000022D473030F116dDEE9F6B43aC78BA3?fields=compilation,runtimeBytecode
+[era]: https://explorer.zksync.io/address/0x0000000000225e31D15943971F47aD3022F714Fa#contract
+
+The RPC endpoint must support native transfer tracing, contract creation, and timestamp overrides in `eth_simulateV1` requests pinned by block hash. Because an unsigned preview may omit the final gas limit and fee settings, the engine uses `validation: false` to measure execution rather than validate the transaction for broadcast. Geth defaults the simulated base fee to zero in this mode. Gas and block-header values can differ at inclusion, so a successful preview guarantees neither identical execution nor a particular fee.
+
+## Testing
+
+Run `yarn test src/features/simulation` for the unit tests. To include the execution tests, start a local Geth dev node in one terminal and run the suite in another:
 
 ```sh
 geth --dev --http --http.addr 127.0.0.1 --ipcdisable
@@ -129,5 +93,4 @@ geth --dev --http --http.addr 127.0.0.1 --ipcdisable
 SIMULATION_GETH_RPC_URL=http://127.0.0.1:8545 yarn test src/features/simulation
 ```
 
-The test simulates a token constructor against the dev chain; it does not fork a
-network, require a key, or broadcast a transaction. Stop Geth with Ctrl-C.
+When changing `ContractReader.sol`, rebuild the [embedded bytecode](./internal/contractReaderBytecode.ts) with `solc 0.8.30`, optimizer enabled (200 runs), EVM target `paris`, and `metadata.bytecodeHash: 'none'`.
