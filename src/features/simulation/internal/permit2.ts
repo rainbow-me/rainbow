@@ -3,9 +3,11 @@ import * as AbiEvent from 'ox/AbiEvent';
 import * as AbiFunction from 'ox/AbiFunction';
 import { isEqual, type Address } from 'ox/Address';
 
-import { getPermit2Limit } from '../permit2';
+import { getPermit2Expiry, getPermit2Limit } from '../permit2';
+import { formatAmount } from '../tokenDisplay';
+import type { Permit2AllowanceEffect } from '../types';
 import { addRead, decodeValue, type ContractResult, type StateQueries } from './contractReader';
-import type { TokenEffectReader } from './tokenMetadata';
+import type { TokenEffectReader, TokenMetadata } from './tokenMetadata';
 import type { EventLog } from './transactionLogs';
 
 /** Wallet-owned permission slots identified at a candidate deployment. */
@@ -37,8 +39,7 @@ export function readPermit2Event(log: EventLog, deployment: Address, wallet: Add
 }
 
 /**
- * Compares effective limits at the execution timestamp. Expiry and amount can
- * change independently, so neither an increase nor a reduction describes every update.
+ * Schedules before and after allowance reads for each spender identified by Permit2 events.
  */
 export function preparePermit2Changes(
   activity: Permit2Activity,
@@ -52,26 +53,34 @@ export function preparePermit2Changes(
     const before = addRead(queries, 'before', query, decodeAllowance);
     const after = addRead(queries, 'after', query, decodeAllowance);
 
-    effects.push((results, { asset, decimals }) => {
-      const prior = before(results);
-      const next = after(results);
-      if (!prior || !next) return { action: 'unavailable', subject: 'approval', via: 'permit2', asset, spender };
-
-      const [initialAmount, initialExpiry] = prior;
-      const [finalAmount, finalExpiry] = next;
-      const initial = initialExpiry < results.timestamp ? 0n : initialAmount;
-      const final = finalExpiry < results.timestamp ? 0n : finalAmount;
-      if (initial === final && (final === 0n || initialExpiry === finalExpiry)) return null;
-      if (final === 0n) return { action: 'revoke', via: 'permit2', asset, spender };
-
-      const { quantity, expiresAt } = getPermit2Limit(final, finalExpiry, decimals);
-      if (quantity !== 'unlimited' && final < initial && finalExpiry <= initialExpiry) {
-        return { action: 'reduceApproval', via: 'permit2', asset, spender, quantity, expiresAt };
-      }
-
-      return { action: 'approve', via: 'permit2', asset, spender, quantity, expiresAt };
-    });
+    effects.push((results, metadata) => getPermit2AllowanceChange(metadata, spender, before(results), after(results), results.timestamp));
   }
+}
+
+function getPermit2AllowanceChange(
+  { asset, decimals }: TokenMetadata,
+  spender: Address,
+  before: Allowance | null,
+  after: Allowance | null,
+  timestamp: bigint
+): Permit2AllowanceEffect | null {
+  if (before === null || after === null) return { action: 'unavailable', subject: 'approval', via: 'permit2', asset, spender };
+
+  const [previousAmount, previousExpiry] = before;
+  const [amount, expiry] = after;
+  if (amount === previousAmount && expiry === previousExpiry) return null;
+
+  if (amount === 0n || expiry < timestamp) {
+    const wasActive = previousAmount > 0n && previousExpiry >= timestamp;
+    return wasActive ? { action: 'revoke', via: 'permit2', asset, spender } : null;
+  }
+
+  if (amount < previousAmount && expiry <= previousExpiry) {
+    const expiresAt = getPermit2Expiry(expiry);
+    return { action: 'reduceApproval', via: 'permit2', asset, spender, quantity: formatAmount(amount, decimals), expiresAt };
+  }
+
+  return { action: 'approve', via: 'permit2', asset, spender, ...getPermit2Limit(amount, expiry, decimals) };
 }
 
 function decodeAllowance(result: ContractResult): Allowance | null {

@@ -71,6 +71,13 @@ export function getPermit2Limit(
 } {
   return {
     quantity: amount === UNLIMITED ? 'unlimited' : formatAmount(amount, decimals),
-    expiresAt: expiration === MAX_EXPIRATION ? null : expiration,
+    expiresAt: getPermit2Expiry(expiration),
   };
+}
+
+/**
+ * Returns the last valid Unix second, or null for Permit2's maximum duration.
+ */
+export function getPermit2Expiry(expiration: number): number | null {
+  return expiration === MAX_EXPIRATION ? null : expiration;
 }
