@@ -38,6 +38,8 @@ type Attempt = {
 export const useSolanaMvpExecutionStore = createBaseStore<{ attempt: Attempt | null }>(() => ({ attempt: null }), {
   storageKey: 'solanaMvpExecution',
   version: 1,
+  // Save recovery state before relay dispatch instead of waiting for the default persistence delay.
+  persistThrottleMs: 0,
 });
 
 function assertAccount(account: EnabledSolanaAccount): void {

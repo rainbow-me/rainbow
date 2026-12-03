@@ -1,5 +1,6 @@
 import { Wallet } from '@ethersproject/wallet';
 import { address } from '@solana/addresses';
+import { type BaseStoreOptions, type StateCreator } from '@storesjs/stores';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BONK, SOLANA_USDC, TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
@@ -35,6 +36,15 @@ vi.mock('@rainbow-me/solana-sdk', async original => {
       mocks.relay = options.relayService;
     }),
     createRelayService: vi.fn(options => ({ ...sdk.createRelayService(options), execute: mocks.relayExecute })),
+  };
+});
+// The library disables its default persistence delay in tests; exercise the native iOS timing.
+vi.mock('@storesjs/stores', async original => {
+  const stores = await original<typeof import('@storesjs/stores')>();
+  return {
+    ...stores,
+    createBaseStore: <S>(initializer: StateCreator<S>, options?: BaseStoreOptions<S>) =>
+      stores.createBaseStore(initializer, options?.storageKey ? { persistThrottleMs: 3000, ...options } : options),
   };
 });
 vi.mock('@solana/rpc', () => ({
@@ -511,13 +521,17 @@ describe('relay submission boundary', () => {
   });
 
   it('persists the attempt before forwarding the request to the relay', async () => {
+    vi.useFakeTimers();
+    useSolanaMvpExecutionStore.persist.clearStorage();
+    const { name, storage } = useSolanaMvpExecutionStore.persist.getOptions();
+    if (!name || !storage) throw new Error('Execution persistence is not configured');
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001');
     mocks.execute.mockImplementationOnce(async () => {
       expect(useSolanaMvpExecutionStore.getState().attempt).toBeNull();
       return submitToRelay();
     });
     mocks.relayExecute.mockImplementationOnce(async () => {
-      expect(useSolanaMvpExecutionStore.getState().attempt).toMatchObject({ executionId, status: 'SUBMISSION_UNCERTAIN' });
+      expect((await storage.getItem(name))?.state.attempt).toMatchObject({ executionId, status: 'SUBMISSION_UNCERTAIN' });
       throw new Error('Response lost');
     });
     await expect(executeMvpTrade(trade)).rejects.toThrow('Response lost');
