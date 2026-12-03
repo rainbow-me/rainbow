@@ -74,7 +74,7 @@ const account = {
   namespace: 'solana' as const,
   version: 1 as const,
   sourceEvmAddress: wallet.address,
-  address: 'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk',
+  address: address('HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk'),
 };
 const executionId = `0x${'01'.repeat(32)}` as const;
 
