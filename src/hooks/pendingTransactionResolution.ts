@@ -17,6 +17,8 @@ import { logger } from '@/logger';
 import { fetchRawTransaction } from '@/resources/transactions/transaction';
 import { RelayExecutionStatus, type RelayStatusSnapshot } from '@rainbow-me/sdk';
 
+import { detectSilentlyDroppedTransaction } from './droppedTransactionDetection';
+
 // ============ Types ========================================================= //
 
 export type TrackedTransactionResolution =
@@ -112,6 +114,15 @@ async function resolveOnchainPendingTransaction({
   });
 
   if (nextTransaction.status === TransactionStatus.pending) {
+    // Managed (relayed) transactions settle by relay status, see resolveManagedTrackedTransaction
+    if (!isManagedTransaction(nextTransaction) && (await detectSilentlyDroppedTransaction(nextTransaction))) {
+      logger.warn('[resolveTrackedTransaction]: transaction was dropped without a receipt', {
+        chainId: nextTransaction.chainId,
+        hash: nextTransaction.hash,
+      });
+      return { kind: 'settled', transaction: buildSettledTransaction(nextTransaction, TransactionStatus.failed) };
+    }
+
     return {
       kind: 'pending',
       transaction: nextTransaction,
