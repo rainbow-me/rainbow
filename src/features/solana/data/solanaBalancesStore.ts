@@ -1,6 +1,7 @@
 import { createDerivedStore, createQueryStore } from '@storesjs/stores';
 
 import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
+import { type SolanaAddress } from '@/features/solana/core/address';
 import { type SolanaBalance, type SolanaBalances } from '@/features/solana/core/balances';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { solanaAccountId, useAccountMetadataStore } from '@/features/wallet/data/stores/accountMetadataStore';
@@ -24,7 +25,7 @@ export const useSolanaBalancesAddress = createDerivedStore($ => {
   return $(useAccountMetadataStore, state => state.accounts[accountId]?.address ?? null);
 });
 
-type Params = { address: string | null; currency: SupportedCurrencyKey };
+type Params = { address: SolanaAddress | null; currency: SupportedCurrencyKey };
 
 export type SolanaBalancesData = Omit<SolanaBalances, 'balances'> & {
   balances: Map<string, SolanaBalance>;
