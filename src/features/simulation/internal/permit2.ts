@@ -58,14 +58,18 @@ export function preparePermit2Changes(
       if (!prior || !next) return { action: 'unavailable', subject: 'approval', via: 'permit2', asset, spender };
 
       const [initialAmount, initialExpiry] = prior;
-      const [finalAmount, expiresAt] = next;
+      const [finalAmount, finalExpiry] = next;
       const initial = initialExpiry < results.timestamp ? 0n : initialAmount;
-      const final = expiresAt < results.timestamp ? 0n : finalAmount;
-      if (initial === final && (final === 0n || initialExpiry === expiresAt)) return null;
+      const final = finalExpiry < results.timestamp ? 0n : finalAmount;
+      if (initial === final && (final === 0n || initialExpiry === finalExpiry)) return null;
       if (final === 0n) return { action: 'revoke', via: 'permit2', asset, spender };
 
-      const action = final < initial && expiresAt <= initialExpiry ? 'reduceApproval' : 'approve';
-      return { action, via: 'permit2', asset, spender, ...getPermit2Limit(final, expiresAt, decimals) };
+      const { quantity, expiresAt } = getPermit2Limit(final, finalExpiry, decimals);
+      if (quantity !== 'unlimited' && final < initial && finalExpiry <= initialExpiry) {
+        return { action: 'reduceApproval', via: 'permit2', asset, spender, quantity, expiresAt };
+      }
+
+      return { action: 'approve', via: 'permit2', asset, spender, quantity, expiresAt };
     });
   }
 }

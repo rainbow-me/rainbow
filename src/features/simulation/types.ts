@@ -32,7 +32,9 @@ export type DiscoveredAssets = {
 export type Amount = { value: string; unit: 'token' | 'base' };
 
 type TransferAsset = Asset<'native' | 'token' | 'nft'>;
-type ApprovalAsset = Asset<'token' | 'nft' | 'collection'>;
+
+type ApprovalSlot = { asset: Asset<'token' | 'collection'>; spender: Address } | { asset: Asset<'nft'>; spender: null };
+
 type GrantedPermission =
   | { asset: Asset<'token'>; quantity: Amount | 'unlimited' }
   | { asset: Asset<'nft'>; quantity: { value: '1'; unit: 'token' } }
@@ -43,7 +45,8 @@ type GrantedPermission =
  * Active permissions include the last valid Unix second, or null for maximum duration.
  */
 export type Permit2AllowanceEffect = { via: 'permit2'; asset: Asset<'token'>; spender: Address } & (
-  | { action: 'approve' | 'reduceApproval'; quantity: Amount | 'unlimited'; expiresAt: number | null }
+  | { action: 'approve'; quantity: Amount | 'unlimited'; expiresAt: number | null }
+  | { action: 'reduceApproval'; quantity: Amount; expiresAt: number | null }
   | { action: 'revoke' }
   | { action: 'unavailable'; subject: 'approval' }
 );
@@ -57,9 +60,9 @@ export type Effect =
   | { action: 'send' | 'receive'; asset: TransferAsset; quantity: Amount }
   | ({ action: 'approve'; spender: Address } & GrantedPermission)
   | { action: 'reduceApproval'; asset: Asset<'token'>; spender: Address; quantity: Amount }
-  | { action: 'revoke'; asset: ApprovalAsset; spender: Address | null }
+  | ({ action: 'revoke' } & ApprovalSlot)
   | { action: 'unavailable'; subject: 'balance'; asset: TransferAsset }
-  | { action: 'unavailable'; subject: 'approval'; asset: ApprovalAsset; spender: Address | null };
+  | ({ action: 'unavailable'; subject: 'approval' } & ApprovalSlot);
 
 /** A reverted transaction has no wallet effects. RPC and measurement failures reject the operation. */
 export type Simulation = { blockHash: Hex; gasUsed: bigint } & (
