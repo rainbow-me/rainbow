@@ -1,8 +1,11 @@
+import { address as solanaAddress } from '@solana/addresses';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { logger } from '@/logger';
 
 import { fetchSolanaBalances } from './fetchSolanaBalances';
+
+const address = solanaAddress('EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS');
 
 vi.mock('react-native-dotenv', () => ({
   LOG_LEVEL: 'error',
@@ -28,7 +31,6 @@ it('uses the configured platform v2 endpoint and raw-address-to-CAIP boundary', 
   );
   vi.stubGlobal('fetch', fetch);
   const controller = new AbortController();
-  const address = 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS';
   expect(await fetchSolanaBalances(address, 'EUR', controller)).toMatchObject({ address, currency: 'EUR', balances: [] });
   expect(fetch).toHaveBeenCalledWith(
     'https://platform.example.invalid/v2/balances/GetBalances',
@@ -50,7 +52,7 @@ it('forwards caller cancellation through the request-scoped signal', async () =>
   );
   vi.stubGlobal('fetch', fetch);
   const controller = new AbortController();
-  const result = fetchSolanaBalances('EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS', 'USD', controller);
+  const result = fetchSolanaBalances(address, 'USD', controller);
   expect(fetch).toHaveBeenCalled();
   controller.abort();
   await expect(result).resolves.toBeNull();
@@ -63,12 +65,11 @@ it.each(['request', 'parsing'])('logs %s failures and returns null', async failu
       ? vi.fn().mockRejectedValue(new Error('offline'))
       : vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }));
   vi.stubGlobal('fetch', fetch);
-  await expect(fetchSolanaBalances('EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS', 'USD', null)).resolves.toBeNull();
+  await expect(fetchSolanaBalances(address, 'USD', null)).resolves.toBeNull();
   expect(logger.error).toHaveBeenCalled();
 });
 
 it('returns null and logs once when a successful response reports a failed account query', async () => {
-  const address = 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS';
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue(
