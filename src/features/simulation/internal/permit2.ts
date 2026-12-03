@@ -10,7 +10,7 @@ import { addRead, decodeValue, type ContractResult, type StateQueries } from './
 import type { TokenEffectReader, TokenMetadata } from './tokenMetadata';
 import type { EventLog } from './transactionLogs';
 
-/** Wallet-owned permission slots identified at a candidate deployment. */
+/** The expected Permit2 address and the spenders to check for one token. */
 export type Permit2Activity = { address: Address; spenders: Set<Address> };
 
 type Allowance = readonly [amount: bigint, expiration: number, nonce: number];
@@ -20,12 +20,14 @@ const ALLOWANCE_EVENTS = Abi.from([
   'event Permit(address indexed owner, address indexed token, address indexed spender, uint160 amount, uint48 expiration, uint48 nonce)',
   'event Lockdown(address indexed owner, address token, address spender)',
 ]);
+
 const ALLOWANCE = AbiFunction.from(
   'function allowance(address owner, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)'
 );
 
 /**
- * Identifies a wallet-owned allowance touched at the candidate emitter.
+ * Returns the token and spender if the event comes from `deployment`
+ * and names `wallet` as the allowance owner.
  */
 export function readPermit2Event(log: EventLog, deployment: Address, wallet: Address): { token: Address; spender: Address } | null {
   if (!isEqual(log.address, deployment)) return null;
@@ -39,7 +41,7 @@ export function readPermit2Event(log: EventLog, deployment: Address, wallet: Add
 }
 
 /**
- * Schedules before and after allowance reads for each spender identified by Permit2 events.
+ * Queues reads of each spender's allowance before and after the transaction.
  */
 export function preparePermit2Changes(
   activity: Permit2Activity,
