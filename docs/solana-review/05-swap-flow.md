@@ -10,7 +10,7 @@ Inputs are Base ETH and owned Solana tokens returned by search. Outputs are sear
 2. `features/solana/data/solanaTokenSearchStore.ts`, `ui/useSolanaSwapOptions.ts` and `ui/SolanaSwapOptions.tsx`: feature/account gating, separate input/output queries and held-token input filtering. EVM input search lowercases text, so Solana retains its own original input query.
 3. `features/solana/ui/SolanaSwapTokenPicker.tsx`, `SolanaSwapTokenRow.tsx` and `SolanaSwapControls.tsx`: reuse the shared search field, coin row, amount controls and proxied icon component. Solana-enabled Paste accepts 44 characters; the existing EVM default remains 42.
 4. `features/solana/core/defaultSwapAssets.ts` and `data/swapSelection.ts`: UI defaults and search results supply the selected token descriptors already supported by the execution layer. `swap.ts`, `swapTypes.ts` and `mvpTrades.ts` are unchanged from PR3. Check that selection preserves mint casing and decimals. Wallet pull-to-refresh uses the backend balances store; the separate hardcoded developer balance alert is removed.
-5. `features/solana/ui/SolanaSwapFlow.tsx` and adjacent tests: selection, stale-quote cancellation, review/signing, pending-status recovery and balance refresh. Follow the [manual test matrix](../solana-swap-test-plan.md) for native and settlement checks.
+5. `features/solana/ui/SolanaSwapFlow.tsx` and adjacent tests: selection, stale-quote cancellation, review/signing and return to the wallet after submission. The shared queue/watcher owns pending recovery, status toasts and balance refresh; a pending or uncertain execution does not lock new swaps. Follow the [manual test matrix](../solana-swap-test-plan.md) for native and settlement checks.
 
 Paths above are relative to `src/`. Shared search-field changes are in `src/components/token-search/{SearchInput,SearchInputButton}.tsx` and the swap adapter `src/__swaps__/screens/Swap/components/SearchInput.tsx`. Tests sit beside changed modules, including clipboard-length and arbitrary-token SDK execution coverage.
 
@@ -35,3 +35,7 @@ Store builds use remote `solana_enabled`; internal builds also honor the existin
 PR5 also guards the shared `useMeteorology` hook with the existing backend Meteorology supported-chain list. Unsupported chains (including Solana while that service is disabled) do not start or continue automatic fee polling. Caller-disabled queries and the existing Anvil mock remain supported. Fully sponsored routes display Free. The retained wallet-paid path uses `getFeeForMessage` only when the SDK review says source gas is not sponsored.
 
 The native hook regression test switches from Base to Solana and advances the polling timer, removes backend support while mounted, and checks disabled queries and Anvil. The first two cases fail before the guard and pass after it. This confirms the polling mechanism; it does not identify the device behind the earlier production logs.
+
+## Shared-queue submission
+
+After accepted or uncertain submission, the screen returns to the wallet like EVM. Reopening swaps allows a new review while prior executions remain in the shared pending queue. Pre-submission failures keep the screen editable. UI tests cover accepted and uncertain submission plus reopening while another execution is pending. This replaces the screen-owned status poll and single Solana slot.

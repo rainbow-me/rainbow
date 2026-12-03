@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   balances: vi.fn(),
   navigate: vi.fn(),
   feeFormat: vi.fn(() => '$0.00'),
+  queued: undefined as { status: string } | undefined,
   balancesData: undefined as SolanaBalancesData | undefined,
 }));
 vi.mock('react', () => {
@@ -118,12 +119,9 @@ vi.mock('@/features/currency/utils/nativeDisplay', () => ({
 vi.mock('@/features/solana/data/mvpTrades', () => ({
   prepareSwapTrade: mocks.prepare,
   getSwapBalances: mocks.balances,
-  useSolanaMvpExecutionStore: Object.assign((select: (state: unknown) => unknown) => select({ attempt: null }), {
-    getState: () => ({ attempt: null }),
-  }),
-  checkMvpExecution: vi.fn(),
   executeMvpTrade: mocks.execute,
 }));
+vi.mock('@/features/solana/data/pendingTransactions', () => ({ getRelayV2Transaction: () => mocks.queued }));
 vi.mock('@/features/solana/data/solanaBalancesStore', () => ({
   useSolanaWalletBalances: () => ({ data: mocks.balancesData }),
   useSolanaBalancesStore: { getState: () => ({ fetch: vi.fn().mockResolvedValue(null) }) },
@@ -228,6 +226,8 @@ beforeEach(() => {
   mocks.feeFormat.mockClear();
   mocks.prepare.mockReset();
   mocks.execute.mockReset();
+  mocks.queued = undefined;
+  mocks.navigate.mockReset();
   mocks.balances.mockReset();
   mocks.balances.mockResolvedValue({ 'base-eth': 10000000000000000n, 'sol': 20000000n, 'usdc': 0n, 'bonk': 0n });
 });
@@ -459,4 +459,26 @@ it('selects two arbitrary Solana tokens through the shared picker and quotes the
   render();
   await advance(500);
   expect(mocks.prepare).toHaveBeenLastCalledWith(tokens[0], tokens[1], '1.234567');
+});
+
+it.each(['accepted', 'uncertain'])('returns to the wallet after a queued %s submission and allows another swap', async outcome => {
+  mocks.prepare.mockResolvedValue(quote());
+  mocks.execute.mockImplementation(async () => {
+    mocks.queued = { status: 'pending' };
+    if (outcome === 'uncertain') throw new Error('response lost');
+  });
+  render();
+  await advance(500);
+  (review().props.onPressJS as () => void)();
+  render();
+  (review().props.onLongPressJS as () => void)();
+  await advance(0);
+  expect(mocks.navigate).toHaveBeenCalledTimes(1);
+  hooks.slots.forEach(slot => slot.cleanup?.());
+  hooks.slots = [];
+  hooks.effects = [];
+  render();
+  await advance(500);
+  expect(review().props.testID).toBe('solana-swap-review-button');
+  expect(review().props.disabled).toEqual({ value: false });
 });

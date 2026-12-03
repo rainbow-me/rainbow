@@ -17,18 +17,14 @@ import { Page } from '@/components/layout';
 import { navbarHeight } from '@/components/navbar/Navbar';
 import { Box, Separator, Text, useColorMode, useForegroundColor } from '@/design-system';
 import { getUniqueId } from '@/entities/assetId';
+import { TransactionStatus } from '@/entities/transactions/transaction';
 import { convertAmountToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { SOLANA_SWAP_OUTPUTS, SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
 import { swapInputAmount, swapMaxAmount, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
-import {
-  checkMvpExecution,
-  executeMvpTrade,
-  getSwapBalances,
-  prepareSwapTrade,
-  useSolanaMvpExecutionStore,
-} from '@/features/solana/data/mvpTrades';
-import { useSolanaBalancesStore, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
+import { executeMvpTrade, getSwapBalances, prepareSwapTrade } from '@/features/solana/data/mvpTrades';
+import { getRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
+import { useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { type SolanaSwapSelection } from '@/features/solana/data/swapSelection';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
 import { appearance, SolanaSwapAmountControls, SolanaSwapCard } from '@/features/solana/ui/SolanaSwapControls';
@@ -43,7 +39,6 @@ import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { LIGHT_SEPARATOR_COLOR, SEPARATOR_COLOR } from '@/styles/constants';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
-import { isTerminalStatus, type ExecutionStatus } from '@rainbow-me/solana-sdk';
 
 const errorMessage = (error: unknown) => {
   const message = error instanceof Error ? error.message : 'Unable to complete the swap.';
@@ -65,16 +60,11 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
   const [preparing, setPreparing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<ExecutionStatus | null>(null);
   const [now, setNow] = useState(Date.now());
   const [revision, setRevision] = useState(0);
-  const attempt = useSolanaMvpExecutionStore(state => state.attempt);
-  const ownedAttempt = attempt?.account.address === selection.address ? attempt : null;
-  const pending = !!attempt && !isTerminalStatus(attempt.status);
   const mounted = useRef(true);
   const submittingRef = useRef(false);
   const generation = useRef(0);
-  const [executionId, setExecutionId] = useState(ownedAttempt && !isTerminalStatus(ownedAttempt.status) ? ownedAttempt.executionId : null);
   const [sliderActive, setSliderActive] = useState(false);
   const title = useDerivedValue(() => 'Swap');
   const currency = userAssetsStoreManager(state => state.currency);
@@ -129,7 +119,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
   }, []);
 
   useEffect(() => {
-    if (reviewing || submitting || pending || executionId || picker || sliderActive) return;
+    if (reviewing || submitting || picker || sliderActive) return;
     generation.current += 1;
     const request = generation.current;
     const requestState = generation;
@@ -166,48 +156,13 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
       clearTimeout(timer);
       requestState.current += 1;
     };
-  }, [amount, input, output, reviewing, submitting, pending, executionId, revision, picker, sliderActive]);
-
-  const checkStatus = useCallback(async () => {
-    const result = await checkMvpExecution();
-    if (!mounted.current || result.executionId !== executionId) return;
-    setStatus(result);
-    if (result.status === 'CONFIRMED') {
-      await Promise.allSettled([
-        refreshBalances(),
-        useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 }),
-        useUserAssetsStore.getState().fetch(undefined, { staleTime: 0 }),
-      ]);
-    }
-  }, [executionId, refreshBalances]);
-
-  const terminal = !!status && isTerminalStatus(status.status);
-  useEffect(() => {
-    if ((!executionId && !pending) || submitting || terminal) return;
-    let checking = false;
-    const check = async () => {
-      if (checking) return;
-      checking = true;
-      try {
-        await checkStatus();
-      } catch (e) {
-        if (mounted.current) setError(errorMessage(e));
-      } finally {
-        // eslint-disable-next-line require-atomic-updates -- only the active poll can release this effect-local lock
-        checking = false;
-      }
-    };
-    void check();
-    const timer = setInterval(() => void check(), 5000);
-    return () => clearInterval(timer);
-  }, [executionId, submitting, terminal, pending, checkStatus]);
+  }, [amount, input, output, reviewing, submitting, revision, picker, sliderActive]);
 
   const invalidate = useCallback(() => {
     generation.current += 1;
     setTrade(null);
     setReviewing(false);
     setError(null);
-    setStatus(null);
   }, []);
   const changeAmount = useCallback(
     (value: string) => {
@@ -239,7 +194,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
     setPicker(null);
   };
   const expired = !!trade && trade.prepared.review.expiresAt <= BigInt(Math.floor(now / 1000));
-  const locked = submitting || pending || !!executionId;
+  const locked = submitting;
   const inputIsZero = new BigNumber(amount).isZero();
   const inputBalance = input ? balances[input.id] : undefined;
   const outputBalance = balances[output.id];
@@ -258,12 +213,8 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
     return () => clearTimeout(timer);
   }, [trade, error, preparing, locked, picker, sliderActive, reviewing, expired, invalidate]);
 
-  useEffect(() => {
-    if (status?.status === 'FAILED') Alert.alert(i18n.t(i18n.l.swap.error_executing_swap));
-  }, [status?.executionId, status?.status]);
-
   const submit = async () => {
-    if (!reviewing || !trade || expired || submittingRef.current || pending || executionId) return;
+    if (!reviewing || !trade || expired || submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
     setError(null);
@@ -271,11 +222,13 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
       validateSwapReview(trade);
       await executeMvpTrade(trade);
     } catch (e) {
-      if (mounted.current) Alert.alert(i18n.t(i18n.l.swap.error_executing_swap), errorMessage(e));
+      const queued = getRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId);
+      if (mounted.current && (!queued || queued.status === TransactionStatus.failed))
+        Alert.alert(i18n.t(i18n.l.swap.error_executing_swap), errorMessage(e));
     } finally {
       if (mounted.current) {
-        const saved = useSolanaMvpExecutionStore.getState().attempt;
-        if (saved?.executionId === trade.prepared.executionId) setExecutionId(saved.executionId);
+        const queued = getRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId);
+        if (queued && queued.status !== TransactionStatus.failed) Navigation.goBack();
         else {
           setTrade(null);
           setReviewing(false);
@@ -298,11 +251,11 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
     }
   };
   const actionIcon = useDerivedValue<string>(() =>
-    executionId || submitting || preparing || expired || inputIsZero || insufficientFunds ? '' : reviewing ? '􀎽' : '􀕹'
+    submitting || preparing || expired || inputIsZero || insufficientFunds ? '' : reviewing ? '􀎽' : '􀕹'
   );
   const actionIconStyle = useAnimatedStyle(() => ({ display: actionIcon.value ? 'flex' : 'none' }));
   const actionDisabled = useDerivedValue<boolean | undefined>(() =>
-    executionId ? !terminal : reviewing ? !trade || expired || locked : preparing || locked || !trade || expired || !!error
+    reviewing ? !trade || expired || locked : preparing || locked || !trade || expired || !!error
   );
   const outputAmount = lastOutput;
   const solBalance = solanaBalances?.balances.get(getUniqueId('So11111111111111111111111111111111111111111', SOLANA_CHAIN_ID));
@@ -424,7 +377,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
               }}
             />
             <Box padding="20px" width="full" gap={16}>
-              {error && !insufficientFunds && !preparing && !executionId && (
+              {error && !insufficientFunds && !preparing && (
                 <Box alignItems="center">
                   <SwapWarningView
                     title={warningTitle}
@@ -498,7 +451,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
       {!picker && (
         <Box position="absolute" bottom={{ custom: Math.max(safeAreaInsetValues.bottom, 20) + 12 }} paddingHorizontal="20px" width="full">
           <Box flexDirection="row" alignItems="center" height={{ custom: 48 }}>
-            {!reviewing && !executionId && (
+            {!reviewing && (
               <Box flexDirection="row" alignItems="center" gap={12} paddingRight="12px" testID="solana-swap-gas">
                 <GasButtonView
                   selectedGas={
@@ -536,30 +489,26 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
                 icon={actionIcon}
                 iconStyle={actionIconStyle}
                 disabled={actionDisabled}
-                holdProgress={reviewing && !executionId ? hold.holdProgress : undefined}
+                holdProgress={reviewing ? hold.holdProgress : undefined}
                 longPressDuration={hold.gestureHandlerProps.longPressDuration}
-                onPressStartWorklet={reviewing && !executionId ? hold.gestureHandlerProps.onPressStartWorklet : undefined}
-                onLongPressWorklet={reviewing && !executionId ? hold.gestureHandlerProps.onLongPressWorklet : undefined}
-                onLongPressEndWorklet={reviewing && !executionId ? hold.gestureHandlerProps.onLongPressEndWorklet : undefined}
-                onLongPressJS={reviewing && !executionId ? hold.gestureHandlerProps.onLongPressJS : undefined}
-                onPressJS={executionId ? () => Navigation.goBack() : reviewing ? undefined : startReview}
-                testID={executionId ? 'solana-swap-done' : reviewing ? 'solana-swap-confirm' : 'solana-swap-review-button'}
+                onPressStartWorklet={reviewing ? hold.gestureHandlerProps.onPressStartWorklet : undefined}
+                onLongPressWorklet={reviewing ? hold.gestureHandlerProps.onLongPressWorklet : undefined}
+                onLongPressEndWorklet={reviewing ? hold.gestureHandlerProps.onLongPressEndWorklet : undefined}
+                onLongPressJS={reviewing ? hold.gestureHandlerProps.onLongPressJS : undefined}
+                onPressJS={reviewing ? undefined : startReview}
+                testID={reviewing ? 'solana-swap-confirm' : 'solana-swap-review-button'}
                 label={
-                  executionId
-                    ? terminal
-                      ? i18n.t(i18n.l.button.done)
-                      : i18n.t(i18n.l.swap.actions.swapping)
-                    : reviewing
-                      ? submitting
-                        ? i18n.t(i18n.l.swap.actions.swapping)
-                        : i18n.t(i18n.l.swap.actions.hold_to_swap)
-                      : inputIsZero
-                        ? i18n.t(i18n.l.swap.actions.enter_amount)
-                        : insufficientFunds
-                          ? i18n.t(i18n.l.swap.actions.insufficient_funds)
-                          : preparing || expired
-                            ? i18n.t(i18n.l.swap.actions.fetching_prices)
-                            : i18n.t(i18n.l.swap.actions.review)
+                  reviewing
+                    ? submitting
+                      ? i18n.t(i18n.l.swap.actions.swapping)
+                      : i18n.t(i18n.l.swap.actions.hold_to_swap)
+                    : inputIsZero
+                      ? i18n.t(i18n.l.swap.actions.enter_amount)
+                      : insufficientFunds
+                        ? i18n.t(i18n.l.swap.actions.insufficient_funds)
+                        : preparing || expired
+                          ? i18n.t(i18n.l.swap.actions.fetching_prices)
+                          : i18n.t(i18n.l.swap.actions.review)
                 }
                 scaleTo={0.9}
               />

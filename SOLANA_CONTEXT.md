@@ -61,3 +61,9 @@ Execution-layer commit `03a24adc8d` upgrades the SDK; the presentation and swap-
 ## Execution/UI split cleanup
 
 PR3 now owns the final token-descriptor execution API and its lifecycle tests. Fixed test routes (`prepareMvpTrade`, `mvpRoutes.ts`) are removed; test assets live under `core/__fixtures__`. PR4 remains shared presentation only. PR5 adds search, `core/defaultSwapAssets.ts` and UI wiring without rewriting execution. The developer “Refresh Solana balances” RPC alert is removed; wallet pull-to-refresh already refreshes the backend balance store. SOL/USDC/BONK remain empty-query swap defaults, not wallet balance fixtures.
+
+## Shared v2 pending queue
+
+The December 3 follow-up replaces the single Solana execution slot with the existing per-account pending queue and shared watcher. V1 records keep the v1 relay client; v2 records carry an explicit marker and use the separate v2 client. `SUBMISSION_UNCERTAIN` behaves like pending and does not block other swaps. Jin chose to keep the shared queue’s existing persistence delay; immediate EVM persistence remains deferred to APP-4241. A force-close before the delayed write can lose the newest record.
+
+Jin confirmed the backend will not support Solana transaction-by-hash or transaction-history endpoints in this milestone. V2 resolution skips those endpoints and retains confirmed local activity with onchain evidence; EVM source-only history must not replace a complete local crosschain swap. Relay status does not include actual received amounts. See the execution guide for the implementation boundary and the swap-flow guide for submission behavior.
