@@ -126,3 +126,11 @@ it('renders the balance for the current Solana asset ID', () => {
   const row = elements(FastBalanceCoinRow({ uniqueId: 'other', isSolana: true, extendedState: extendedState() }));
   expect(row.find(item => item.type === 'Icon')?.props.symbol).toBe('OTHER');
 });
+
+it('preserves the underlying stock name and icon in the shared EVM row', () => {
+  state.evmReads.mockReturnValue({ name: 'Tokenized Stock', underlyingStock: { name: 'Apple', iconUrl: 'https://example.com/apple.png' } });
+  const row = elements(FastBalanceCoinRow({ uniqueId: '0x1_1', extendedState: extendedState() }));
+  expect(row.find(item => item.type === 'Icon')?.props.icon).toBe('https://example.com/apple.png');
+  expect(row.some(item => item.type === 'Text' && item.props.children === 'Apple')).toBe(true);
+  expect(row.some(item => item.props.testID === 'balance-coin-row-Tokenized Stock')).toBe(true);
+});

@@ -1,3 +1,4 @@
+import { address as solanaAddress } from '@solana/addresses';
 import { type createBaseStore } from '@storesjs/stores';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
@@ -41,7 +42,7 @@ vi.mock('@/state/wallets/walletsStore', async () => {
 vi.mock('./fetchSolanaBalances', () => ({ fetchSolanaBalances: vi.fn() }));
 
 const evm = '0x0000000000000000000000000000000000000001';
-const address = 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS';
+const address = solanaAddress('EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS');
 const wallet: RainbowWallet = {
   id: 'balances-test',
   type: EthereumWalletType.mnemonic,
@@ -423,7 +424,7 @@ describe('Solana balance persistence', () => {
 
   it('restores each address independently and hides persisted balances for removed wallets', async () => {
     await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
-    const otherAddress = '11111111111111111111111111111111';
+    const otherAddress = solanaAddress('11111111111111111111111111111111');
     const mappings = useAccountMetadataStore.getState().accounts;
     const otherHolding = { ...holding, amount: '0.02', value: '2' };
     vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, address: otherAddress, balances: [otherHolding] });

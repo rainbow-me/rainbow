@@ -125,11 +125,13 @@ export const buildCoinsList = (
   };
 };
 
-export type CoinListAsset = ParsedSearchAsset | {
-  uniqueId: UniqueId;
-  native: { balance: { amount: string } };
-  cellType: CellType.SOLANA_COIN;
-};
+export type CoinListAsset =
+  | ParsedSearchAsset
+  | {
+      uniqueId: UniqueId;
+      native: { balance: { amount: string } };
+      cellType: CellType.SOLANA_COIN;
+    };
 
 export const buildBriefCoinsList = (
   sortedAssets: Map<UniqueId, CoinListAsset>,

@@ -148,7 +148,10 @@ const MemoizedSolanaBalanceCoinRow = React.memo(function SolanaBalanceCoinRow({
   );
 });
 
-type BalanceCoinRowAsset = Pick<ParsedAddressAsset, 'chainId' | 'icon_url' | 'colors' | 'balance' | 'native' | 'price'> & {
+type BalanceCoinRowAsset = Pick<
+  ParsedAddressAsset,
+  'chainId' | 'icon_url' | 'colors' | 'balance' | 'native' | 'price' | 'underlyingStock'
+> & {
   name?: string;
   symbol?: string;
 };
@@ -181,7 +184,7 @@ const BalanceCoinRowContent = React.memo(function BalanceCoinRowContent({
 
   return (
     <View style={sx.flex} testID={'fast-coin-info'}>
-      <ButtonPressAnimation onPress={onPress} scaleTo={0.96} testID={`balance-coin-row-${item?.underlyingStock?.name ?? item?.name}`}>
+      <ButtonPressAnimation onPress={onPress} scaleTo={0.96} testID={`balance-coin-row-${item?.name}`}>
         <View style={[sx.container]}>
           <View style={sx.iconContainer}>
             <RainbowCoinIcon
@@ -210,7 +213,7 @@ const BalanceCoinRowContent = React.memo(function BalanceCoinRowContent({
                 size={'16px / 22px (Deprecated)'}
                 weight="bold"
                 align="right"
-                testID={`balance-coin-row-value-${item?.underlyingStock?.name ?? item?.name}`}
+                testID={`balance-coin-row-value-${item?.name}`}
               />
             </View>
 
