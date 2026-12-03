@@ -27,8 +27,11 @@ vi.mock('@/theme/ThemeContext', () => {
 vi.mock('@/hooks/useColorForAsset', () => ({ default: () => '#888888' }));
 vi.mock('@/hooks/useAccountAsset', () => ({ default: () => undefined }));
 vi.mock('@/handlers/assets', () => ({ isNativeAsset: () => false }));
-vi.mock('@/features/network/stores/backendNetworksStore', () => ({
-  useBackendNetworksStore: { getState: () => ({ getChainsName: () => ({}) }) },
+vi.mock('@/features/network/stores/backendNetworksStore', async () => ({
+  useBackendNetworksStore: (await import('@storesjs/stores')).createBaseStore(() => ({
+    getChainsName: () => ({}),
+    getChainsLabel: () => ({}),
+  })),
 }));
 vi.mock('@/screens/token-launcher/state/rainbowSuperTokenStore', () => ({ useSuperTokenStore: () => undefined }));
 vi.mock('@/graphql', () => ({ metadataClient: { externalToken: vi.fn(), tokenMetadata: vi.fn(), priceChart: vi.fn() } }));
