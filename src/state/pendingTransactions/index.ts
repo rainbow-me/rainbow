@@ -113,10 +113,7 @@ export const pendingTransactionsActions = createStoreActions(usePendingTransacti
 function findTransactionIndex(transactions: RainbowTransaction[], nextTransaction: RainbowTransaction): number {
   if (nextTransaction.relayExecutionId) {
     return transactions.findIndex(
-      transaction =>
-        transaction.chainId === nextTransaction.chainId &&
-        !!transaction.relayV2 === !!nextTransaction.relayV2 &&
-        transaction.relayExecutionId === nextTransaction.relayExecutionId
+      transaction => transaction.chainId === nextTransaction.chainId && transaction.relayExecutionId === nextTransaction.relayExecutionId
     );
   }
 
