@@ -8,8 +8,6 @@ import { type ResponseByTheme } from '@/theme/types';
 
 export type AddressOrEth = Address | typeof ETH_ADDRESS;
 
-export type UserAssetFilter = ChainId | 'all';
-
 export interface ExtendedAnimatedAssetWithColors extends ParsedSearchAsset {
   // colors
   color: ResponseByTheme<string>;
@@ -57,7 +55,7 @@ export interface ParsedAsset {
   networks?: AssetApiResponse['networks'];
   bridging?: {
     isBridgeable: boolean;
-    networks: { [id in ChainId]?: { bridgeable: boolean } };
+    networks: { [id in ChainId]?: { bridgeable?: boolean } };
   };
   updatedAt?: string;
 }
