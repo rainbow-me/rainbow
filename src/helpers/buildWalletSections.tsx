@@ -442,17 +442,20 @@ const withBriefBalanceSection = (
   discoverEnabled: boolean,
   solanaBalances: Pick<SolanaBalance, 'uniqueId' | 'value'>[]
 ): BalanceSectionResult => {
-  const assets: Map<UniqueId, CoinListAsset> =
-    solanaBalances.length
-      ? new Map([
+  const assets: Map<UniqueId, CoinListAsset> = solanaBalances.length
+    ? new Map(
+        [
           ...sortedAssets.values(),
           ...solanaBalances.map(balance => ({
             uniqueId: balance.uniqueId,
             native: { balance: { amount: balance.value ?? '0' } },
             cellType: CellType.SOLANA_COIN as const,
           })),
-        ].sort((a, b) => (Number(b.native?.balance?.amount) || 0) - (Number(a.native?.balance?.amount) || 0)).map(asset => [asset.uniqueId, asset]))
-      : sortedAssets;
+        ]
+          .sort((a, b) => (Number(b.native?.balance?.amount) || 0) - (Number(a.native?.balance?.amount) || 0))
+          .map(asset => [asset.uniqueId, asset])
+      )
+    : sortedAssets;
   const { briefAssets } = buildBriefCoinsList(assets, nativeCurrency, isCoinListEdited, pinnedCoins, hiddenAssets);
 
   const hasTokens = briefAssets?.length || solanaBalances.length;

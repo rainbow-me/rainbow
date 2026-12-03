@@ -1,13 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { type SolanaAssetId } from '@/__swaps__/types/assets';
+import { type ParsedSearchAsset, type SolanaAssetId } from '@/__swaps__/types/assets';
 import { CellType, type CellTypes } from '@/components/asset-list/RecyclerAssetList2/core/ViewTypes';
-import { type ParsedAddressAsset } from '@/entities/tokens';
 
 import { buildBriefWalletSectionsSelector, type WalletSectionsState } from './buildWalletSections';
 
 vi.mock('@/handlers/web3', () => ({ assetIsUniqueAsset: () => false }));
-vi.mock('@/languages', () => ({}));
 vi.mock('@/resources/nfts/utils', () => ({ parseUniqueId: () => ({}) }));
 vi.mock('./assets', async importOriginal => ({
   ...(await importOriginal<typeof import('./assets')>()),
@@ -18,7 +16,7 @@ const bonkId = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263_1399811149' as Sola
 const unknownId = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149' as SolanaAssetId;
 const sol = { uniqueId: solId, value: '20' };
 const state = {
-  sortedAssets: [],
+  sortedAssets: new Map(),
   hiddenAssets: new Set(),
   isCoinListEdited: false,
   isLoadingUserAssets: false,
@@ -31,7 +29,8 @@ const state = {
   polymarketData: { enabled: false },
   rnbwRewardsEnabled: false,
 } as unknown as WalletSectionsState;
-const evm = (uniqueId: string, amount: string) => ({ uniqueId, native: { balance: { amount } } }) as ParsedAddressAsset;
+const evm = (uniqueId: string, amount: string) => ({ uniqueId, balance: { amount }, native: { balance: { amount } } }) as ParsedSearchAsset;
+const assetMap = (assets: ParsedSearchAsset[]) => new Map(assets.map(asset => [asset.uniqueId, asset]));
 const sections = (overrides: Partial<WalletSectionsState>) =>
   buildBriefWalletSectionsSelector({ ...state, ...overrides }).briefSectionsData;
 const coinIds = (rows: CellTypes[]) =>
@@ -51,25 +50,25 @@ describe('Solana wallet list composition', () => {
   });
   it('sorts both networks together and applies the five-row limit and divider total', () => {
     const rows = sections({
-      sortedAssets: [evm('eth', '100'), evm('base', '80'), evm('op', '60'), evm('arb', '40'), evm('usdc', '10')],
+      sortedAssets: assetMap([evm('eth', '100'), evm('base', '80'), evm('op', '60'), evm('arb', '40'), evm('usdc', '10')]),
       solanaBalances: [sol, { uniqueId: bonkId, value: '0.5' }],
     });
     expect(split(rows)).toMatchObject({ above: ['eth', 'base', 'op', 'arb', solId], below: ['usdc', bonkId], divider: { value: '10.5' } });
     const lowerSol = sections({
-      sortedAssets: [evm('eth', '100'), evm('base', '80'), evm('op', '60'), evm('arb', '40'), evm('usdc', '10')],
+      sortedAssets: assetMap([evm('eth', '100'), evm('base', '80'), evm('op', '60'), evm('arb', '40'), evm('usdc', '10')]),
       solanaBalances: [{ ...sol, value: '5' }],
     });
     expect(split(lowerSol)).toMatchObject({ above: ['eth', 'base', 'op', 'arb', 'usdc'], below: [solId], divider: { value: '5' } });
   });
   it('moves Solana below the divider when its value drops to the threshold', () => {
-    const input = { sortedAssets: [evm('eth', '100')], solanaBalances: [sol] };
+    const input = { sortedAssets: assetMap([evm('eth', '100')]), solanaBalances: [sol] };
     expect(split(sections(input)).above).toEqual(['eth', solId]);
     expect(split(sections({ ...input, solanaBalances: [{ ...sol, value: '1' }] }))).toMatchObject({ above: ['eth'], below: [solId] });
   });
   it('uses the selected currency threshold and treats missing prices as zero', () => {
     const rows = sections({
       nativeCurrency: 'JPY',
-      sortedAssets: [evm('eth', '1000')],
+      sortedAssets: assetMap([evm('eth', '1000')]),
       solanaBalances: [sol, { uniqueId: unknownId, value: undefined }],
     });
     expect(split(rows)).toMatchObject({ above: ['eth'], below: [solId, unknownId], divider: { value: '20' } });
@@ -82,7 +81,7 @@ describe('Solana wallet list composition', () => {
   });
   it('preserves pinned EVM priority and excludes hidden EVM holdings', () => {
     const rows = sections({
-      sortedAssets: [evm('hidden', '100'), evm('pinned', '0.1')],
+      sortedAssets: assetMap([evm('hidden', '100'), evm('pinned', '0.1')]),
       pinnedCoins: { pinned: true },
       hiddenAssets: new Set(['hidden']) as WalletSectionsState['hiddenAssets'],
       solanaBalances: [sol],
@@ -91,7 +90,7 @@ describe('Solana wallet list composition', () => {
     expect(coinIds(rows)).not.toContain('hidden');
   });
   it('preserves the legacy list with no Solana holdings and includes Solana during editing', () => {
-    const input = { ...state, sortedAssets: [evm('eth', '100')] };
+    const input = { ...state, sortedAssets: assetMap([evm('eth', '100')]) };
     expect(buildBriefWalletSectionsSelector({ ...input, solanaBalances: [] })).toEqual(buildBriefWalletSectionsSelector(input));
     const rows = sections({ ...input, isCoinListEdited: true, solanaBalances: [sol] });
     expect(rows.some(row => row.type === CellType.SOLANA_COIN)).toBe(true);
@@ -105,7 +104,7 @@ describe('Solana wallet list composition', () => {
 
 it('pins and hides Solana IDs with the same list rules, retaining hidden rows in edit mode', () => {
   const id = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149' as SolanaAssetId;
-  const input = { sortedAssets: [evm('eth', '100')], solanaBalances: [{ uniqueId: id, value: '0.1' }] };
+  const input = { sortedAssets: assetMap([evm('eth', '100')]), solanaBalances: [{ uniqueId: id, value: '0.1' }] };
   expect(split(sections({ ...input, pinnedCoins: { [id]: true } })).above).toEqual([id, 'eth']);
   const hidden = { ...input, hiddenAssets: new Set([id]) };
   expect(coinIds(sections(hidden))).toEqual(['eth']);
@@ -115,7 +114,7 @@ it('pins and hides Solana IDs with the same list rules, retaining hidden rows in
 it.each([false, true])('keeps positions and claimables visible while Solana loads (existing EVM tokens: %s)', hasEvmTokens => {
   const input = {
     isLoadingUserAssets: true,
-    sortedAssets: hasEvmTokens ? [evm('eth', '100')] : [],
+    sortedAssets: assetMap(hasEvmTokens ? [evm('eth', '100')] : []),
     positions: { positions: { lending: { type: 'lending' } } } as unknown as WalletSectionsState['positions'],
     claimables: { claimables: [{ uniqueId: 'reward' }], totalValue: '$1' } as WalletSectionsState['claimables'],
   };
