@@ -1,3 +1,4 @@
+import { address as solanaAddress, type Address as SolanaAddress } from '@solana/addresses';
 import { type createBaseStore } from '@storesjs/stores';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -24,13 +25,12 @@ vi.mock('@/state/wallets/walletsStore', async () => {
   const useWalletsStore = createBaseStore(() => ({ wallets: {}, selected: null, accountAddress: '' }));
   return { useWalletsStore, getAccountAddress: () => useWalletsStore.getState().accountAddress };
 });
-vi.mock('@/state/assets/positionsSync', () => ({ setupPositionsAssetsSync: vi.fn() }));
 vi.mock('@/state/assets/createUserAssetsStore', async () => {
   const { createBaseStore } = await import('@storesjs/stores');
   const { serializeUserAssetsState, deserializeUserAssetsState } = await import('@/state/assets/persistence');
   return {
     createUserAssetsStore: vi.fn((address: string) =>
-      createBaseStore(() => ({ address, hiddenAssets: new Set<string>() }), {
+      createBaseStore(() => ({ address, hiddenAssets: new Set<string>(), chainBalances: new Map(), userAssets: new Map() }), {
         storageKey: `userAssets_${address}`,
         version: 2,
         serializer: serializeUserAssetsState,
@@ -42,6 +42,7 @@ vi.mock('@/state/assets/createUserAssetsStore', async () => {
 });
 vi.mock('./fetchSolanaBalances', () => ({ fetchSolanaBalances: vi.fn(async () => null) }));
 
+const SOLANA_ADDRESSES = [solanaAddress('11111111111111111111111111111111'), solanaAddress('EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS')];
 const SOL = 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId;
 const SPL = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149' as SolanaAssetId;
 const flags = useIsSolanaEnabled as unknown as ReturnType<typeof createBaseStore<boolean>>;
@@ -50,7 +51,7 @@ let wallet: RainbowWallet;
 let stop: () => void;
 const id = (index: number) => solanaAccountId(wallet.id, index);
 const address = (index: number) => wallet.addresses[index].address as `0x${string}`;
-const snapshot = (solanaAddress: string, currency: string, values: [SolanaAssetId, string][]): SolanaBalancesData => ({
+const snapshot = (solanaAddress: SolanaAddress, currency: string, values: [SolanaAssetId, string][]): SolanaBalancesData => ({
   address: solanaAddress,
   currency,
   balances: new Map(values.map(([uniqueId, value]) => [uniqueId, { assetId: uniqueId, uniqueId, amount: '1', value }])),
@@ -69,7 +70,7 @@ beforeEach(() => {
     addresses: [0, 1, 2].map(index => ({ address: `0x${sequence}${index}`, index, visible: true })),
   } as RainbowWallet;
   flags.setState(true, true);
-  userAssetsStoreManager.setState({ currency: 'USD', cachedStore: null, address: null });
+  userAssetsStoreManager.setState({ currency: 'USD' });
   useWalletsStore.setState({ wallets: { [wallet.id]: wallet }, selected: wallet, accountAddress: address(0) });
   useAccountMetadataStore.setState({
     accounts: Object.fromEntries(
@@ -80,7 +81,7 @@ beforeEach(() => {
           index,
           sourceEvmAddress: address(index),
           namespace: 'solana',
-          address: `solana-${index}`,
+          address: SOLANA_ADDRESSES[index],
           version: 1,
         },
       ])
@@ -88,15 +89,15 @@ beforeEach(() => {
   });
   useSolanaBalancesStore.setState({
     balancesByAddressAndCurrency: {
-      'solana-0-USD': snapshot('solana-0', 'USD', [
+      [`${SOLANA_ADDRESSES[0]}-USD`]: snapshot(SOLANA_ADDRESSES[0], 'USD', [
         [SOL, '50'],
         [SPL, '0.2'],
       ]),
-      'solana-0-EUR': snapshot('solana-0', 'EUR', [
+      [`${SOLANA_ADDRESSES[0]}-EUR`]: snapshot(SOLANA_ADDRESSES[0], 'EUR', [
         [SOL, '45'],
         [SPL, '0.1'],
       ]),
-      'solana-1-USD': snapshot('solana-1', 'USD', []),
+      [`${SOLANA_ADDRESSES[1]}-USD`]: snapshot(SOLANA_ADDRESSES[1], 'USD', []),
     },
   });
   stop = useSolanaWalletListBalances.subscribe(() => undefined);
@@ -135,22 +136,25 @@ it('keeps hidden preferences scoped to each account before and after persistence
 
 it('reads persisted preferences for an inactive account without activating or fetching it', () => {
   const inactiveAddress = address(1);
-  rainbowStorage.set(`userAssets_${inactiveAddress}`, serializeUserAssetsState({ state: { hiddenAssets: new Set([SOL]) }, version: 2 }));
+  rainbowStorage.set(
+    `userAssets_${inactiveAddress}`,
+    serializeUserAssetsState({ state: { hiddenAssets: new Set([SOL]), chainBalances: new Map(), userAssets: new Map() }, version: 2 })
+  );
   useSolanaBalancesStore.setState(state => ({
     balancesByAddressAndCurrency: {
       ...state.balancesByAddressAndCurrency,
-      'solana-1-USD': snapshot('solana-1', 'USD', [
+      [`${SOLANA_ADDRESSES[1]}-USD`]: snapshot(SOLANA_ADDRESSES[1], 'USD', [
         [SOL, '7'],
         [SPL, '0.2'],
       ]),
     },
   }));
-  const activeStore = userAssetsStoreManager.getState().cachedStore;
+  const activeStore = useUserAssetsStore.getState();
   const calls = vi.mocked(createUserAssetsStore).mock.calls.length;
   vi.mocked(fetchSolanaBalances).mockClear();
   expect(useSolanaWalletListBalances.getState()[id(1)]).toBe('0.2');
   expect(getHiddenAssetsForAddress(inactiveAddress)).toEqual(new Set([SOL]));
-  expect(userAssetsStoreManager.getState().cachedStore).toBe(activeStore);
+  expect(useUserAssetsStore.getState()).toBe(activeStore);
   expect(createUserAssetsStore).toHaveBeenCalledTimes(calls);
   expect(fetchSolanaBalances).not.toHaveBeenCalled();
 });
@@ -179,12 +183,14 @@ it('updates current hidden preferences and does not notify for metadata-only bal
   const listener = vi.fn();
   const unsubscribe = useSolanaWalletListBalances.subscribe(listener);
   useSolanaBalancesStore.setState(state => {
-    const data = state.balancesByAddressAndCurrency['solana-0-USD'];
+    const data = state.balancesByAddressAndCurrency[`${SOLANA_ADDRESSES[0]}-USD`];
     const balances = new Map(data.balances);
     const sol = balances.get(SOL);
     if (!sol) throw new Error('Expected cached SOL fixture');
     balances.set(SOL, { ...sol, name: 'New label' });
-    return { balancesByAddressAndCurrency: { ...state.balancesByAddressAndCurrency, 'solana-0-USD': { ...data, balances } } };
+    return {
+      balancesByAddressAndCurrency: { ...state.balancesByAddressAndCurrency, [`${SOLANA_ADDRESSES[0]}-USD`]: { ...data, balances } },
+    };
   });
   expect(listener).not.toHaveBeenCalled();
   useUserAssetsStore.setState({ hiddenAssets: new Set([SOL, SPL]) });
