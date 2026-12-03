@@ -14,9 +14,13 @@ const MAX_EXPIRATION = 2 ** 48 - 1;
 const CANONICAL_ADDRESS = '0x000000000022D473030F116dDEE9F6B43aC78BA3';
 const ZKSYNC_ERA_CHAIN_ID = 324;
 const ZKSYNC_ERA_ADDRESS = '0x0000000000225e31D15943971F47aD3022F714Fa';
+/** @see https://explorer.zksync.io/address/0x0000000000225e31D15943971F47aD3022F714Fa#contract */
 const ZKSYNC_ERA_CODE_HASH = '0x821ac4f940bd54dc4ebb408c081c223657a6aba51b3e95f834c88ec29da3e5d6';
 
-/** Solidity 0.8.17 runtime and immutable references from the verified Ethereum build (see README). */
+/**
+ * Runtime template and immutable offsets from the verified Solidity 0.8.17 build.
+ * @see https://sourcify.dev/server/v2/contract/1/0x000000000022D473030F116dDEE9F6B43aC78BA3?fields=compilation,runtimeBytecode
+ */
 const RUNTIME_SIZE = 9152;
 const TEMPLATE_HASH = '0x463331fa7a0d5f07488e42c37b461bb56a822145c161a821fbafe7d4e916b546';
 const CHAIN_ID_OFFSET = 6945;
