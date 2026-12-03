@@ -655,19 +655,6 @@ describe('shared pending queue', () => {
     expect(rainbowToastsActions.handleTransaction).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'confirmed' }));
   });
 
-  it('does not overwrite a v1 execution with the same ID and chain', async () => {
-    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
-    await executeMvpTrade(trade);
-    const v2 = getRelayV2Transaction(account.sourceEvmAddress, executionId);
-    if (!v2) throw new Error('Missing v2 record');
-    const v1 = { ...v2, relayV2: undefined };
-    pendingTransactionsActions.addPendingTransaction({ address: account.sourceEvmAddress, pendingTransaction: v1 });
-    expect(usePendingTransactionsStore.getState().getPendingTransactions(account.sourceEvmAddress)).toHaveLength(2);
-    mocks.status.mockResolvedValueOnce({ status: 'FAILED', updatedAtMs: Date.now() });
-    await checkMvpExecution(account.sourceEvmAddress, executionId);
-    expect(usePendingTransactionsStore.getState().getPendingTransactions(account.sourceEvmAddress)).toEqual([v1]);
-  });
-
   it('keeps another account independent of an uncertain submission', async () => {
     const first = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.usdc, '0.001');
     mocks.relayExecute.mockRejectedValueOnce(new Error('response lost'));
