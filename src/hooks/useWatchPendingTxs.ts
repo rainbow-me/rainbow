@@ -10,6 +10,8 @@ import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrenci
 import { areDestinationTxHashesEqual } from '@/features/delegation/utils/managedExecutionStatus';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import type { ChainId } from '@/features/network/types/backendNetworks';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { useSolanaBalancesAddress, useSolanaBalancesStore } from '@/features/solana/data/solanaBalancesStore';
 import { logger, RainbowError } from '@/logger';
 import { queryClient } from '@/react-query';
 import { consolidatedTransactionsQueryKey } from '@/resources/transactions/consolidatedTransactions';
@@ -87,7 +89,27 @@ export async function watchPendingTransaction({
     rainbowToastsActions.handleTransaction(settledTransaction);
 
     if (settledTransaction.status === TransactionStatus.confirmed) {
-      useAssetUpdatesStore.getState().addWatchedTransactions({ address, transactions: [settledTransaction] });
+      if (settledTransaction.relayV2) {
+        // Solana balances use the paired account, not the EVM asset-updates endpoint.
+        if (settledTransaction.to === useSolanaBalancesAddress.getState()) {
+          void useSolanaBalancesStore
+            .getState()
+            .fetch(undefined, { staleTime: 0 })
+            .catch(error => {
+              logger.error(new RainbowError('[watchPendingTransaction]: Failed to refresh Solana balances', error));
+            });
+        }
+        if (settledTransaction.chainId !== SOLANA_CHAIN_ID) {
+          useAssetUpdatesStore.getState().addWatchedTransactions({
+            address,
+            transactions: [
+              { ...settledTransaction, changes: settledTransaction.changes?.filter(change => change?.asset.chainId !== SOLANA_CHAIN_ID) },
+            ],
+          });
+        }
+      } else {
+        useAssetUpdatesStore.getState().addWatchedTransactions({ address, transactions: [settledTransaction] });
+      }
 
       analytics.track(event.pendingTransactionResolved, {
         chainId: settledTransaction.chainId,
@@ -124,6 +146,9 @@ async function reconcileTransactionHistory({
 
   try {
     let didFetchRelayTransactions = false;
+
+    // shortcut: retain v2 activity locally until the backend supports Solana transaction history.
+    if (transaction.relayV2) return;
 
     if (relayStatus && didRelayOnchainEvidenceChange(transaction, resolvedTransaction)) {
       didFetchRelayTransactions = await requestRelayTransactionsByHash({ address, currency, relayStatus });
@@ -231,7 +256,7 @@ function getVisibleTransactionOverlays(
   let indexedTransactionIds: Set<string> | undefined;
 
   return overlays.filter(overlay => {
-    if (overlay.status === TransactionStatus.pending) return true;
+    if (overlay.status === TransactionStatus.pending || overlay.relayV2) return true;
     if (!hasConfirmedOnchainHash(overlay)) return false;
 
     indexedTransactionIds ??= new Set(eachTransactionIdInHistory(address, currency));
@@ -256,5 +281,5 @@ function* eachTransactionIdInHistory(address: Address, currency: SupportedCurren
 }
 
 function transactionId(chainId: ChainId, hash: string): string {
-  return `${chainId}:${hash.toLowerCase()}`;
+  return `${chainId}:${chainId === SOLANA_CHAIN_ID ? hash : hash.toLowerCase()}`;
 }

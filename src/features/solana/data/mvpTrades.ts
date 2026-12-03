@@ -2,7 +2,6 @@ import { Wallet } from '@ethersproject/wallet';
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { createSolanaRpc } from '@solana/rpc';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
-import { createBaseStore } from '@storesjs/stores';
 import { getAddress } from 'viem';
 
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
@@ -10,6 +9,8 @@ import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SolanaAddress } from '@/features/solana/core/address';
 import { swapInputAmount, validateSwapReview, type SolanaSwapAsset, type SwapAsset } from '@/features/solana/core/swap';
 import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
+import { getRelayV2Transaction, trackRelayV2Swap, updateRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
+import { readRelayV2Status } from '@/features/solana/data/relayTransaction';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
 import { assertSolanaSource, getEnabledSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
 import { withSolanaSigner } from '@/features/wallet/data/loadSolanaSigner';
@@ -18,7 +19,6 @@ import { getSolanaAccount, type EnabledSolanaAccount } from '@/features/wallet/d
 import { getProvider } from '@/handlers/web3';
 import {
   execute,
-  isTerminalStatus,
   ManagedExecutionFailedError,
   RelayExecutionStatus,
   type ExecutionStatus,
@@ -29,28 +29,10 @@ import {
 // shortcut: public mainnet RPC for the internal harness; use Rainbow's Solana RPC before wider rollout.
 const rpc = createSolanaRpc('https://api.mainnet-beta.solana.com');
 
-type Attempt = {
-  executionId: RelayExecutionId;
-  account: EnabledSolanaAccount;
-  status: RelayExecutionStatus | 'SUBMISSION_UNCERTAIN';
-  expiresAtMs: number;
-};
-export const useSolanaMvpExecutionStore = createBaseStore<{ attempt: Attempt | null }>(() => ({ attempt: null }), {
-  storageKey: 'solanaMvpExecution',
-  version: 1,
-  // Save recovery state before relay dispatch instead of waiting for the default persistence delay.
-  persistThrottleMs: 0,
-});
-
 function assertAccount(account: EnabledSolanaAccount): void {
   assertSolanaSource(account);
   if (getSolanaAccount(account.walletId, account.index)?.address !== account.address)
     throw new Error('Enable Solana again for this account.');
-}
-
-function assertNoPendingAttempt(): void {
-  const attempt = useSolanaMvpExecutionStore.getState().attempt;
-  if (attempt && !isTerminalStatus(attempt.status)) throw new Error('Check the previous execution status before starting another swap.');
 }
 
 async function tokenBalance(owner: SolanaAddress, mint: SolanaAddress): Promise<bigint> {
@@ -70,9 +52,9 @@ const submitted = new WeakSet<PreparedRouteExecution>();
 
 export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
   if (executing) throw new Error('A swap is already executing.');
-  if (submitted.has(trade.prepared)) throw new Error('This execution was already submitted. Check its status.');
+  if (submitted.has(trade.prepared) || getRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId))
+    throw new Error('This execution was already submitted. Check its status.');
   assertAccount(trade.account);
-  assertNoPendingAttempt();
   validateSwapReview(trade);
   executing = true;
   const begin = () => {
@@ -80,23 +62,9 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
     validateSwapReview(trade);
     submitted.add(trade.prepared);
   };
-  const stopTrackingSubmission = onSolanaMvpSubmission(trade.prepared.executionId, () => {
-    useSolanaMvpExecutionStore.setState({
-      attempt: {
-        executionId: trade.prepared.executionId,
-        account: trade.account,
-        status: 'SUBMISSION_UNCERTAIN',
-        expiresAtMs: Number(trade.prepared.review.expiresAt) * 1000,
-      },
-    });
-  });
-  const setSubmissionStatus = (status: RelayExecutionStatus) => {
-    useSolanaMvpExecutionStore.setState(state =>
-      state.attempt?.executionId === trade.prepared.executionId && !isTerminalStatus(state.attempt.status)
-        ? { attempt: { ...state.attempt, status } }
-        : state
-    );
-  };
+  const stopTrackingSubmission = onSolanaMvpSubmission(trade.prepared.executionId, () => trackRelayV2Swap(trade));
+  const setSubmissionStatus = (status: RelayExecutionStatus) =>
+    updateRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId, { status });
   try {
     if (trade.sourceChain === 'evm') {
       const provider = getProvider({ chainId: ChainId.base });
@@ -144,34 +112,17 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
     throw error;
   } finally {
     stopTrackingSubmission();
-    // Keep the execution ID after ambiguous failures; a new quote could spend twice.
+    // The shared queue retains each execution after an ambiguous submission.
     // eslint-disable-next-line require-atomic-updates -- only the operation holding this lock reaches finally
     executing = false;
   }
 }
 
-export async function checkMvpExecution(): Promise<ExecutionStatus> {
-  const relay = configureSolanaMvpSdk();
-  const attempt = useSolanaMvpExecutionStore.getState().attempt;
-  if (!attempt) throw new Error('No test execution to check.');
-  let status: ExecutionStatus;
-  try {
-    status = await execute.status({ executionId: attempt.executionId });
-  } catch (error) {
-    const now = Date.now();
-    // The reference relay deletes expired, unaccepted preparations and retains accepted executions.
-    if (!(attempt.expiresAtMs <= now && relay.isExecutionNotFoundError(error))) throw error;
-    status = {
-      executionId: attempt.executionId,
-      status: RelayExecutionStatus.Failed,
-      updatedAtMs: now,
-      error: { code: 'EXECUTION_NOT_FOUND', message: 'The swap expired before it was submitted.' },
-    };
-  }
-  if (status.executionId !== attempt.executionId) throw new Error('Execution status identity mismatch.');
-  if (useSolanaMvpExecutionStore.getState().attempt?.executionId === attempt.executionId) {
-    useSolanaMvpExecutionStore.setState({ attempt: { ...attempt, status: status.status } });
-  }
+export async function checkMvpExecution(address: string, executionId: RelayExecutionId): Promise<ExecutionStatus> {
+  const transaction = getRelayV2Transaction(address, executionId);
+  if (!transaction) throw new Error('No execution to check.');
+  const status = await readRelayV2Status(transaction);
+  updateRelayV2Transaction(address, executionId, status);
   return status;
 }
 
@@ -210,7 +161,6 @@ export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: Solan
   const account = getEnabledSolanaAccount();
   if (inputAsset.id === outputAsset.id) throw new Error('Select two different tokens.');
   const input = swapInputAmount(amount, inputAsset);
-  assertNoPendingAttempt();
   configureSolanaMvpSdk();
   await assertSwapFunds(account, inputAsset, input);
   const destination = { asset: outputAsset.asset, recipient: account.address };
@@ -242,7 +192,6 @@ export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: Solan
     trade = { sourceChain: 'solana', account, inputAsset, outputAsset, input, prepared, networkFeeLamports };
   }
   assertAccount(account);
-  assertNoPendingAttempt();
   validateSwapReview(trade);
   return trade;
 }
