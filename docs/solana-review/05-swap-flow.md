@@ -2,7 +2,7 @@
 
 [PR #7963](https://github.com/rainbow-me/rainbow/pull/7963), based on PR #7962. Start at `src/__swaps__/screens/Swap/Swap.tsx`: an enabled Solana selection chooses SolanaSwapFlow; EVM retains its existing screen and provider tree.
 
-Inputs are Base ETH and owned Solana tokens returned by search. Outputs are searchable Solana tokens. SOL, USDC and BONK remain the empty-query defaults; they are no longer a trading allowlist. Developer Settings retains enablement and execution status only; all swaps start in the normal swap flow.
+Inputs are Base ETH and owned Solana tokens returned by search. Outputs are searchable Solana tokens. SOL, USDC and BONK remain the empty-query defaults; they are no longer a trading allowlist. Developer Settings retains account enablement only; the shared pending-transaction watcher handles execution status, and all swaps start in the normal swap flow.
 
 ## Reading order (20–30 minutes)
 
