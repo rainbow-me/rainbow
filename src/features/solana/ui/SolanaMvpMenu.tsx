@@ -1,9 +1,7 @@
 import React, { useRef, useState } from 'react';
 
-import { formatUnits } from 'viem';
-
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { checkMvpExecution, getMvpBalances, useSolanaMvpExecutionStore } from '@/features/solana/data/mvpTrades';
+import { checkMvpExecution, useSolanaMvpExecutionStore } from '@/features/solana/data/mvpTrades';
 import { useSolanaBalancesStore } from '@/features/solana/data/solanaBalancesStore';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { enableSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
@@ -52,21 +50,6 @@ function SolanaMvpControls() {
           run(async () => {
             const account = await enableSolanaAccount();
             Alert.alert('Solana enabled', `Subaccount ${account.index}\n\n${account.address}\n\nThe displayed EVM account stays selected.`);
-          })
-        }
-      />
-      <MenuItem
-        disabled={busy}
-        size={60}
-        testID="solana-mvp-balances"
-        titleComponent={<MenuItem.Title text="Refresh Solana balances" />}
-        onPress={() =>
-          run(async () => {
-            const balances = await getMvpBalances();
-            Alert.alert(
-              'Solana balances',
-              `${balances.address}\n\nSOL: ${formatUnits(balances.sol, 9)}\nBONK: ${formatUnits(balances.bonk, 5)}\nUSDC: ${formatUnits(balances.usdc, 6)}`
-            );
           })
         }
       />

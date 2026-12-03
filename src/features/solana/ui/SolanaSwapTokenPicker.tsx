@@ -8,7 +8,8 @@ import { useSwapsSearchStore } from '@/__swaps__/screens/Swap/resources/search/s
 import { SearchInput } from '@/components/token-search/SearchInput';
 import { getTokenSearchButtonWrapperStyle } from '@/components/token-search/styles';
 import { Box, useColorMode, useForegroundColor } from '@/design-system';
-import { SWAP_ASSETS, type SwapAsset } from '@/features/solana/core/swap';
+import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
+import { type SwapAsset } from '@/features/solana/core/swap';
 import { useSolanaInputSearchQuery } from '@/features/solana/data/solanaTokenSearchStore';
 import * as i18n from '@/languages';
 

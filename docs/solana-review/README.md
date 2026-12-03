@@ -141,23 +141,23 @@ Start at [solanaBalancesStore.ts](https://github.com/rainbow-me/rainbow/blob/00d
 
 ### Phase 3 — SDK execution (25–35 minutes)
 
-Start at [mvpTrades.ts](https://github.com/rainbow-me/rainbow/blob/92187208a2d64678006fdcb6053b1f97c9e51bd2/src/features/solana/data/mvpTrades.ts), then follow the [layer guide](03-execution.md). The previous layers establish the contracts consumed here.
+Start at [mvpTrades.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/solana/data/mvpTrades.ts), then follow the [layer guide](03-execution.md). The previous layers establish the contracts consumed here.
 
 | Depth | File / changed hunk | Check |
 | --- | --- | --- |
-| Verify | [docs/solana-review/03-execution.md](https://github.com/rainbow-me/rainbow/blob/03a24adc8d/docs/solana-review/03-execution.md) | Reading guide or manual-test evidence; keep unrun cases marked Not run. |
-| Read | [metro.config.js](https://github.com/rainbow-me/rainbow/blob/d0118d9c2b96f44b14662f3d416fad67b55211fc/metro.config.js) | Verify the added mjs extension needed by the preview package. |
-| Verify | [rainbow-me-sdk-0.5.0-solana.b9edb57.tgz](https://github.com/rainbow-me/rainbow/blob/03a24adc8d/rainbow-me-sdk-0.5.0-solana.b9edb57.tgz) | Unpatched upstream build; see the execution guide for pinned source revision and packaging provenance. |
-| Verify | [src/features/solana/core/mvpRoutes.test.ts](https://github.com/rainbow-me/rainbow/blob/d0118d9c2b96f44b14662f3d416fad67b55211fc/src/features/solana/core/mvpRoutes.test.ts) | Check fixed test-route amounts, chains and token mints. Tests do not establish native/live-service behavior. |
-| Read | [src/features/solana/core/mvpRoutes.ts](https://github.com/rainbow-me/rainbow/blob/d0118d9c2b96f44b14662f3d416fad67b55211fc/src/features/solana/core/mvpRoutes.ts) | Check fixed test-route amounts, chains and token mints. |
-| Verify | [src/features/solana/core/swap.test.ts](https://github.com/rainbow-me/rainbow/blob/03a24adc8d/src/features/solana/core/swap.test.ts) | Check amount precision, quote expiry, sponsored Max and allowed pairs. Tests do not establish native/live-service behavior. |
-| Read | [src/features/solana/core/swap.ts](https://github.com/rainbow-me/rainbow/blob/03a24adc8d/src/features/solana/core/swap.ts) | Check amount precision, quote expiry, sponsored Max and allowed pairs. |
-| Verify | [src/features/solana/data/mvpSdk.test.ts](https://github.com/rainbow-me/rainbow/blob/d0118d9c2b96f44b14662f3d416fad67b55211fc/src/features/solana/data/mvpSdk.test.ts) | Check separate SDK cache/config and prepared-message fee estimation. Tests do not establish native/live-service behavior. |
-| Read | [src/features/solana/data/mvpSdk.ts](https://github.com/rainbow-me/rainbow/blob/d0118d9c2b96f44b14662f3d416fad67b55211fc/src/features/solana/data/mvpSdk.ts) | Check separate SDK cache/config and prepared-message fee estimation. |
-| Verify | [src/features/solana/data/mvpTrades.test.ts](https://github.com/rainbow-me/rainbow/blob/03a24adc8d/src/features/solana/data/mvpTrades.test.ts) | Trace quote, funds, sponsorship, exact submission, fees and persisted uncertain outcomes. Tests do not establish native/live-service behavior. |
-| Read | [src/features/solana/data/mvpTrades.ts](https://github.com/rainbow-me/rainbow/blob/03a24adc8d/src/features/solana/data/mvpTrades.ts) | Trace quote, funds, sponsorship, exact submission, fees and persisted uncertain outcomes. |
-| Read | [src/features/solana/data/swapTypes.ts](https://github.com/rainbow-me/rainbow/blob/d0118d9c2b96f44b14662f3d416fad67b55211fc/src/features/solana/data/swapTypes.ts) | Read the input/output asset contracts before execution and UI consumers. |
-| Read | [src/features/wallet/data/loadSolanaSigner.ts](https://github.com/rainbow-me/rainbow/blob/d0118d9c2b96f44b14662f3d416fad67b55211fc/src/features/wallet/data/loadSolanaSigner.ts) | Check selected-account validation and limited signer lifetime. |
+| Verify | [docs/solana-review/03-execution.md](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/docs/solana-review/03-execution.md) | Reading guide or manual-test evidence; keep unrun cases marked Not run. |
+| Read | [metro.config.js](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/metro.config.js) | Verify the added mjs extension needed by the preview package. |
+| Verify | [rainbow-me-sdk-0.5.0-solana.b9edb57.tgz](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/rainbow-me-sdk-0.5.0-solana.b9edb57.tgz) | Unpatched upstream build; see the execution guide for pinned source revision and packaging provenance. |
+| Verify | [src/features/solana/core/swap.test.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/solana/core/swap.test.ts) | Check selected-token descriptors, amount precision, quote expiry and sponsored Max. Tests do not establish native/live-service behavior. |
+| Read | [src/features/solana/core/swap.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/solana/core/swap.ts) | Check selected-token descriptors, amount precision, quote expiry and sponsored Max. |
+| Verify | [src/features/solana/data/mvpSdk.test.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/solana/data/mvpSdk.test.ts) | Check separate SDK cache/config and prepared-message fee estimation. Tests do not establish native/live-service behavior. |
+| Read | [src/features/solana/data/mvpSdk.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/solana/data/mvpSdk.ts) | Check separate SDK cache/config and prepared-message fee estimation. |
+| Verify | [src/features/solana/data/mvpTrades.test.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/solana/data/mvpTrades.test.ts) | Trace quote, funds, sponsorship, exact submission, fees and persisted uncertain outcomes. Tests do not establish native/live-service behavior. |
+| Read | [src/features/solana/data/mvpTrades.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/solana/data/mvpTrades.ts) | Trace quote, funds, sponsorship, exact submission, fees and persisted uncertain outcomes. |
+| Read | [src/features/solana/data/swapTypes.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/solana/data/swapTypes.ts) | Read the input/output asset contracts before execution and UI consumers. |
+| Read | [src/features/wallet/data/loadSolanaSigner.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/wallet/data/loadSolanaSigner.ts) | Check selected-account validation and limited signer lifetime. |
+
+| Verify | [src/features/solana/core/__fixtures__/swapAssets.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-review-3-execution/src/features/solana/core/__fixtures__/swapAssets.ts) | Test-only token descriptors; UI default tokens arrive in PR5. |
 
 **Checkpoint:** Does uncertain submission retain its execution ID instead of allowing a blind retry?
 

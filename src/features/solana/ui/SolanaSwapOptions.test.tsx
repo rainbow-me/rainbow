@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
-import { SWAP_ASSETS } from '@/features/solana/core/swap';
+import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
 
 import { SolanaSwapOptions } from './SolanaSwapOptions';

@@ -57,3 +57,7 @@ If asked only to regain context, summarize current architecture, outstanding wor
 ## December 1 SDK integration verification
 
 Execution-layer commit `03a24adc8d` upgrades the SDK; the presentation and swap-flow descendants are restacked. At full-stack code revision `b64924cd45`, 382 Solana/wallet/EVM swap tests and TypeScript passed. The exact SDK source passed 642 gateway tests and 33 managed-execution/preflight tests. A synthetic Base USDC → BONK quote against the configured v2 gateway returned full sponsorship and two typed-data wallet steps. A synthetic Solana-source quote failed transaction simulation; no wallet signature or funded submission was performed. This worktree's ignored relay settings were copied from the existing Solana MVP environment after the inherited older gateway returned HTTP 404. Restart/rebuild the runtime to consume changed environment and bundle; native runtime has not been reverified.
+
+## Execution/UI split cleanup
+
+PR3 now owns the final token-descriptor execution API and its lifecycle tests. Fixed test routes (`prepareMvpTrade`, `mvpRoutes.ts`) are removed; test assets live under `core/__fixtures__`. PR4 remains shared presentation only. PR5 adds search, `core/defaultSwapAssets.ts` and UI wiring without rewriting execution. The developer “Refresh Solana balances” RPC alert is removed; wallet pull-to-refresh already refreshes the backend balance store. SOL/USDC/BONK remain empty-query swap defaults, not wallet balance fixtures.

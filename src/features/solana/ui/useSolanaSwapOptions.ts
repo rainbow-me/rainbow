@@ -1,7 +1,7 @@
 import { useSwapsSearchStore } from '@/__swaps__/screens/Swap/resources/search/searchV2';
 import { getUniqueId } from '@/entities/assetId';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { SOLANA_SWAP_OUTPUTS } from '@/features/solana/core/swap';
+import { SOLANA_SWAP_OUTPUTS } from '@/features/solana/core/defaultSwapAssets';
 import { useSolanaBalancesAddress, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import {
   useSolanaInputSearchQuery,

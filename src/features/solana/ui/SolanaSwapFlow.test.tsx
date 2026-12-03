@@ -1,8 +1,9 @@
+import { address as solanaAddress } from '@solana/addresses';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
 import { SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
-import { SWAP_ASSETS } from '@/features/solana/core/swap';
+import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
 import { type SolanaBalancesData } from '@/features/solana/data/solanaBalancesStore';
 
@@ -133,7 +134,9 @@ vi.mock('@/features/solana/ui/SolanaSwapControls', () => ({
   SolanaSwapCard: 'Card',
 }));
 vi.mock('@/features/solana/ui/SolanaSwapTokenPicker', () => ({ SolanaSwapTokenPicker: 'Picker' }));
-vi.mock('@/features/wallet/data/enableSolanaAccount', () => ({ getEnabledSolanaAccount: () => ({ address: 'sol-account' }) }));
+vi.mock('@/features/wallet/data/enableSolanaAccount', () => ({
+  getEnabledSolanaAccount: () => ({ address: 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS' }),
+}));
 vi.mock('@/helpers/alert', () => ({ WrappedAlert: { alert: vi.fn() } }));
 vi.mock('@/helpers/utilities', () => ({ handleSignificantDecimals: (amount: string) => amount }));
 vi.mock('@/languages', () => ({
@@ -156,7 +159,7 @@ vi.mock('@rainbow-me/solana-sdk', () => ({ isTerminalStatus: () => false, Solana
 
 let tree: unknown;
 const selection = {
-  address: 'sol-account',
+  address: 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS',
   inputAsset: SWAP_ASSETS['base-eth'],
   outputAsset: SWAP_ASSETS['sol'],
   amount: '0.001',
@@ -194,7 +197,7 @@ function review() {
 function quote(inputAsset: 'base-eth' | 'bonk' = 'base-eth') {
   const input = inputAsset === 'base-eth' ? 1000000000000000n : 10000000000n;
   return {
-    account: { address: 'sol-account' },
+    account: { address: 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS' },
     inputAsset: SWAP_ASSETS[inputAsset],
     sourceChain: inputAsset === 'base-eth' ? 'evm' : 'solana',
     outputAsset: SWAP_ASSETS['sol'],
@@ -311,7 +314,7 @@ it.each(['USD', 'EUR'])('uses SOL pricing only when balances match the selected 
   selection.inputAsset = SWAP_ASSETS['bonk'];
   selection.amount = '100000';
   mocks.balancesData = {
-    address: selection.address,
+    address: solanaAddress(selection.address),
     currency: balanceCurrency,
     balances: new Map([
       [

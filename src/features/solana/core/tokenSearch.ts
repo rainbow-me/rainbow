@@ -4,8 +4,8 @@ import { type TokenSearchResult } from '@/features/token-search/core/tokenSearch
 
 import { isSolanaAddress } from './address';
 import { SOLANA_MAINNET_CHAIN } from './chainId';
-import { SOL, solanaToken } from './mvpRoutes';
-import { SOLANA_SWAP_OUTPUTS, type SolanaSwapAsset } from './swap';
+import { SOLANA_SWAP_OUTPUTS } from './defaultSwapAssets';
+import { SOL, solanaToken, type SolanaSwapAsset } from './swap';
 
 export function parseSolanaSearchResults(result: TokenSearchResult): SolanaSwapAsset[] {
   const assets = new Map<string, SolanaSwapAsset>();

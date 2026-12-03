@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { type TokenSearchItem, type TokenSearchToken } from '@/features/token-search/core/tokenSearch';
 
 import { SOLANA_MAINNET_CHAIN } from './chainId';
-import { SOL } from './mvpRoutes';
-import { SWAP_ASSETS, swapInputAmount, validateSwapReview, type SwapReview } from './swap';
+import { SWAP_ASSETS } from './defaultSwapAssets';
+import { SOL, swapInputAmount, validateSwapReview, type SwapReview } from './swap';
 import { parseSolanaSearchResults } from './tokenSearch';
 
 const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';

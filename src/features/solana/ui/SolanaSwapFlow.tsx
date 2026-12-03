@@ -19,14 +19,8 @@ import { Box, Separator, Text, useColorMode, useForegroundColor } from '@/design
 import { getUniqueId } from '@/entities/assetId';
 import { convertAmountToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import {
-  SOLANA_SWAP_OUTPUTS,
-  SWAP_ASSETS,
-  swapInputAmount,
-  swapMaxAmount,
-  validateSwapReview,
-  type SwapAsset,
-} from '@/features/solana/core/swap';
+import { SOLANA_SWAP_OUTPUTS, SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
+import { swapInputAmount, swapMaxAmount, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
 import {
   checkMvpExecution,
   executeMvpTrade,

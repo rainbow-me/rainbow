@@ -2,14 +2,14 @@
 
 [PR #7963](https://github.com/rainbow-me/rainbow/pull/7963), based on PR #7962. Start at `src/__swaps__/screens/Swap/Swap.tsx`: an enabled Solana selection chooses SolanaSwapFlow; EVM retains its existing screen and provider tree.
 
-Inputs are Base ETH and owned Solana tokens returned by search. Outputs are searchable Solana tokens. SOL, USDC and BONK remain the empty-query defaults; they are no longer a trading allowlist. Developer Settings retains enablement and balances/status only; all swaps start in the normal swap flow.
+Inputs are Base ETH and owned Solana tokens returned by search. Outputs are searchable Solana tokens. SOL, USDC and BONK remain the empty-query defaults; they are no longer a trading allowlist. Developer Settings retains enablement and execution status only; all swaps start in the normal swap flow.
 
 ## Reading order (20–30 minutes)
 
 1. `features/token-search/data/tokenSearch.ts` and `features/solana/core/tokenSearch.ts`: shared endpoint CAIP-2 parameters, mainnet mint parsing, decimals, native SOL versus WSOL, verification and duplicate filtering. Existing EVM parameters remain unchanged.
 2. `features/solana/data/solanaTokenSearchStore.ts`, `ui/useSolanaSwapOptions.ts` and `ui/SolanaSwapOptions.tsx`: feature/account gating, separate input/output queries and held-token input filtering. EVM input search lowercases text, so Solana retains its own original input query.
 3. `features/solana/ui/SolanaSwapTokenPicker.tsx`, `SolanaSwapTokenRow.tsx` and `SolanaSwapControls.tsx`: reuse the shared search field, coin row, amount controls and proxied icon component. Solana-enabled Paste accepts 44 characters; the existing EVM default remains 42.
-4. `features/solana/core/swap.ts`, `data/swapSelection.ts`, `data/swapTypes.ts` and `data/mvpTrades.ts`: selected asset descriptors carry exact mint/decimals through amounts, balances, quote validation and existing SDK execution. Check SDK-reported gas sponsorship, required full sponsorship and exact reviewed output identity.
+4. `features/solana/core/defaultSwapAssets.ts` and `data/swapSelection.ts`: UI defaults and search results supply the selected token descriptors already supported by the execution layer. `swap.ts`, `swapTypes.ts` and `mvpTrades.ts` are unchanged from PR3. Check that selection preserves mint casing and decimals. Wallet pull-to-refresh uses the backend balances store; the separate hardcoded developer balance alert is removed.
 5. `features/solana/ui/SolanaSwapFlow.tsx` and adjacent tests: selection, stale-quote cancellation, review/signing, pending-status recovery and balance refresh. Follow the [manual test matrix](../solana-swap-test-plan.md) for native and settlement checks.
 
 Paths above are relative to `src/`. Shared search-field changes are in `src/components/token-search/{SearchInput,SearchInputButton}.tsx` and the swap adapter `src/__swaps__/screens/Swap/components/SearchInput.tsx`. Tests sit beside changed modules, including clipboard-length and arbitrary-token SDK execution coverage.
@@ -21,6 +21,8 @@ Paths above are relative to `src/`. Shared search-field changes are in `src/comp
 The Solana UI makes a Solana-filtered request through the shared client; EVM keeps its existing request/parser. Native SOL uses `/native:So11111111111111111111111111111111111111111`; SPL tokens use `/token:<mint>`. WSOL is a separate token. Mint casing is preserved. Unverified tokens may appear; scam/high-risk results are excluded. Search discovery does not guarantee a provider quote, liquidity or token-program support.
 
 ## Verification and limits
+
+Descriptor-split validation: 347 Solana/wallet/EVM swap tests pass. PR4’s presentation diff is unchanged, and PR5 has no changes to the execution API or its tests. Changed-file ESLint and dependency checks pass; TypeScript remains blocked by the existing local debug config missing `sportsApiBaseUrl`. The developer balance alert is removed; pull-to-refresh continues to fetch backend balances.
 
 The search update passes 253 tests across 21 files, including existing EVM search coverage, arbitrary token selection/amounts, quote identity and mocked SDK buy/sell execution. Full TypeScript and dependency checks pass. Live endpoint requests were read-only. Native layout/keyboard/gestures, physical-device authentication and funded swaps have not been rerun for this update.
 

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { SWAP_ASSETS } from '@/features/solana/core/swap';
+import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
 
 import { SolanaSwapTokenRow } from './SolanaSwapTokenRow';
 
