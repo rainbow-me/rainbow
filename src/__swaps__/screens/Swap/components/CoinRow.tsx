@@ -13,6 +13,7 @@ import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import ContextMenuButton from '@/components/native-context-menu/contextMenu';
 import { Box, Column, Columns, HitSlop, Inline, Text } from '@/design-system';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { setClipboard } from '@/hooks/useClipboard';
 import * as i18n from '@/languages';
 import { ETH_ADDRESS } from '@/references/constants';
@@ -125,7 +126,10 @@ export function CoinRow({
       subtitle={output ? symbol : `${inputAsset?.balance.display}`}
       balance={inputAsset?.native?.balance.display}
       onPress={onPressHandler}
-      icon={<RainbowCoinIcon size={36} icon={icon_url} chainId={chainId} symbol={symbol || ''} color={colors?.primary} chainSize={16} />}
+      iconUrl={icon_url}
+      chainId={chainId}
+      symbol={symbol || ''}
+      color={colors?.primary}
       actions={
         output ? (
           <>
@@ -146,7 +150,10 @@ export function CoinRowView({
   subtitle,
   balance,
   onPress,
-  icon,
+  iconUrl,
+  chainId,
+  symbol,
+  color,
   actions,
 }: {
   height?: number;
@@ -156,7 +163,10 @@ export function CoinRowView({
   subtitle?: string;
   balance?: string;
   onPress: (event?: GestureResponderEvent) => void;
-  icon: ReactNode;
+  iconUrl?: string;
+  chainId: SupportedChainId;
+  symbol: string;
+  color?: string;
   actions?: ReactNode;
 }) {
   return (
@@ -176,7 +186,7 @@ export function CoinRowView({
                 gap={12}
               >
                 <Box flexDirection="row" gap={10} flexShrink={1} justifyContent="center">
-                  {icon}
+                  <RainbowCoinIcon size={36} icon={iconUrl} chainId={chainId} symbol={symbol} color={color} chainSize={16} />
                   <Box gap={10} flexShrink={1} justifyContent="center">
                     <Text color="label" size="17pt" weight="semibold" numberOfLines={1} ellipsizeMode="tail">
                       {name}

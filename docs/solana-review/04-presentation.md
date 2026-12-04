@@ -2,7 +2,7 @@
 
 [PR #7984](https://github.com/rainbow-me/rainbow/pull/7984) follows [balances #7960](https://github.com/rainbow-me/rainbow/pull/7960) and precedes [shared controller extraction #7985](https://github.com/rainbow-me/rainbow/pull/7985).
 
-Start at `CoinRow.tsx` (2 minutes): the existing EVM adapter still owns its store/hooks and now passes its presentation into `CoinRowView`.
+Start at `CoinRow.tsx` (2 minutes): the existing EVM adapter still owns its store/hooks and now passes its presentation into `CoinRowView`. The view renders `RainbowCoinIcon` directly with chain, symbol, URL and color metadata; no custom icon slot is needed for Solana.
 
 This layer exposes shared views and narrower presentation props; it adds no Solana screen imports, token selection or route switching. Existing EVM callers keep their defaults. Review separately because shared rendering is used even with the Solana flag off.
 
