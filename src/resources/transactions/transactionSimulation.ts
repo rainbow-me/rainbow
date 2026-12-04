@@ -1,19 +1,11 @@
 import { metadataPOSTClient } from '@/graphql';
-import type {
-  MessageResult,
-  SimulateMessageQueryVariables,
-  SimulateTransactionsQueryVariables,
-} from '@/graphql/__generated__/metadataPOST';
+import type { SimulateTransactionsQueryVariables } from '@/graphql/__generated__/metadataPOST';
 
-// The backend reports a failed simulation (e.g. its scanner rejecting the request) as GraphQL errors with a
-// null result, which must not read as an empty simulation, so both calls throw on it.
+/**
+ * Returns backend estimates for a batch. A rejected scan is not an empty result.
+ */
 export const simulateTransactions = async (args: SimulateTransactionsQueryVariables) => {
   if (!args.transactions) return [];
   const response = await metadataPOSTClient.simulateTransactions(args, { throwOnErrorsWithoutData: true });
   return response?.simulateTransactions ?? [];
-};
-
-export const simulateMessage = async (args: SimulateMessageQueryVariables, signal?: AbortSignal): Promise<Partial<MessageResult>> => {
-  const response = await metadataPOSTClient.simulateMessage(args, { throwOnErrorsWithoutData: true, signal });
-  return response?.simulateMessage ?? {};
 };

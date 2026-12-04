@@ -223,36 +223,44 @@ query simulateTransactions($chainId: Int!, $transactions: [Transaction!], $domai
   }
 }
 
+fragment signingMessageAsset on TransactionSimulationAsset {
+  assetCode
+  decimals
+  iconURL
+  name
+  network
+  symbol
+  type
+}
+
+fragment signingMessageChange on TransactionSimulationChange {
+  asset {
+    ...signingMessageAsset
+  }
+  price
+  quantity
+}
+
 query simulateMessage($address: String!, $chainId: Int!, $message: Message!, $domain: String!, $currency: String!) {
   simulateMessage(address: $address, chainID: $chainId, message: $message, domain: $domain, currency: $currency) {
     error {
-      ...simulationError
+      type
     }
     scanning {
       result
-      description
     }
     simulation {
       in {
-        ...change
+        ...signingMessageChange
       }
       out {
-        ...change
+        ...signingMessageChange
       }
       approvals {
         asset {
-          ...transactionSimulationAsset
-        }
-        spender {
-          ...target
+          ...signingMessageAsset
         }
         quantityAllowed
-        quantityAtRisk
-      }
-      meta {
-        to {
-          ...target
-        }
       }
     }
   }

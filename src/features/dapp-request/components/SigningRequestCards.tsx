@@ -1,105 +1,147 @@
-import React, { memo, useEffect, useState, type ReactNode } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 
 import { EXPANDED_CARD_BOTTOM_INSET, GAS_BUTTON_SPACE } from '@/components/Transactions/constants';
 import { Box } from '@/design-system';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { TransactionScanResultType } from '@/graphql/__generated__/metadataPOST';
 
+import { getMessageCardStatus } from '../ui/getMessageCardStatus';
 import { getApprovalRow } from '../ui/getSimulationRowContent';
+import {
+  useMessageScan,
+  useTransactionPreview,
+  type SigningMessage,
+  type SigningRequest,
+  type SigningTransaction,
+} from '../ui/signingPreviewQueries';
 import { SimulationEffectIcon, useSimulationIcons } from '../ui/SimulationEffectIcon';
 import { EffectRow, SimulationRow } from '../ui/SimulationRow';
-import { useSigningTarget, type SigningTarget } from '../ui/useSigningTarget';
-import { useSimulation, type SigningPreview, type SigningRequest } from '../ui/useSimulation';
+import { useSignedApproval } from '../ui/useSignedApproval';
+import { useSigningTarget } from '../ui/useSigningTarget';
 import { PERSONAL_SIGN } from '../utils/requestMethods';
 import { MessageEffectRow } from './MessageEffectRow';
 import { RequestDetailsCard } from './RequestDetailsCard';
 import { RequestSimulationCard, type SimulationCardStatus } from './RequestSimulationCard';
 import { SignedMessageCard } from './SignedMessageCard';
 
-type Props = {
-  request: SigningRequest;
+type Props<Request extends SigningRequest = SigningRequest> = {
+  request: Request;
   currency: NativeCurrencyKey;
-  nativeSymbol: string;
   insufficientBalance: boolean;
 };
 
 const MIN_SIMULATING_MS = 300;
+const TRANSACTION_BOTTOM_INSET = EXPANDED_CARD_BOTTOM_INSET + GAS_BUTTON_SPACE;
 
 /**
- * Owns the preview for one mounted request. Gas polling and signing controls do not
- * render this subtree unless the wallet's ability to cover the transaction changes.
+ * Keeps fee updates out of the preview. Only the active request type mounts
+ * its queries.
  */
-export const SigningRequestCards = memo(function SigningRequestCards({ request, currency, nativeSymbol, insufficientBalance }: Props) {
-  const isMessage = 'method' in request;
-  const target = useSigningTarget(
-    request.chainId,
-    isMessage ? undefined : request.transaction.to,
-    isMessage ? undefined : request.transaction.data
-  );
-  const { prepareIcon, preload } = useSimulationIcons();
-  const preview = useSimulation(request, currency, prepareIcon);
-  const status = useCardStatus(preview, request, insufficientBalance);
-  const failed = !!preview.data && 'failed' in preview.data;
-  const bottomInset = EXPANDED_CARD_BOTTOM_INSET + (isMessage ? 0 : GAS_BUTTON_SPACE);
-
+export const SigningRequestCards = memo(function SigningRequestCards({ request, currency, insufficientBalance }: Props) {
   return (
     <Box gap={14} style={{ zIndex: 2 }}>
-      {preload}
-      <RequestSimulationCard
-        chainId={request.chainId}
-        expandedCardBottomInset={bottomInset}
-        status={status}
-        failed={failed}
-        nativeSymbol={nativeSymbol}
-      >
-        {status !== 'loading' && status !== 'insufficientBalance' && renderRows(preview.data, currency, target)}
-      </RequestSimulationCard>
-      {isMessage ? (
-        <SignedMessageCard expandedCardBottomInset={bottomInset} message={request.message} method={request.method} />
+      {'method' in request ? (
+        <>
+          {request.method === PERSONAL_SIGN ? (
+            <RequestSimulationCard chainId={request.chainId} expandedCardBottomInset={EXPANDED_CARD_BOTTOM_INSET} status="personalSign" />
+          ) : (
+            <TypedMessagePreview request={request} currency={currency} />
+          )}
+          <SignedMessageCard expandedCardBottomInset={EXPANDED_CARD_BOTTOM_INSET} message={request.message} method={request.method} />
+        </>
       ) : (
-        <RequestDetailsCard
-          chainId={request.chainId}
-          expandedCardBottomInset={bottomInset}
-          isLoading={status === 'loading'}
-          noChanges={status === 'empty'}
-          address={request.address}
-          target={target}
-        />
+        <TransactionCards request={request} currency={currency} insufficientBalance={insufficientBalance} />
       )}
     </Box>
   );
 });
 
-function renderRows(data: SigningPreview['data'], currency: NativeCurrencyKey, target?: SigningTarget): ReactNode {
-  if (!data || 'failed' in data) return null;
-  if ('approval' in data) {
-    const { effect, icon } = data.approval;
-    return <EffectRow content={getApprovalRow(effect)} nft={false} icon={icon ? <SimulationEffectIcon url={icon} /> : null} />;
-  }
+function TransactionCards({ request, currency, insufficientBalance }: Props<SigningTransaction>) {
+  const target = useSigningTarget(request.chainId, request.transaction?.to, request.transaction?.data);
+  const { prepareIcon, preload } = useSimulationIcons();
+  const { data, error, status: queryStatus } = useTransactionPreview(request, currency, prepareIcon);
 
-  return data.rows?.map((row, index) => {
-    if (!('effect' in row)) return <MessageEffectRow key={index} effect={row} currency={currency} />;
+  const failed = !!data && 'failed' in data;
+  const rows = data && 'rows' in data ? data.rows : undefined;
+  let status: SimulationCardStatus;
+  if (queryStatus === 'loading') status = 'loading';
+  else if (insufficientBalance) status = 'insufficientBalance';
+  else if (failed) status = 'failed';
+  else if (error || !rows) status = 'unavailable';
+  else status = rows.length ? 'result' : 'empty';
+  const visibleStatus = useVisibleCardStatus(status, failed || !!error);
 
-    const asset = row.effect.asset;
-    const contractName =
-      asset.kind === 'collection' && asset.address.toLowerCase() === target?.address.toLowerCase() ? target?.name : undefined;
-    return <SimulationRow key={index} row={row} currency={currency} contractName={contractName} />;
-  });
+  return (
+    <>
+      {preload}
+      <RequestSimulationCard
+        chainId={request.chainId}
+        expandedCardBottomInset={TRANSACTION_BOTTOM_INSET}
+        status={visibleStatus}
+        nativeSymbol={request.nativeCurrency.symbol}
+        failed={failed}
+      >
+        {visibleStatus === 'result'
+          ? rows?.map((row, index) => {
+              const asset = row.effect.asset;
+              const contractName =
+                asset.kind === 'collection' && asset.address.toLowerCase() === target?.address.toLowerCase() ? target.name : undefined;
+              return <SimulationRow key={index} row={row} currency={currency} contractName={contractName} />;
+            })
+          : null}
+      </RequestSimulationCard>
+      <RequestDetailsCard
+        address={request.address}
+        chainId={request.chainId}
+        expandedCardBottomInset={TRANSACTION_BOTTOM_INSET}
+        isLoading={visibleStatus === 'loading'}
+        noChanges={visibleStatus === 'empty'}
+        target={target}
+      />
+    </>
+  );
+}
+
+function TypedMessagePreview({ request, currency }: { request: SigningMessage; currency: NativeCurrencyKey }) {
+  const { data, error, pending } = useMessageScan(request, currency);
+  const local = useSignedApproval(request);
+
+  const failed = !!data && 'failed' in data;
+  const approval = !failed ? local.approval : undefined;
+  const rows = data && 'rows' in data ? data.rows : null;
+
+  const status = getMessageCardStatus(data, !!approval, local.pending || pending);
+  const visibleStatus = useVisibleCardStatus(
+    status,
+    failed || (!approval && !!error) || status === TransactionScanResultType.Warning || status === TransactionScanResultType.Malicious
+  );
+
+  return (
+    <RequestSimulationCard
+      chainId={request.chainId}
+      expandedCardBottomInset={EXPANDED_CARD_BOTTOM_INSET}
+      status={visibleStatus}
+      failed={failed}
+    >
+      {visibleStatus === 'loading' ? null : approval ? (
+        <EffectRow
+          content={getApprovalRow(approval.effect)}
+          nft={false}
+          icon={approval.icon ? <SimulationEffectIcon url={approval.icon} /> : null}
+        />
+      ) : (
+        rows?.map((row, index) => <MessageEffectRow key={index} effect={row} currency={currency} />)
+      )}
+    </RequestSimulationCard>
+  );
 }
 
 /**
- * Keeps the first loading state visible briefly without postponing a fetch or holding back a warning.
+ * Holds a visible spinner briefly, never the request or a warning.
  */
-function useCardStatus(
-  { data, pending, error }: SigningPreview,
-  request: SigningRequest,
-  insufficientBalance: boolean
-): SimulationCardStatus {
-  const [revealAt, setRevealAt] = useState(() => (pending ? performance.now() + MIN_SIMULATING_MS : 0));
-  const scan = data?.scan;
-  const risk = scan === TransactionScanResultType.Warning || scan === TransactionScanResultType.Malicious;
-  const failed = !!data && 'failed' in data;
-  const waiting = !pending && !risk && !failed && !error && performance.now() < revealAt;
+function useVisibleCardStatus(status: SimulationCardStatus, immediate: boolean): SimulationCardStatus {
+  const [revealAt, setRevealAt] = useState(() => (status === 'loading' ? performance.now() + MIN_SIMULATING_MS : 0));
+  const waiting = status !== 'loading' && !immediate && performance.now() < revealAt;
 
   useEffect(() => {
     if (!waiting) return;
@@ -107,14 +149,5 @@ function useCardStatus(
     return () => clearTimeout(timer);
   }, [revealAt, waiting]);
 
-  if (risk) return scan;
-  if (pending || waiting) return 'loading';
-  if (insufficientBalance) return 'insufficientBalance';
-  if ('method' in request && request.method === PERSONAL_SIGN) return 'personalSign';
-  if (failed) return 'failed';
-  if (error || !data) return 'unavailable';
-  if ('approval' in data) return 'approval';
-  if (!data.rows) return 'unavailable';
-  if (!data.rows.length && (!('method' in request) || scan === TransactionScanResultType.Ok)) return 'empty';
-  return 'result';
+  return waiting ? 'loading' : status;
 }

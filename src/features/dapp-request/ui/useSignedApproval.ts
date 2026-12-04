@@ -6,31 +6,28 @@ import { getPermit2Limit, verifyPermit2 } from '@/features/simulation/permit2';
 import { withSimulationRpc } from '@/features/simulation/rpc';
 import { displaySymbol } from '@/features/simulation/tokenDisplay';
 import type { Permit2AllowanceEffect } from '@/features/simulation/types';
-import { metadataClient } from '@/graphql';
 import type { SigningTokenQuery } from '@/graphql/__generated__/metadata';
 
 import { readPermit2Approval, type Permit2Approval } from '../data/permit2Approval';
-import { isSignTypedData } from '../utils/requestMethods';
+import { signingTokenQuery, type SigningMessage } from './signingPreviewQueries';
 import { signingQueryContext } from './SigningQueryProvider';
-import type { SigningRequest } from './useSimulation';
 
 export type SignedApproval = { effect: Permit2AllowanceEffect; icon?: string | null };
 
 type ApprovalQueries = [] | [{ queryFnData: Permit2Approval | null }, { queryFnData: SigningTokenQuery }];
 
 /**
- * Verifies the signed allowance and loads its token independently. Missing metadata
- * leaves an exact base-unit limit; missing proof leaves the message to the scanner.
+ * Verifies the deployment in parallel with the token lookup. Without token
+ * metadata the cap stays in base units; without proof it is not shown.
  */
-export function useSignedApproval(request: SigningRequest): { approval?: SignedApproval; pending: boolean } {
+export function useSignedApproval(request: SigningMessage): { approval?: SignedApproval; pending: boolean } {
   const queries = useMemo<QueriesOptions<ApprovalQueries>>(() => {
-    if (!request.address || !('method' in request) || !isSignTypedData(request.method)) return [];
+    if (!request.address) return [];
 
     const permit = readPermit2Approval(request.message, request.chainId);
     if (!permit) return [];
 
     const { chainId, rpcUrl } = request;
-    const address = permit.details.token;
     return [
       {
         queryKey: ['signedApproval', request.previewId],
@@ -39,10 +36,7 @@ export function useSignedApproval(request: SigningRequest): { approval?: SignedA
           return verified ? permit : null;
         },
       },
-      {
-        queryKey: ['signingToken', chainId, address],
-        queryFn: ({ signal }) => metadataClient.signingToken({ address, chainId }, { signal }),
-      },
+      signingTokenQuery(chainId, permit.details.token),
     ];
   }, [request]);
 
