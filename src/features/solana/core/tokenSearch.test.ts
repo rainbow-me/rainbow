@@ -5,7 +5,7 @@ import { type TokenSearchItem, type TokenSearchToken } from '@/features/token-se
 
 import { SOLANA_MAINNET_CHAIN } from './chainId';
 import { SWAP_ASSETS } from './defaultSwapAssets';
-import { SOL, swapInputAmount, validateSwapReview, type SwapReview } from './swap';
+import { SOL, validateSwapReview, type SwapReview } from './swap';
 import { parseSolanaSearchResults } from './tokenSearch';
 
 const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
@@ -39,8 +39,6 @@ describe('Solana search results', () => {
       iconUrl: 'https://example.com/jup.png',
       asset: { kind: 'token', address: mint },
     });
-    expect(swapInputAmount('1.234567', results[0])).toBe(1234567n);
-    expect(() => swapInputAmount('1.2345678', results[0])).toThrow();
   });
   it('keeps native SOL distinct from wrapped SOL and uses the native decimals', () => {
     const results = parse([
@@ -54,8 +52,6 @@ describe('Solana search results', () => {
   it('keeps zero-decimal tokens usable', () => {
     const [asset] = parse([token({ instances: [{ assetId: `${SOLANA_MAINNET_CHAIN}/token:${mint}` }] })]);
     expect(asset.decimals).toBe(0);
-    expect(swapInputAmount('3', asset)).toBe(3n);
-    expect(() => swapInputAmount('3.1', asset)).toThrow();
   });
   it('excludes scams, high-risk tokens, wrong networks and invalid identities or precision', () => {
     expect(

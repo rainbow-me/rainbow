@@ -641,6 +641,21 @@ it('uses the shared keypad to edit exact input and the shared slider for Max', a
   expect(mocks.prepare).toHaveBeenLastCalledWith(TEST_SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.01');
 });
 
+it('keeps keypad input within the selected token precision before requesting a quote', async () => {
+  selection.inputAsset = TEST_SWAP_ASSETS.bonk;
+  selection.amount = '0.00123';
+  mocks.prepare.mockResolvedValue(quote('bonk'));
+  render();
+  await advance(500);
+  expect(mocks.prepare).toHaveBeenLastCalledWith(TEST_SWAP_ASSETS.bonk, SWAP_ASSETS.sol, '0.00123');
+  mocks.prepare.mockClear();
+  controls().numberPad.addNumber(4);
+  render();
+  await advance(500);
+  expect(controls().SwapInputController.inputValues.value.inputAmount).toBe('0.00123');
+  expect(mocks.prepare).not.toHaveBeenCalled();
+});
+
 it('discards a late quote after the user changes the amount', async () => {
   let resolveOld!: (value: ReturnType<typeof quote>) => void;
   mocks.prepare
