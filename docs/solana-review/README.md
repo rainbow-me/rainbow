@@ -1,4 +1,4 @@
-> December 3 controller update: review [shared controller boundaries](controller-boundaries.md) after shared presentation and before [SDK swap integration](05-swap-flow.md). Historical commit links below are orientation snapshots; current PR heads are authoritative.
+> December 3 controller update: review [PR #7983 — shared controller boundaries](https://github.com/rainbow-me/rainbow/pull/7983) after shared presentation and before [PR #7963 — SDK swap integration](https://github.com/rainbow-me/rainbow/pull/7963). Historical commit links below are orientation snapshots; current PR heads are authoritative.
 
 # Solana review stack — November 20, 2026
 
@@ -8,15 +8,16 @@ The stack separates wallet enablement, holdings and token editing, execution, sh
 
 The reviewed snapshot is `d0118d9c2b96f44b14662f3d416fad67b55211fc`, based on develop `38757729b3a451b84d0b77121e84661825530993`. Original working snapshot `01b8d6e6d0c7b5c48dbb6446f0afa2b02ce7aba9` and old branches remain preserved. This index is refreshed in a documentation-only commit above that snapshot; code links below are pinned to it. PR links and branch guides follow the current stack.
 
-| Review order                             | Draft PR                                                 | Branch                             | Base                               | Guide / time                                     |
-| ---------------------------------------- | -------------------------------------------------------- | ---------------------------------- | ---------------------------------- | ------------------------------------------------ |
-| 1. Wallet enablement                     | [#7959](https://github.com/rainbow-me/rainbow/pull/7959) | `jin/solana-review-1-wallet`       | `develop`                          | [01-wallet](01-wallet.md), 20–30 min             |
-| 2. Balances, metadata and network badges | [#7960](https://github.com/rainbow-me/rainbow/pull/7960) | `jin/solana-review-2-balances`     | `jin/solana-review-1-wallet`       | [02-balances](02-balances.md), 15–20 min         |
-| 3. SDK execution                         | [#7961](https://github.com/rainbow-me/rainbow/pull/7961) | `jin/solana-review-3-execution`    | `jin/solana-review-2-balances`     | [03-execution](03-execution.md), 25–35 min       |
-| 4. Shared swap presentation              | [#7962](https://github.com/rainbow-me/rainbow/pull/7962) | `jin/solana-review-4-presentation` | `jin/solana-review-3-execution`    | [04-presentation](04-presentation.md), 20–30 min |
-| 5. Solana swap flow                      | [#7963](https://github.com/rainbow-me/rainbow/pull/7963) | `jin/solana-review-5-swap-flow`    | `jin/solana-review-4-presentation` | [05-swap-flow](05-swap-flow.md), 20–30 min       |
+| Review order                             | Draft PR                                                 | Branch                             | Base                               | Guide / time                                                 |
+| ---------------------------------------- | -------------------------------------------------------- | ---------------------------------- | ---------------------------------- | ------------------------------------------------------------ |
+| 1. Wallet enablement                     | [#7959](https://github.com/rainbow-me/rainbow/pull/7959) | `jin/solana-review-1-wallet`       | `develop`                          | [01-wallet](01-wallet.md), 20–30 min                         |
+| 2. Balances, metadata and network badges | [#7960](https://github.com/rainbow-me/rainbow/pull/7960) | `jin/solana-review-2-balances`     | `jin/solana-review-1-wallet`       | [02-balances](02-balances.md), 15–20 min                     |
+| 3. SDK execution                         | [#7961](https://github.com/rainbow-me/rainbow/pull/7961) | `jin/solana-review-3-execution`    | `jin/solana-review-2-balances`     | [03-execution](03-execution.md), 25–35 min                   |
+| 4. Shared swap presentation              | [#7962](https://github.com/rainbow-me/rainbow/pull/7962) | `jin/solana-review-4-presentation` | `jin/solana-review-3-execution`    | [04-presentation](04-presentation.md), 20–30 min             |
+| 5. Shared swap controller                | [#7983](https://github.com/rainbow-me/rainbow/pull/7983) | `jin/shared-swap-controller`       | `jin/solana-review-4-presentation` | [Controller boundaries](controller-boundaries.md), 15–20 min |
+| 6. Solana swap flow                      | [#7963](https://github.com/rainbow-me/rainbow/pull/7963) | `jin/solana-review-5-swap-flow`    | `jin/shared-swap-controller`       | [05-swap-flow](05-swap-flow.md), 20–30 min                   |
 
-`wallet identity → balances → execution → shared presentation → screen wiring` is the reading order, not a complete call graph. PR 4 does not semantically depend on the preview SDK; it is stacked there to keep a single review/merge sequence. PR 2 deliberately includes the small network badge changes alongside its first visible consumer.
+`wallet identity → balances → execution → shared presentation → shared controller → SDK screen wiring` is the reading order, not a complete call graph. PR 4 does not semantically depend on the preview SDK; it is stacked there to keep a single review/merge sequence. PR 2 deliberately includes the small network badge changes alongside its first visible consumer.
 
 ## Review and merge procedure
 
@@ -24,7 +25,7 @@ The reviewed snapshot is `d0118d9c2b96f44b14662f3d416fad67b55211fc`, based on de
 2. Resolve feedback at the lowest layer that owns it, then restack descendants and rerun the affected checks. Preserve the draft state until required native checks pass.
 3. Merge in order. After each merge, rebase the next PR onto develop using its previous parent tip as the exclusion boundary, then restack its descendants. This matters after squash merges: merely retargeting can repeat already-merged commits. Verify each new diff before retargeting.
 4. Keep broad unused wallet replacement types, additional routes and backend deployment out of this stack. Christian's [SDK PR #14](https://github.com/rainbow-me/sdk/pull/14) supersedes the source-fee guard and permit workaround; the preview bundle now uses revision `b9edb57` without source patches. No worker deployment occurred here.
-5. Test the complete tip using the [swap matrix](../solana-swap-test-plan.md) and [results CSV](../solana-swap-test-results.csv). It covers nine normal-sheet pairs; Developer Settings has no swap action. Prior simulator receipts do not prove this new stack.
+5. Test the complete tip using the [shared transaction matrix](https://app.notion.com/p/42bb001b85b481648a9fe8775a430b0b). The local plan and results CSV are historical. Developer Settings has no swap action; prior simulator receipts do not prove this new stack.
 
 ## Verification and remaining gates
 

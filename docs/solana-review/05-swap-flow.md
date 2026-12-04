@@ -42,10 +42,12 @@ After accepted or uncertain submission, the screen returns to the wallet like EV
 
 ## Shared controller integration — December 3
 
-The controller boundary refactor is reviewed separately in [its guide](controller-boundaries.md). This integration replaces the Solana-specific debounce, quote-refresh loop and amount-control state with `useSwapInputState`, `useSwapNumberPad`, `useSwapNavigation` and `useSwapExecution`.
+The controller boundary refactor is reviewed separately in [PR #7983](https://github.com/rainbow-me/rainbow/pull/7983) and [its guide](controller-boundaries.md). This integration replaces the Solana-specific debounce, quote-refresh loop and amount-control state with `useSwapInputState`, `useSwapNumberPad`, `useSwapNavigation` and `useSwapExecution`.
 
 The adapter keeps canonical SDK preparations on JavaScript and sends only execution identity/expiry and decimal display amounts to worklets. Late or discarded responses release their prepared handle; expiry requires a fresh review. Signing retains the existing account, funds, expiry and pending-queue checks. EVM continues to use RAPs and its existing gas/sponsorship stores. SDK routes remain exact-input with full sponsorship; this change does not enable exact-output, unsupported settings or other sponsorship modes.
 
 SDK slider values are truncated to token decimals using the existing `truncateToDecimals` utility. This preserves whole base units when EVM's display-oriented slider calculation produces a finer fraction, without changing EVM behavior. The old Solana-only keypad and percentage utilities are removed.
 
 The screen's SDK fee/review presentation and route selection remain adapters; this is shared controller behavior, not a wholesale replacement of the EVM provider or a migration off RAPs. Native gesture/visual checks and funded transaction cases in the shared Notion matrix remain unrun.
+
+Automated verification at local code revision `12a0a8148c`: 457 tests across 30 files pass, including a rerun with isolated stores 0.13.4 native/web entry points. ESLint, formatting and dependency checks pass; TypeScript reports only the existing ignored debug-config error (`sportsApiBaseUrl`). Published integration code `5a2d8c9f74` matches the verified changed source except the three pre-existing newer EVM provider `userAssetsActions` lines, preserved verbatim. These are not native or funded-transaction results.
