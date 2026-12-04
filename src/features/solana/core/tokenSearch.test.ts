@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { type TokenSearchItem, type TokenSearchToken } from '@/features/token-search/core/tokenSearch';
 
 import { SOLANA_MAINNET_CHAIN } from './chainId';
@@ -78,7 +79,7 @@ describe('Solana search results', () => {
   it('validates an arbitrary output mint and decimals again before submission', () => {
     const [asset] = parse([token()]);
     const trade = {
-      inputAsset: SWAP_ASSETS['base-eth'],
+      inputAsset: TEST_SWAP_ASSETS['base-eth'],
       outputAsset: asset,
       input: 1n,
       prepared: {

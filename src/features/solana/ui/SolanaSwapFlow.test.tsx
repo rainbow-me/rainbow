@@ -2,6 +2,7 @@ import { address as solanaAddress } from '@solana/addresses';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
+import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
 import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
@@ -158,7 +159,7 @@ vi.mock('@rainbow-me/solana-sdk', () => ({ isTerminalStatus: () => false, Solana
 let tree: unknown;
 const selection = {
   address: 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS',
-  inputAsset: SWAP_ASSETS['base-eth'],
+  inputAsset: TEST_SWAP_ASSETS['base-eth'],
   outputAsset: SWAP_ASSETS['sol'],
   amount: '0.001',
 } as Parameters<typeof SolanaSwapFlow>[0]['selection'];
@@ -196,7 +197,7 @@ function quote(inputAsset: 'base-eth' | 'bonk' = 'base-eth') {
   const input = inputAsset === 'base-eth' ? 1000000000000000n : 10000000000n;
   return {
     account: { address: 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS' },
-    inputAsset: SWAP_ASSETS[inputAsset],
+    inputAsset: TEST_SWAP_ASSETS[inputAsset],
     sourceChain: inputAsset === 'base-eth' ? 'evm' : 'solana',
     outputAsset: SWAP_ASSETS['sol'],
     input,
@@ -216,7 +217,7 @@ function quote(inputAsset: 'base-eth' | 'bonk' = 'base-eth') {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  selection.inputAsset = SWAP_ASSETS['base-eth'];
+  selection.inputAsset = TEST_SWAP_ASSETS['base-eth'];
   selection.amount = '0.001';
   hooks.slots = [];
   hooks.cursor = 0;
@@ -262,7 +263,7 @@ it('recovers automatically after a slider-triggered quote failure without keepin
   expect(outputCard(tree)?.props.amount).toBe('0');
   await advance(12000);
   await advance(500);
-  expect(mocks.prepare).toHaveBeenLastCalledWith(SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.002');
+  expect(mocks.prepare).toHaveBeenLastCalledWith(TEST_SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.002');
   expect((review().props.disabled as { value: boolean }).value).toBe(false);
   expect(find('Warning')).toBeUndefined();
 });
@@ -293,7 +294,7 @@ it('requests a replacement when the slider or Max selects the same amount again'
 });
 
 it.each(['base-eth', 'bonk'] as const)('shows the user-paid %s fee in review, using SOL when fiat metadata is missing', async input => {
-  selection.inputAsset = SWAP_ASSETS[input];
+  selection.inputAsset = TEST_SWAP_ASSETS[input];
   selection.amount = input === 'bonk' ? '100000' : '0.001';
   mocks.balances.mockResolvedValue({ 'base-eth': 10000000000000000n, 'sol': 20000000n, 'bonk': 10000000000n });
   mocks.prepare.mockResolvedValue(quote(input));
@@ -384,7 +385,7 @@ it.each([
   ['bonk', false],
   ['bonk', true],
 ] as const)('marks %s network fees Free when sponsored=%s', async (input, sponsored) => {
-  selection.inputAsset = SWAP_ASSETS[input];
+  selection.inputAsset = TEST_SWAP_ASSETS[input];
   selection.amount = input === 'bonk' ? '100000' : '0.001';
   mocks.balances.mockResolvedValue({ 'base-eth': 10000000000000000n, 'sol': 20000000n, 'bonk': 10000000000n });
   const prepared = quote(input);
@@ -481,4 +482,24 @@ it.each(['accepted', 'uncertain'])('returns to the wallet after a queued %s subm
   await advance(500);
   expect(review().props.testID).toBe('solana-swap-review-button');
   expect(review().props.disabled).toEqual({ value: false });
+});
+
+it('allows a Solana input and an EVM output through the picker and uses them when quoting', async () => {
+  selection.inputAsset = SWAP_ASSETS.bonk;
+  mocks.prepare.mockResolvedValue(quote('bonk'));
+  render();
+  function cards(node: unknown): Element[] {
+    if (Array.isArray(node)) return node.flatMap(cards);
+    if (!node || typeof node !== 'object' || !('props' in node)) return [];
+    const item = node as Element;
+    return item.type === 'Card' ? [item] : cards(item.props.children);
+  }
+  (cards(tree)[1].props.onSelect as () => void)();
+  render();
+  (required('Picker').props.onSelect as (asset: unknown) => void)(TEST_SWAP_ASSETS['base-usdc']);
+  render();
+  (required('Controls').props.onChange as (value: string) => void)('0.001');
+  render();
+  await advance(500);
+  expect(mocks.prepare).toHaveBeenLastCalledWith(SWAP_ASSETS.bonk, TEST_SWAP_ASSETS['base-usdc'], '0.001');
 });

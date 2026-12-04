@@ -1,3 +1,4 @@
+import { Contract } from '@ethersproject/contracts';
 import { Wallet } from '@ethersproject/wallet';
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { createSolanaRpc } from '@solana/rpc';
@@ -5,9 +6,8 @@ import { type TransactionMessageBytesBase64 } from '@solana/transactions';
 import { getAddress } from 'viem';
 
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
-import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SolanaAddress } from '@/features/solana/core/address';
-import { swapInputAmount, validateSwapReview, type SolanaSwapAsset, type SwapAsset } from '@/features/solana/core/swap';
+import { isSameRouteAsset, swapInputAmount, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
 import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
 import { getRelayV2Transaction, trackRelayV2Swap, updateRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
 import { readRelayV2Status } from '@/features/solana/data/relayTransaction';
@@ -17,6 +17,7 @@ import { withSolanaSigner } from '@/features/wallet/data/loadSolanaSigner';
 import { loadWallet } from '@/features/wallet/data/loadWallet';
 import { getSolanaAccount, type EnabledSolanaAccount } from '@/features/wallet/data/stores/accountMetadataStore';
 import { getProvider } from '@/handlers/web3';
+import erc20ABI from '@/references/erc20-abi.json';
 import {
   execute,
   ManagedExecutionFailedError,
@@ -67,14 +68,15 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
     updateRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId, { status });
   try {
     if (trade.sourceChain === 'evm') {
-      const provider = getProvider({ chainId: ChainId.base });
+      const chainId = trade.inputAsset.asset.chainId;
+      const provider = getProvider({ chainId });
       const signer = await loadWallet({ address: trade.account.sourceEvmAddress, provider });
       if (!(signer instanceof Wallet) || signer.address.toLowerCase() !== trade.account.sourceEvmAddress.toLowerCase()) {
         throw new Error('Unable to unlock the selected EVM account.');
       }
       await assertSwapFunds(trade.account, trade.inputAsset, trade.input);
       begin();
-      await execute.route(trade.prepared, { signer, provider, chainId: ChainId.base });
+      await execute.route(trade.prepared, { signer, provider, chainId });
     } else {
       await withSolanaSigner(trade.account, async signer => {
         begin();
@@ -131,12 +133,7 @@ export async function getSwapBalances(account: EnabledSolanaAccount, assets: rea
   const uniqueAssets = [...new Map(assets.map(asset => [asset.id, asset])).values()];
   const balances = await Promise.all(
     uniqueAssets.map(async asset => {
-      const balance =
-        asset.chain === 'evm'
-          ? BigInt((await getProvider({ chainId: ChainId.base }).getBalance(account.sourceEvmAddress)).toString())
-          : asset.asset.kind === 'native'
-            ? (await rpc.getBalance(account.address, { commitment: 'confirmed' }).send()).value
-            : await tokenBalance(account.address, asset.asset.address);
+      const balance = await swapAssetBalance(account, asset);
       return [asset.id, balance] as const;
     })
   );
@@ -144,31 +141,41 @@ export async function getSwapBalances(account: EnabledSolanaAccount, assets: rea
   return Object.fromEntries(balances);
 }
 
+async function swapAssetBalance(account: EnabledSolanaAccount, asset: SwapAsset): Promise<bigint> {
+  if (asset.chain === 'evm') {
+    const provider = getProvider({ chainId: asset.asset.chainId });
+    const balance =
+      asset.asset.kind === 'native'
+        ? await provider.getBalance(account.sourceEvmAddress)
+        : await new Contract(asset.asset.address, erc20ABI, provider).balanceOf(account.sourceEvmAddress);
+    return BigInt(balance.toString());
+  }
+  return asset.asset.kind === 'native'
+    ? (await rpc.getBalance(account.address, { commitment: 'confirmed' }).send()).value
+    : tokenBalance(account.address, asset.asset.address);
+}
+
 async function assertSwapFunds(account: EnabledSolanaAccount, asset: SwapAsset, amount: bigint): Promise<void> {
   assertAccount(account);
-  if (asset.chain === 'evm') {
-    const balance = await getProvider({ chainId: ChainId.base }).getBalance(account.sourceEvmAddress);
-    if (BigInt(balance.toString()) < amount) throw new Error('Insufficient Base ETH for this swap.');
-  } else {
-    const sol = (await rpc.getBalance(account.address, { commitment: 'confirmed' }).send()).value;
-    const balance = asset.asset.kind === 'native' ? sol : await tokenBalance(account.address, asset.asset.address);
-    if (balance < amount) throw new Error(`Insufficient ${asset.symbol} for this swap.`);
-  }
+  if ((await swapAssetBalance(account, asset)) < amount) throw new Error(`Insufficient ${asset.symbol} for this swap.`);
   assertAccount(account);
 }
 
-export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: SolanaSwapAsset, amount: string): Promise<PreparedSwap> {
+export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: SwapAsset, amount: string): Promise<PreparedSwap> {
   const account = getEnabledSolanaAccount();
-  if (inputAsset.id === outputAsset.id) throw new Error('Select two different tokens.');
+  if (isSameRouteAsset(inputAsset.asset, outputAsset.asset)) throw new Error('Select two different tokens.');
   const input = swapInputAmount(amount, inputAsset);
   configureSolanaMvpSdk();
   await assertSwapFunds(account, inputAsset, input);
-  const destination = { asset: outputAsset.asset, recipient: account.address };
+  const destination =
+    outputAsset.chain === 'evm'
+      ? { asset: outputAsset.asset, recipient: getAddress(account.sourceEvmAddress) }
+      : { asset: outputAsset.asset, recipient: account.address };
   let trade: PreparedSwap;
   if (inputAsset.chain === 'evm') {
     const prepared = await execute.prepare.route({
       account: getAddress(account.sourceEvmAddress),
-      publicClient: createDelegationPublicClient(ChainId.base),
+      publicClient: createDelegationPublicClient(inputAsset.asset.chainId),
       source: { asset: inputAsset.asset, amount: { kind: 'exact-input', input } },
       destination,
       gasless: true,

@@ -9,6 +9,7 @@ import { type SwapAsset } from '@/features/solana/core/swap';
 import { SolanaSwapIcon } from '@/features/solana/ui/SolanaSwapControls';
 import { setClipboard } from '@/hooks/useClipboard';
 import * as i18n from '@/languages';
+import ethereumUtils from '@/utils/ethereumUtils';
 import { openInBrowser } from '@/utils/openInBrowser';
 
 export function SolanaSwapTokenRow({
@@ -23,13 +24,13 @@ export function SolanaSwapTokenRow({
   onPress: () => void;
 }) {
   const asset = token;
-  const mint = asset.asset.kind === 'token' ? asset.asset.address : undefined;
+  const mint = asset.asset.kind !== 'native' ? asset.asset.address : undefined;
   return (
     <CoinRowView
       testID={`swap-token-${asset.id}`}
       output={output}
       name={asset.name}
-      subtitle={output || !balance ? asset.symbol : `${balance} ${asset.symbol}`}
+      subtitle={`${output || !balance ? asset.symbol : `${balance} ${asset.symbol}`} · ${asset.network}`}
       onPress={onPress}
       icon={<SolanaSwapIcon token={token} />}
       actions={
@@ -39,7 +40,7 @@ export function SolanaSwapTokenRow({
               <ContextMenuButton
                 testID={`coin-row-info-button-${mint}`}
                 menuConfig={{
-                  menuTitle: `${asset.chain === 'solana' && asset.isVerified ? i18n.t(i18n.l.token_search.section_header.verified) : i18n.t(i18n.l.token_search.section_header.unverified)} ${i18n.t(i18n.l.exchange.coin_row.token)}`,
+                  menuTitle: `${asset.isVerified ? i18n.t(i18n.l.token_search.section_header.verified) : i18n.t(i18n.l.token_search.section_header.unverified)} ${i18n.t(i18n.l.exchange.coin_row.token)}`,
                   menuItems: [
                     {
                       actionKey: 'copyAddress',
@@ -48,7 +49,10 @@ export function SolanaSwapTokenRow({
                     },
                     {
                       actionKey: 'blockExplorer',
-                      actionTitle: i18n.t(i18n.l.exchange.coin_row.view_on, { blockExplorerName: 'Solscan' }),
+                      actionTitle: i18n.t(i18n.l.exchange.coin_row.view_on, {
+                        blockExplorerName:
+                          asset.chain === 'evm' ? ethereumUtils.getBlockExplorer({ chainId: asset.asset.chainId }) : 'Solscan',
+                      }),
                       icon: { iconType: 'SYSTEM', iconValue: 'link' },
                     },
                   ],
@@ -58,14 +62,15 @@ export function SolanaSwapTokenRow({
                     triggerHaptics('selection');
                     setClipboard(mint);
                   } else if (actionKey === 'blockExplorer') {
-                    openInBrowser(`https://solscan.io/token/${mint}`);
+                    if (asset.chain === 'evm') ethereumUtils.openTokenEtherscanURL({ address: mint, chainId: asset.asset.chainId });
+                    else openInBrowser(`https://solscan.io/token/${mint}`);
                   }
                 }}
               >
                 <CoinRowButton icon="􀅳" outline size="icon 14px" />
               </ContextMenuButton>
             ) : (
-              // Native SOL has no token mint to copy or inspect.
+              // Native assets have no token contract to copy or inspect.
               <CoinRowButton icon="􀅳" outline size="icon 14px" disabled />
             )}
             {/* shortcut: enable favorites when token search/favorites support case-sensitive Solana mints. */}

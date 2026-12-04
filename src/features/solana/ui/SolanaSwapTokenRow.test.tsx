@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
+import ethereumUtils from '@/utils/ethereumUtils';
 
 import { SolanaSwapTokenRow } from './SolanaSwapTokenRow';
 
@@ -26,7 +28,7 @@ it('uses the shared output row and preserves mint case for copy and explorer act
   const onPress = vi.fn();
   const row = SolanaSwapTokenRow({ token: SWAP_ASSETS['bonk'], output: true, onPress });
   expect(row.type).toBe('CoinRowView');
-  expect(row.props).toMatchObject({ name: 'Bonk', subtitle: 'BONK', output: true, onPress });
+  expect(row.props).toMatchObject({ name: 'Bonk', subtitle: 'BONK · Solana', output: true, onPress });
   const [info, star] = row.props.actions.props.children;
   expect(info.props.menuConfig.menuTitle).toBe('Unverified Token');
   const select = (actionKey: string) => info.props.onPressMenuItem({ nativeEvent: { actionKey } });
@@ -46,6 +48,16 @@ it('does not offer a fabricated token mint for native SOL', () => {
 
 it('uses the input row without output actions', () => {
   const row = SolanaSwapTokenRow({ token: SWAP_ASSETS['usdc'], balance: '12', output: false, onPress: vi.fn() });
-  expect(row.props.subtitle).toBe('12 USDC');
+  expect(row.props.subtitle).toBe('12 USDC · Solana');
   expect(row.props.actions).toBeUndefined();
+});
+
+vi.mock('@/utils/ethereumUtils', () => ({ default: { getBlockExplorer: () => 'Basescan', openTokenEtherscanURL: vi.fn() } }));
+
+it('opens the selected ERC-20 contract on its EVM chain explorer', () => {
+  const token = TEST_SWAP_ASSETS['base-usdc'];
+  const row = SolanaSwapTokenRow({ token, output: true, onPress: vi.fn() });
+  const [info] = row.props.actions.props.children;
+  info.props.onPressMenuItem({ nativeEvent: { actionKey: 'blockExplorer' } });
+  expect(ethereumUtils.openTokenEtherscanURL).toHaveBeenCalledWith({ address: token.asset.address, chainId: 8453 });
 });

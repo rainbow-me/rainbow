@@ -91,7 +91,8 @@ export async function watchPendingTransaction({
     if (settledTransaction.status === TransactionStatus.confirmed) {
       if (settledTransaction.relayV2) {
         // Solana balances use the paired account, not the EVM asset-updates endpoint.
-        if (settledTransaction.to === useSolanaBalancesAddress.getState()) {
+        const solanaAddress = useSolanaBalancesAddress.getState();
+        if (solanaAddress && (settledTransaction.from === solanaAddress || settledTransaction.to === solanaAddress)) {
           void useSolanaBalancesStore
             .getState()
             .fetch(undefined, { staleTime: 0 })
@@ -99,12 +100,12 @@ export async function watchPendingTransaction({
               logger.error(new RainbowError('[watchPendingTransaction]: Failed to refresh Solana balances', error));
             });
         }
-        if (settledTransaction.chainId !== SOLANA_CHAIN_ID) {
+        const evmChanges = settledTransaction.changes?.filter(change => change?.asset.chainId !== SOLANA_CHAIN_ID);
+        const evmAsset = evmChanges?.[0]?.asset;
+        if (evmAsset) {
           useAssetUpdatesStore.getState().addWatchedTransactions({
             address,
-            transactions: [
-              { ...settledTransaction, changes: settledTransaction.changes?.filter(change => change?.asset.chainId !== SOLANA_CHAIN_ID) },
-            ],
+            transactions: [{ ...settledTransaction, chainId: evmAsset.chainId, asset: evmAsset, changes: evmChanges }],
           });
         }
       } else {

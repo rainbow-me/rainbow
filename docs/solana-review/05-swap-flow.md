@@ -2,7 +2,7 @@
 
 [PR #7963](https://github.com/rainbow-me/rainbow/pull/7963), based on PR #7962. Start at `src/__swaps__/screens/Swap/Swap.tsx`: an enabled Solana selection chooses SolanaSwapFlow; EVM retains its existing screen and provider tree.
 
-Inputs are Base ETH and owned Solana tokens returned by search. Outputs are searchable Solana tokens. SOL, USDC and BONK remain the empty-query defaults; they are no longer a trading allowlist. Developer Settings retains account enablement only; the shared pending-transaction watcher handles execution status, and all swaps start in the normal swap flow.
+Inputs and outputs can be EVM native assets, ERC-20s, native SOL or Solana tokens. Selecting a Solana output preserves the existing EVM input and amount; the enabled flow can subsequently select either ecosystem on either side. SOL, USDC and BONK plus owned EVM assets provide the empty-query defaults; they are no longer a trading allowlist. Developer Settings retains account enablement only; the shared pending-transaction watcher handles execution status, and all swaps start in the normal swap flow.
 
 ## Reading order (20–30 minutes)
 
@@ -18,7 +18,7 @@ Paths above are relative to `src/`. Shared search-field changes are in `src/comp
 
 [Kamil’s search update](https://rainbowhaus.slack.com/archives/C0B550KTXJT/p1795780678285899) specifies `chainIds=solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`, with mixed EVM/Solana CAIP-2 filters supported by the same endpoint. Live read-only requests confirmed name/symbol results, mixed-chain responses and Solana metadata. Empty queries returned no results, so the default list stays local.
 
-The Solana UI makes a Solana-filtered request through the shared client; EVM keeps its existing request/parser. Native SOL uses `/native:So11111111111111111111111111111111111111111`; SPL tokens use `/token:<mint>`. WSOL is a separate token. Mint casing is preserved. Unverified tokens may appear; scam/high-risk results are excluded. Search discovery does not guarantee a provider quote, liquidity or token-program support.
+The enabled swap flow requests all chains through the shared client and reuses the existing EVM deployment parser alongside the Solana parser. The Solana rows in the original EVM picker still show only Solana results; the enabled flow shows both. The original EVM flow keeps its existing request/parser. Native SOL uses `/native:So11111111111111111111111111111111111111111`; SPL tokens use `/token:<mint>`. WSOL is a separate token. Mint casing is preserved. Unverified tokens may appear; scam/high-risk results are excluded. Search discovery does not guarantee a provider quote, liquidity or token-program support.
 
 ## Verification and limits
 

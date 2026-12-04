@@ -21,7 +21,7 @@ import { TransactionStatus } from '@/entities/transactions/transaction';
 import { convertAmountToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { SOLANA_SWAP_OUTPUTS, SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
-import { swapInputAmount, swapMaxAmount, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
+import { isSameRouteAsset, swapInputAmount, swapMaxAmount, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
 import { executeMvpTrade, getSwapBalances, prepareSwapTrade } from '@/features/solana/data/mvpTrades';
 import { getRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
 import { useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
@@ -69,10 +69,25 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
   const title = useDerivedValue(() => 'Swap');
   const currency = userAssetsStoreManager(state => state.currency);
   const { data: solanaBalances } = useSolanaWalletBalances();
-  const baseEth = useUserAssetsStore(state => state.getNativeAssetForChain(8453));
+  const inputEvmPrice = useUserAssetsStore(state =>
+    input?.chain === 'evm'
+      ? (input.asset.kind === 'native'
+          ? state.getNativeAssetForChain(input.asset.chainId)
+          : state.getUserAsset(getUniqueId(input.asset.address.toLowerCase(), input.asset.chainId))
+        )?.native.price?.amount
+      : undefined
+  );
+  const outputEvmPrice = useUserAssetsStore(state =>
+    output.chain === 'evm'
+      ? (output.asset.kind === 'native'
+          ? state.getNativeAssetForChain(output.asset.chainId)
+          : state.getUserAsset(getUniqueId(output.asset.address.toLowerCase(), output.asset.chainId))
+        )?.native.price?.amount
+      : undefined
+  );
   const nativeValue = (id: SwapAsset | null, value: string) => {
     let price = new BigNumber(0);
-    if (id?.chain === 'evm') price = new BigNumber(baseEth?.native.price?.amount ?? 0);
+    if (id?.chain === 'evm') price = new BigNumber((id === input ? inputEvmPrice : outputEvmPrice) ?? 0);
     else if (id) {
       const item = solanaBalances?.balances.get(
         getUniqueId(id.asset.kind === 'token' ? id.asset.address : 'So11111111111111111111111111111111111111111', SOLANA_CHAIN_ID)
@@ -98,7 +113,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
   const refreshBalances = useCallback(async () => {
     const account = getEnabledSolanaAccount();
     if (account.address !== selection.address) throw new Error('The selected account changed.');
-    const result = await getSwapBalances(account, [SWAP_ASSETS['base-eth'], ...SOLANA_SWAP_OUTPUTS, ...(input ? [input] : []), output]);
+    const result = await getSwapBalances(account, [...SOLANA_SWAP_OUTPUTS, ...(input ? [input] : []), output]);
     if (mounted.current) setBalances(current => ({ ...current, ...result }));
   }, [selection.address, input, output]);
 
@@ -126,7 +141,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
     setTrade(null);
     setError(null);
     setPreparing(false);
-    if (!input || input.id === output.id) return;
+    if (!input || isSameRouteAsset(input.asset, output.asset)) return;
     try {
       swapInputAmount(amount, input);
     } catch {
@@ -189,8 +204,9 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
     if (picker === 'input') {
       setInput(id);
       setAmount('0');
-      if (id.id === output.id) setOutput(id.id === 'sol' ? SWAP_ASSETS.usdc : SWAP_ASSETS.sol);
-    } else if (id.chain !== 'evm') setOutput(id);
+      if (isSameRouteAsset(id.asset, output.asset))
+        setOutput(isSameRouteAsset(id.asset, SWAP_ASSETS.sol.asset) ? SWAP_ASSETS.usdc : SWAP_ASSETS.sol);
+    } else setOutput(id);
     setPicker(null);
   };
   const expired = !!trade && trade.prepared.review.expiresAt <= BigInt(Math.floor(now / 1000));
@@ -403,7 +419,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
                     Minimum received: {formatUnits(trade.prepared.review.output.minimumAmount ?? 0n, output.decimals)} {output.symbol}
                   </Text>
                   <Text color="labelSecondary" size="13pt" weight="medium">
-                    Recipient: {trade.account.address}
+                    Recipient: {output.chain === 'evm' ? trade.account.sourceEvmAddress : trade.account.address}
                   </Text>
                   <Box flexDirection="row" justifyContent="space-between" alignItems="center">
                     <Text color="labelTertiary" size="15pt" weight="semibold">

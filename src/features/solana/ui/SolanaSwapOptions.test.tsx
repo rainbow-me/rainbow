@@ -1,10 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { type SearchAsset } from '@/__swaps__/types/search';
+import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
 import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
 
 import { SolanaSwapOptions } from './SolanaSwapOptions';
+import { useSolanaSwapOptions } from './useSolanaSwapOptions';
 
 const mocks = vi.hoisted(() => ({
   address: 'enabled' as string | null,
@@ -12,12 +15,14 @@ const mocks = vi.hoisted(() => ({
   inputQuery: '',
   results: {} as Record<string, unknown>,
   balances: new Map(),
+  evmAssets: new Map<string, SearchAsset>(),
   select: vi.fn(),
+  input: { chainId: 8453, isNativeAsset: true, uniqueId: 'eth_8453', name: 'Ethereum', symbol: 'ETH', decimals: 18, address: 'eth' },
 }));
 vi.mock('@/design-system', () => ({ Box: 'Box' }));
 vi.mock('@/__swaps__/screens/Swap/providers/swap-provider', () => ({
   useSwapContext: () => ({
-    internalSelectedInputAsset: { value: { chainId: 8453, isNativeAsset: true } },
+    internalSelectedInputAsset: { value: mocks.input },
     SwapInputController: { inputValues: { value: { inputAmount: '0.001' } } },
   }),
 }));
@@ -56,6 +61,7 @@ beforeEach(() => {
   mocks.inputQuery = '';
   mocks.results = {};
   mocks.balances.clear();
+  mocks.evmAssets.clear();
   mocks.select.mockClear();
 });
 
@@ -73,7 +79,11 @@ it('selects a backend result with its exact mint and decimals, preserving the Ba
   if (!tree) throw new Error('Expected output search results');
   const [row] = tree.props.children;
   row.props.onPress();
-  expect(mocks.select).toHaveBeenCalledWith({ inputAsset: SWAP_ASSETS['base-eth'], outputAsset: jup, amount: '0.001' });
+  expect(mocks.select).toHaveBeenCalledWith({
+    inputAsset: expect.objectContaining({ chain: 'evm', asset: TEST_SWAP_ASSETS['base-eth'].asset }),
+    outputAsset: jup,
+    amount: '0.001',
+  });
 });
 it('only offers owned, parsed balances for input searches and masks the entire list when disabled', () => {
   mocks.inputQuery = mint;
@@ -87,4 +97,64 @@ it('only offers owned, parsed balances for input searches and masks the entire l
   expect(mocks.select).toHaveBeenCalledWith({ inputAsset: jup, outputAsset: SWAP_ASSETS.sol, amount: '0' });
   mocks.address = null;
   expect(SolanaSwapOptions({ output: false })).toBeNull();
+});
+
+vi.mock('@/features/network/stores/backendNetworksStore', () => ({
+  useBackendNetworksStore: {
+    getState: () => ({ getChainsLabel: () => ({ 1: 'Ethereum', 8453: 'Base' }) }),
+  },
+}));
+vi.mock('@/state/assets/userAssets', () => {
+  const state = () => ({ userAssets: mocks.evmAssets, getUserAsset: (id: string) => mocks.evmAssets.get(id) });
+  return {
+    useUserAssetsStore: Object.assign((select: (value: ReturnType<typeof state>) => unknown) => select(state()), { getState: state }),
+  };
+});
+it('preserves an existing non-Base ERC-20 selection and its amount when selecting a Solana output', () => {
+  mocks.input = {
+    chainId: 1,
+    isNativeAsset: false,
+    uniqueId: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48_1',
+    name: 'USD Coin',
+    symbol: 'USDC',
+    decimals: 6,
+    address: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+  };
+  const tree = SolanaSwapOptions({ output: true });
+  tree?.props.children[0].props.onPress();
+  expect(mocks.select).toHaveBeenCalledWith(
+    expect.objectContaining({
+      amount: '0.001',
+      inputAsset: expect.objectContaining({
+        decimals: 6,
+        asset: { location: 'evm', kind: 'erc20', chainId: 1, address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48' },
+      }),
+    })
+  );
+});
+
+it('includes owned EVM tokens in the enabled picker and filters unowned inputs without restricting outputs', () => {
+  const owned: SearchAsset = {
+    address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+    chainId: 8453,
+    name: 'USD Coin',
+    symbol: 'USDC',
+    decimals: 6,
+    uniqueId: TEST_SWAP_ASSETS['base-usdc'].id,
+    highLiquidity: true,
+    isRainbowCurated: true,
+    isVerified: true,
+    mainnetAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+    networks: {},
+  };
+  mocks.evmAssets.set(owned.uniqueId, owned);
+  expect(useSolanaSwapOptions(false, true).options).toEqual([expect.objectContaining({ id: owned.uniqueId })]);
+  expect(useSolanaSwapOptions(true).options.every(asset => asset.chain === 'solana')).toBe(true);
+  mocks.inputQuery = 'USDC';
+  mocks.outputQuery = 'USDC';
+  mocks.results.USDC = [TEST_SWAP_ASSETS['base-usdc']];
+  expect(useSolanaSwapOptions(false, true).options).toHaveLength(1);
+  mocks.evmAssets.clear();
+  expect(useSolanaSwapOptions(false, true).options).toEqual([]);
+  expect(useSolanaSwapOptions(true, true).options).toEqual([TEST_SWAP_ASSETS['base-usdc']]);
 });

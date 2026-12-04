@@ -1,12 +1,13 @@
 import { expect, it, vi } from 'vitest';
 
+import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
-import { type SolanaSwapAsset } from '@/features/solana/core/swap';
+import { type SwapAsset } from '@/features/solana/core/swap';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
 
 import { SolanaSwapTokenPicker } from './SolanaSwapTokenPicker';
 
-const mocks = vi.hoisted(() => ({ query: '', options: [] as SolanaSwapAsset[], outputQuery: vi.fn(), inputQuery: vi.fn() }));
+const mocks = vi.hoisted(() => ({ query: '', options: [] as SwapAsset[], outputQuery: vi.fn(), inputQuery: vi.fn() }));
 vi.mock('react', async original => ({ ...(await original<typeof import('react')>()), useEffect: () => undefined }));
 vi.mock('react-native-reanimated', () => ({
   useSharedValue: (value: unknown) => ({ value }),
@@ -57,4 +58,14 @@ it.each([true, false])('reuses the search field and rows for output=%s, preservi
   expect(onSelect).toHaveBeenCalledWith(token);
   search.props.onCancelOrClosePressWorklet();
   expect(onCancel).toHaveBeenCalled();
+});
+
+it.each([true, false])('offers EVM token results for output=%s', output => {
+  mocks.query = 'USDC';
+  mocks.options = [TEST_SWAP_ASSETS['base-usdc']];
+  const onSelect = vi.fn();
+  const tree = SolanaSwapTokenPicker({ output, selected: null, balances: {}, onSelect, onCancel: vi.fn() });
+  const [, rows] = tree.props.children;
+  rows[0].props.onPress();
+  expect(onSelect).toHaveBeenCalledWith(TEST_SWAP_ASSETS['base-usdc']);
 });

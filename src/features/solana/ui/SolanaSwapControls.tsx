@@ -24,18 +24,17 @@ import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { editSwapAmount, swapMaxAmount, swapPercentageAmount, type SwapAsset } from '@/features/solana/core/swap';
 import { addCommasToNumber } from '@/framework/ui/utils/addCommasToNumber';
 import { handleSignificantDecimals } from '@/helpers/utilities';
-import { useUserAssetsStore } from '@/state/assets/userAssets';
 
 const COLORS = {
-  'base-eth': { light: '#25292E', dark: '#677483' },
-  'sol': SOLANA_NETWORK_COLOR,
-  'usdc': { light: '#2775CA', dark: '#5496DF' },
-  'bonk': { light: '#C26515', dark: '#EAA259' },
+  evm: { light: '#25292E', dark: '#677483' },
+  sol: SOLANA_NETWORK_COLOR,
+  usdc: { light: '#2775CA', dark: '#5496DF' },
+  bonk: { light: '#C26515', dark: '#EAA259' },
 };
 export function appearance(id: SwapAsset | null) {
   'worklet';
-  const key = id?.id ?? 'base-eth';
-  const color = key && key in COLORS ? COLORS[key as keyof typeof COLORS] : SOLANA_NETWORK_COLOR;
+  const key = id?.id ?? 'evm';
+  const color = key && key in COLORS ? COLORS[key as keyof typeof COLORS] : id?.chain === 'evm' ? COLORS.evm : SOLANA_NETWORK_COLOR;
   return {
     color,
     highContrastColor: color,
@@ -47,9 +46,17 @@ export function appearance(id: SwapAsset | null) {
 
 export function SolanaSwapIcon({ token, size = 36 }: { token: SwapAsset | null; size?: number }) {
   const asset = useDerivedValue(() => appearance(token));
-  const eth = useUserAssetsStore(state => state.getNativeAssetForChain(8453));
   if (token?.chain === 'evm')
-    return <RainbowCoinIcon chainId={8453} icon={eth?.icon_url} symbol="ETH" size={size} chainSize={16} showBadge={size > 16} />;
+    return (
+      <RainbowCoinIcon
+        chainId={token.asset.chainId}
+        icon={token.iconUrl}
+        symbol={token.symbol}
+        size={size}
+        chainSize={16}
+        showBadge={size > 16}
+      />
+    );
   if (token?.chain === 'solana' && token.iconUrl)
     return (
       <RainbowCoinIcon

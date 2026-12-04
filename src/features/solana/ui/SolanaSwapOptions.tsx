@@ -2,8 +2,8 @@ import React from 'react';
 
 import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
 import { Box } from '@/design-system';
-import { ChainId } from '@/features/network/types/backendNetworks';
 import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
+import { toEvmSwapAsset } from '@/features/solana/data/evmSwapAsset';
 import { selectSolanaSwap } from '@/features/solana/data/swapSelection';
 import { SolanaSwapTokenRow } from '@/features/solana/ui/SolanaSwapTokenRow';
 
@@ -22,11 +22,10 @@ export function SolanaSwapOptions({ output }: { output: boolean }) {
           output={output}
           onPress={() => {
             const input = internalSelectedInputAsset.value;
-            const isBaseEth = input?.chainId === ChainId.base && input.isNativeAsset;
             selectSolanaSwap({
-              inputAsset: output ? (isBaseEth ? SWAP_ASSETS['base-eth'] : null) : asset,
+              inputAsset: output ? (input ? toEvmSwapAsset(input) : null) : asset,
               outputAsset: output ? asset : asset.asset.kind === 'native' ? SWAP_ASSETS.usdc : SWAP_ASSETS.sol,
-              amount: output && isBaseEth ? String(SwapInputController.inputValues.value.inputAmount || '0') : '0',
+              amount: output && input ? String(SwapInputController.inputValues.value.inputAmount || '0') : '0',
             });
           }}
         />
