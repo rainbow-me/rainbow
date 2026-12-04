@@ -3,11 +3,12 @@ import { Image, InteractionManager, PixelRatio, Platform, ScrollView } from 'rea
 
 import { type Transaction } from '@ethersproject/transactions';
 import { useRoute, type RouteProp } from '@react-navigation/native';
+import { dequal } from 'dequal';
 import { toChecksumAddress } from 'ethereumjs-util';
 import { uniqueId } from 'lodash';
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
-import { type Address } from 'viem';
+import { isAddress } from 'viem';
 
 import { analytics } from '@/analytics';
 import { ContactAvatar } from '@/components/contacts';
@@ -19,6 +20,7 @@ import { Bleed, Box, Columns, globalColors, Inline, Inset, Stack, Text, useBackg
 import { opacity } from '@/design-system/utils/opacity';
 import { getUniqueId } from '@/entities/assetId';
 import { TransactionStatus, type NewTransaction } from '@/entities/transactions';
+import { abbreviateAddress } from '@/features/address/core/formatAddress';
 import { useSigningWarning } from '@/features/dapp-request/ui/signingPreviewQueries';
 import { SigningQueryProvider } from '@/features/dapp-request/ui/SigningQueryProvider';
 import { useSigningBalance } from '@/features/dapp-request/ui/useSigningBalance';
@@ -45,7 +47,7 @@ import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { addNewTransaction } from '@/state/pendingTransactions/addNewTransaction';
 import { executeFn, TimeToSignOperation } from '@/state/performance/performance';
 import { switchWallet } from '@/state/wallets/switchWallet';
-import { getAccountProfileInfo, getWalletWithAccount, useAccountAddress, useWallets } from '@/state/wallets/walletsStore';
+import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { useTheme } from '@/theme/ThemeContext';
 import { isRecordLike } from '@/types/guards';
 import { deviceUtils } from '@/utils/deviceUtils';
@@ -82,11 +84,9 @@ export function SignTransactionSheet() {
 function SigningRequest() {
   const { goBack } = useNavigation();
   const { colors, isDarkMode } = useTheme();
-  const accountAddress = useAccountAddress();
   const currency = userAssetsStoreManager(state => state.currency);
 
   const { params } = useRoute<RouteProp<RootStackParamList, typeof Routes.CONFIRM_REQUEST>>();
-  const wallets = useWallets();
   const {
     transactionDetails,
     onSuccess: onSuccessCallback,
@@ -98,8 +98,13 @@ function SigningRequest() {
     source,
   } = params;
 
-  const signingDapp = useSigningDapp(source === RequestSource.BROWSER ? transactionDetails.dappUrl : undefined);
-  const addressToUse = specifiedAddress ?? accountAddress;
+  const signingDapp = useSigningDapp(source, transactionDetails.dappUrl);
+  const accountInfo = useWalletsStore(state => {
+    const address = specifiedAddress ?? state.accountAddress;
+    const profile = isAddress(address, { strict: false }) ? state.getAccountProfileInfo(address) : undefined;
+    return { ...profile, address, isHardwareWallet: !!state.getWalletWithAccount(address)?.deviceId };
+  }, dequal);
+  const addressToUse = accountInfo.address;
 
   const isMessageRequest = isMessageMethod(transactionDetails.payload.method);
   const provider = getProvider({ chainId });
@@ -184,16 +189,6 @@ function SigningRequest() {
     updateTxFee,
     chainId,
   });
-
-  const accountInfo = useMemo(() => {
-    const selectedWallet = wallets ? getWalletWithAccount(addressToUse) : undefined;
-    const profileInfo = getAccountProfileInfo(addressToUse as Address);
-    return {
-      ...profileInfo,
-      address: addressToUse,
-      isHardwareWallet: !!selectedWallet?.deviceId,
-    };
-  }, [wallets, addressToUse]);
 
   const closeScreen = useCallback(
     (canceled: boolean) =>
@@ -583,7 +578,9 @@ function SigningRequest() {
                         <ImageAvatar image={accountInfo.accountImage} size="signing" />
                       ) : (
                         <ContactAvatar
-                          color={isNaN(accountInfo.accountColor) ? colors.skeleton : accountInfo.accountColor}
+                          color={
+                            accountInfo.accountColor == null || isNaN(accountInfo.accountColor) ? colors.skeleton : accountInfo.accountColor
+                          }
                           size="signing"
                           value={accountInfo.accountSymbol}
                         />
@@ -594,7 +591,7 @@ function SigningRequest() {
                             {i18n.t(i18n.l.walletconnect.simulation.profile_section.signing_with)}
                           </Text>
                           <Text color="label" size="15pt" weight="bold" numberOfLines={1}>
-                            {accountInfo.accountName}
+                            {accountInfo.accountName || abbreviateAddress(addressToUse, 4, 6)}
                           </Text>
                         </Inline>
                         {isMessageRequest ? (

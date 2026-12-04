@@ -2,29 +2,36 @@ import { Platform } from 'react-native';
 
 import { useQuery } from '@tanstack/react-query';
 
+import { fetchDappMetadata } from '@/features/dapp/resources/dapp';
 import { metadataClient } from '@/graphql';
 import { DAppStatus } from '@/graphql/__generated__/metadata';
 
+import { RequestSource } from '../types';
 import { signingQueryContext } from './SigningQueryProvider';
 
-type SigningDapp = { name: string; icon: string; verified: boolean };
+type SigningDapp = { name: string; icon?: string; verified: boolean };
 
 /**
- * Resolves browser branding without delaying simulation. Only a verified listing
- * for the HTTPS origin of the sending frame can supply the badge.
+ * Looks up the dapp without delaying the sheet. A WalletConnect peer URL
+ * supplies branding, never proof of the sending browser origin.
  */
-export function useSigningDapp(origin: string | undefined): SigningDapp | undefined {
+export function useSigningDapp(source: RequestSource, url: string): SigningDapp | undefined {
   const query = useQuery({
     context: signingQueryContext,
-    queryKey: ['signingDapp', origin],
-    enabled: !!origin,
-    queryFn: ({ signal }) => (origin ? fetchSigningDapp(origin, signal) : null),
+    queryKey: ['signingDapp', source, url],
+    enabled: !!url && source !== RequestSource.MOBILE_WALLET_PROTOCOL,
+    queryFn: async ({ signal }) => {
+      if (source === RequestSource.BROWSER) return fetchBrowserDapp(url, signal);
+
+      const metadata = await fetchDappMetadata({ url, status: false }, signal);
+      return { name: metadata.appName, icon: metadata.appLogo, verified: false };
+    },
   });
 
   return query.data ?? undefined;
 }
 
-async function fetchSigningDapp(origin: string, signal?: AbortSignal): Promise<SigningDapp | null> {
+async function fetchBrowserDapp(origin: string, signal?: AbortSignal): Promise<SigningDapp | null> {
   const { dApp } = await metadataClient.getdApp({ url: origin, shortName: '', status: true }, { signal });
   if (!dApp) return null;
 
