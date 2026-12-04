@@ -1,15 +1,14 @@
-import { isAddress, isHex } from 'viem';
-
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import type { BackendNetwork, ChainId } from '@/features/network/types/backendNetworks';
 import { simulateTransaction } from '@/features/simulation/simulation';
 
+import { getSimulationTransaction } from '../utils/requestPayload';
 import { SimulationAssets, type PrepareIcon, type SimulationRow } from './simulationAssets';
 
 export type TransactionPreviewRequest = {
   address: string;
   chainId: ChainId;
-  transaction: { from?: string; to?: string | null; data?: string; value?: string };
+  transaction?: Record<string, unknown>;
   nativeCurrency: BackendNetwork['nativeAsset'];
   rpcUrl: string;
 };
@@ -29,20 +28,11 @@ export async function previewTransaction(
   onRevealDeadline: (preview: TransactionPreview) => void,
   signal?: AbortSignal
 ): Promise<TransactionPreview> {
-  const { address, chainId, transaction, nativeCurrency, rpcUrl } = request;
-  const to = transaction.to;
-  const data = transaction.data || '0x';
-
-  if (!isAddress(address, { strict: false }) || (to != null && !isAddress(to, { strict: false })) || !isHex(data)) {
-    throw new Error('Invalid transaction for simulation');
-  }
-  if (transaction.from != null && transaction.from.toLowerCase() !== address.toLowerCase()) {
-    throw new Error('Transaction sender does not match the signing account');
-  }
-
+  const { chainId, nativeCurrency, rpcUrl } = request;
+  const transaction = getSimulationTransaction(request.transaction, request.address, chainId);
   const enrichment = new AbortController();
   const assets = new SimulationAssets({
-    account: address,
+    account: transaction.from,
     chainId,
     native: nativeCurrency,
     currency,
@@ -56,7 +46,7 @@ export async function previewTransaction(
   let ready: Promise<void> | undefined;
   try {
     const result = await simulateTransaction({
-      transaction: { chainId, from: address, to, data, value: BigInt(transaction.value || '0') },
+      transaction,
       nativeCurrency,
       rpcUrl,
       signal,

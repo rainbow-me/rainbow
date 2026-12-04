@@ -2,7 +2,7 @@ import { encodeFunctionData, erc20Abi, zeroAddress } from 'viem';
 import { expect, it } from 'vitest';
 
 import { isSigningMethod, PERSONAL_SIGN } from './requestMethods';
-import { getDisplayMessage, getSigningMessage, getTransferRecipient } from './requestPayload';
+import { getDisplayMessage, getSigningMessage, getSimulationTransaction, getTransferRecipient } from './requestPayload';
 
 it('previews the same personal message the wallet signs, even when it looks like an address', () => {
   const addressLike = '0xabCDEFabcdefABcdefabCDEfabCdefabCDEFAbcd';
@@ -23,6 +23,18 @@ it('accepts either typed-data parameter order without treating unsupported legac
   expect(getSigningMessage(method, [{}, zeroAddress], zeroAddress)).toBe('{}');
   expect(isSigningMethod('eth_signTypedData_v1')).toBe(false);
   expect(isSigningMethod('eth_signTypedData_v3')).toBe(false);
+});
+
+it('previews the calldata used by the signer, never an input-only or conflicting call', () => {
+  const data = '0xaabb';
+  const preview = (transaction?: Record<string, unknown>) => getSimulationTransaction(transaction, zeroAddress, 1);
+
+  expect(preview({ to: zeroAddress }).data).toBe('0x');
+  expect(preview({ data: null, value: null }).value).toBe(0n);
+  expect(preview({ data, input: '0xAABB' }).data).toBe(data);
+  expect(() => preview()).toThrow();
+  expect(() => preview({ input: data })).toThrow();
+  expect(() => preview({ data, input: '0xcc' })).toThrow();
 });
 
 it('records the recipient of a direct transfer, not the spender in an approval with the same arguments', () => {
