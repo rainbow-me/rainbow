@@ -5,7 +5,7 @@ import type { SignClientTypes } from '@walletconnect/types';
 
 import { analytics } from '@/analytics';
 import { handleWalletConnectRequest } from '@/features/dapp-request/utils/requestNavigationHandlers';
-import { fetchDappMetadata } from '@/features/dapp/resources/dapp';
+import { getCachedDappMetadata } from '@/features/dapp/resources/dapp';
 import { maybeSignUri } from '@/handlers/imgix';
 import WalletTypes from '@/helpers/walletTypes';
 import * as i18n from '@/languages';
@@ -160,7 +160,7 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
 
     const peerMeta = session.peer.metadata;
 
-    const metadata = await fetchDappMetadata({ url: peerMeta.url, status: true });
+    const metadata = getCachedDappMetadata(peerMeta.url);
     const dappName = metadata?.appName || peerMeta.name || i18n.t(i18n.l.walletconnect.unknown_url);
     const dappImage = metadata?.appLogo || peerMeta?.icons?.[0];
 

@@ -37,15 +37,11 @@ type DappMetadataQueryKey = ReturnType<typeof DappMetadataQueryKey>;
 // ///////////////////////////////////////////////
 // Query Function
 
-export async function fetchDappMetadata({ url, status }: { url: string; status: boolean }) {
+export async function fetchDappMetadata({ url, status }: { url: string; status: boolean }, signal?: AbortSignal) {
   const appHostName = url && isValidUrl(url) ? getDappHostname(url) : '';
   const hardcodedAppName = url && isValidUrl(url) ? getHardcodedDappInformation(appHostName || getDappHostname(url) || '')?.name || '' : '';
 
-  const response = await metadataClient.getdApp({
-    shortName: hardcodedAppName,
-    url,
-    status,
-  });
+  const response = await metadataClient.getdApp({ shortName: hardcodedAppName, url, status }, { signal });
 
   const appHost = url && isValidUrl(url) ? getDappHost(url) : '';
   const appName = response?.dApp?.name ? capitalize(response?.dApp?.name) : hardcodedAppName || appHost;
