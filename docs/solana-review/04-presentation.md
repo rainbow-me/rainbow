@@ -1,6 +1,6 @@
 # Reuse swap presentation without changing EVM behavior
 
-[PR #7962](https://github.com/rainbow-me/rainbow/pull/7962) follows [balances #7960](https://github.com/rainbow-me/rainbow/pull/7960) and precedes [shared controller extraction #7983](https://github.com/rainbow-me/rainbow/pull/7983).
+[PR #7984](https://github.com/rainbow-me/rainbow/pull/7984) follows [balances #7960](https://github.com/rainbow-me/rainbow/pull/7960) and precedes [shared controller extraction #7985](https://github.com/rainbow-me/rainbow/pull/7985).
 
 Start at `CoinRow.tsx` (2 minutes): the existing EVM adapter still owns its store/hooks and now passes its presentation into `CoinRowView`.
 
