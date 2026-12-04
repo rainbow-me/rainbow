@@ -1,6 +1,6 @@
 # Use the normal swap screen for Solana
 
-[PR #7963](https://github.com/rainbow-me/rainbow/pull/7963), based on SDK execution #7961, which follows shared presentation #7962 and controller extraction #7983. Start at `src/__swaps__/screens/Swap/Swap.tsx`: an enabled Solana selection chooses SolanaSwapFlow. Both screen adapters use the shared input, keypad, navigation and submission hooks; the existing EVM provider retains its quote, gas and RAP adapters.
+[PR #7963](https://github.com/rainbow-me/rainbow/pull/7963), based on SDK execution #7961, which follows shared presentation #7984 and controller extraction #7985. Start at `src/__swaps__/screens/Swap/Swap.tsx`: an enabled Solana selection chooses SolanaSwapFlow. Both screen adapters use the shared input, keypad, navigation and submission hooks; the existing EVM provider retains its quote, gas and RAP adapters.
 
 Inputs and outputs can be EVM native assets, ERC-20s, native SOL or Solana tokens. Selecting a Solana output preserves the existing EVM input and amount; the enabled flow can subsequently select either ecosystem on either side. SOL, USDC and BONK plus owned EVM assets provide the empty-query defaults; they are no longer a trading allowlist. Developer Settings retains account enablement only; the shared pending-transaction watcher handles execution status, and all swaps start in the normal swap flow.
 
@@ -42,7 +42,7 @@ After accepted or uncertain submission, the screen returns to the wallet like EV
 
 ## Shared controller integration — December 3
 
-The controller boundary refactor is reviewed separately in [PR #7983](https://github.com/rainbow-me/rainbow/pull/7983) and [its guide](controller-boundaries.md). This integration replaces the Solana-specific debounce, quote-refresh loop and amount-control state with `useSwapInputState`, `useSwapNumberPad`, `useSwapNavigation` and `useSwapExecution`.
+The controller boundary refactor is reviewed separately in [PR #7985](https://github.com/rainbow-me/rainbow/pull/7985) and [its guide](controller-boundaries.md). This integration replaces the Solana-specific debounce, quote-refresh loop and amount-control state with `useSwapInputState`, `useSwapNumberPad`, `useSwapNavigation` and `useSwapExecution`.
 
 The adapter keeps canonical SDK preparations on JavaScript and sends only execution identity/expiry and decimal display amounts to worklets. Late or discarded responses release their prepared handle; expiry requires a fresh review. Signing retains the existing account, funds, expiry and pending-queue checks. EVM continues to use RAPs and its existing gas/sponsorship stores. SDK routes remain exact-input with full sponsorship; this change does not enable exact-output, unsupported settings or other sponsorship modes.
 

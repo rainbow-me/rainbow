@@ -1,6 +1,8 @@
-> December 3 controller update: review [PR #7983 — shared controller boundaries](https://github.com/rainbow-me/rainbow/pull/7983) after shared presentation, then [PR #7961 — SDK execution](https://github.com/rainbow-me/rainbow/pull/7961) and [PR #7963 — SDK swap integration](https://github.com/rainbow-me/rainbow/pull/7963). Historical commit links below are orientation snapshots; current PR heads are authoritative.
+> December 3 controller update: review [PR #7985 — shared controller boundaries](https://github.com/rainbow-me/rainbow/pull/7985) after shared presentation, then [PR #7961 — SDK execution](https://github.com/rainbow-me/rainbow/pull/7961) and [PR #7963 — SDK swap integration](https://github.com/rainbow-me/rainbow/pull/7963). Historical commit links below are orientation snapshots; current PR heads are authoritative.
 
-# Solana review stack — November 20, 2026
+# Solana review stack
+
+Restack note: #7984 replaces #7962; #7985 replaces #7983. GitHub marked the originals merged into the execution branch when ancestry changed during restacking. They retain the earlier review history; nothing was merged into `develop`.
 
 Start here: [enableSolanaAccount.ts](https://github.com/rainbow-me/rainbow/blob/862aa83cc3a729b7ebfeb83a4ff55d96fffacbed/src/features/wallet/data/enableSolanaAccount.ts) — follow authentication through protected storage to the published address (2 minutes).
 
@@ -12,8 +14,8 @@ The reviewed snapshot is `d0118d9c2b96f44b14662f3d416fad67b55211fc`, based on de
 | ---------------------------------------- | -------------------------------------------------------- | ---------------------------------- | ---------------------------------- | ------------------------------------------------------------ |
 | 1. Wallet enablement                     | [#7959](https://github.com/rainbow-me/rainbow/pull/7959) | `jin/solana-review-1-wallet`       | `develop`                          | [01-wallet](01-wallet.md), 20–30 min                         |
 | 2. Balances, metadata and network badges | [#7960](https://github.com/rainbow-me/rainbow/pull/7960) | `jin/solana-review-2-balances`     | `develop`                          | [02-balances](02-balances.md), 15–20 min                     |
-| 3. Shared swap presentation              | [#7962](https://github.com/rainbow-me/rainbow/pull/7962) | `jin/solana-review-4-presentation` | `jin/solana-review-2-balances`     | [04-presentation](04-presentation.md), 20–30 min             |
-| 4. Shared swap controller                | [#7983](https://github.com/rainbow-me/rainbow/pull/7983) | `jin/shared-swap-controller`       | `jin/solana-review-4-presentation` | [Controller boundaries](controller-boundaries.md), 15–20 min |
+| 3. Shared swap presentation              | [#7984](https://github.com/rainbow-me/rainbow/pull/7984) | `jin/solana-review-4-presentation` | `jin/solana-review-2-balances`     | [04-presentation](04-presentation.md), 20–30 min             |
+| 4. Shared swap controller                | [#7985](https://github.com/rainbow-me/rainbow/pull/7985) | `jin/shared-swap-controller`       | `jin/solana-review-4-presentation` | [Controller boundaries](controller-boundaries.md), 15–20 min |
 | 5. SDK execution                         | [#7961](https://github.com/rainbow-me/rainbow/pull/7961) | `jin/solana-review-3-execution`    | `jin/shared-swap-controller`       | [03-execution](03-execution.md), 25–35 min                   |
 | 6. Solana swap flow                      | [#7963](https://github.com/rainbow-me/rainbow/pull/7963) | `jin/solana-review-5-swap-flow`    | `jin/solana-review-3-execution`    | [05-swap-flow](05-swap-flow.md), 20–30 min                   |
 
