@@ -4,11 +4,11 @@ import { supportedCurrencies } from '@/features/currency/supportedCurrencies';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 
 /**
- * Formats a fungible transfer to the precision of its quoted value in the display currency.
- * Without a quote, keeps three fractional places or three significant digits below one.
+ * Rounds to the precision of the quoted currency. Without a price, keeps
+ * three decimal places, or three significant digits for amounts below one.
  */
-export function formatTransferAmount(value: string, currency: NativeCurrencyKey, price?: string): string {
-  const amount = new BigNumber(value);
+export function formatTransferAmount(value: string | BigNumber, currency: NativeCurrencyKey, price?: string): string {
+  const amount = typeof value === 'string' ? new BigNumber(value) : value;
   if (!price) return (amount.lt(1) ? amount.precision(3) : amount.decimalPlaces(3)).toFormat();
 
   const currencyDecimals = Math.min(supportedCurrencies[currency].decimals, 6);

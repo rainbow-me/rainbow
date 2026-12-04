@@ -19,10 +19,10 @@ import { Bleed, Box, Columns, globalColors, Inline, Inset, Stack, Text, useBackg
 import { opacity } from '@/design-system/utils/opacity';
 import { getUniqueId } from '@/entities/assetId';
 import { TransactionStatus, type NewTransaction } from '@/entities/transactions';
+import { useSigningWarning } from '@/features/dapp-request/ui/signingPreviewQueries';
 import { SigningQueryProvider } from '@/features/dapp-request/ui/SigningQueryProvider';
 import { useSigningBalance } from '@/features/dapp-request/ui/useSigningBalance';
 import { useSigningDapp } from '@/features/dapp-request/ui/useSigningDapp';
-import { useSigningWarning } from '@/features/dapp-request/ui/useSimulation';
 import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import { useCalculateGasLimit } from '@/features/gas/hooks/useCalculateGasLimit';
 import useGas from '@/features/gas/hooks/useGas';
@@ -571,7 +571,6 @@ function SigningRequest() {
                   key={simulationRequest.previewId}
                   request={simulationRequest}
                   currency={currency}
-                  nativeSymbol={nativeAsset.symbol}
                   insufficientBalance={isBalanceEnough === false}
                 />
 

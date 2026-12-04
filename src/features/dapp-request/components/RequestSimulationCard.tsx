@@ -61,11 +61,11 @@ const headings: Record<SimulationCardStatus, Heading> = {
 
 type Props = {
   status: SimulationCardStatus;
-  failed: boolean;
-  nativeSymbol: string;
+  failed?: boolean;
+  nativeSymbol?: string;
   chainId: ChainId;
   expandedCardBottomInset: number;
-  children: ReactNode;
+  children?: ReactNode;
 };
 
 /**
@@ -80,7 +80,8 @@ export function RequestSimulationCard({ status, failed, nativeSymbol, chainId, e
   const expanded = !loading && status !== 'personalSign' && status !== 'empty';
   const shortfall = status === 'insufficientBalance';
   const heading = headings[status];
-  const network = shortfall ? { symbol: nativeSymbol, network: useBackendNetworksStore.getState().getChainsName()[chainId] } : undefined;
+  const network =
+    shortfall && nativeSymbol ? { symbol: nativeSymbol, network: useBackendNetworksStore.getState().getChainsName()[chainId] } : undefined;
 
   const listStyle = useAnimatedStyle(() => ({
     opacity: interpolate(

@@ -1,11 +1,15 @@
+import BigNumber from 'bignumber.js';
+
 import { abbreviateAddress } from '@/features/address/core/formatAddress';
 import type { NativeCurrencyKey } from '@/features/currency/types';
-import { convertAmountAndPriceToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
+import { convertAmountAndPriceToNativeDisplay, convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import type { Amount, Effect } from '@/features/simulation/types';
 import { time } from '@/framework/core/utils/time';
 import { addCommasToNumber } from '@/framework/ui/utils/addCommasToNumber';
+import { TransactionAssetType } from '@/graphql/__generated__/metadataPOST';
 import * as i18n from '@/languages';
 
+import type { MessageEffect } from '../data/scanMessage';
 import type { AssetDetails } from '../data/simulationAssets';
 import { formatApprovalExpiry } from './formatApprovalExpiry';
 import { formatTransferAmount } from './formatTransferAmount';
@@ -47,6 +51,31 @@ export function getSimulationRowContent(
     type: effect.action,
     label: `${amount} ${asset}`,
     fiatValue: metadata.price ? convertAmountAndPriceToNativeDisplay(quantity.value, metadata.price, currency, true).display : undefined,
+  };
+}
+
+/**
+ * Scales raw scanner quantities; only transfer amounts may be rounded.
+ */
+export function getMessageRowContent(
+  { amount, asset, eventType, valueInCurrency }: MessageEffect,
+  currency: NativeCurrencyKey
+): RowContent {
+  const name =
+    asset.type === TransactionAssetType.Nft
+      ? asset.name || asset.symbol || (Number(amount) > 1 ? 'NFTs' : 'NFT')
+      : asset.symbol || asset.name;
+  let quantity: string;
+  if (amount === 'UNLIMITED') {
+    quantity = i18n.t(labels.unlimited);
+  } else {
+    const value = new BigNumber(amount).shiftedBy(-asset.decimals);
+    quantity = eventType === 'approve' ? value.toFormat() : formatTransferAmount(value, currency);
+  }
+  return {
+    type: eventType,
+    label: name ? `${quantity} ${name}` : quantity,
+    fiatValue: valueInCurrency ? convertAmountToNativeDisplay(valueInCurrency, currency) : undefined,
   };
 }
 
