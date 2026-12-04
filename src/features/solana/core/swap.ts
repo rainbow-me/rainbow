@@ -1,5 +1,4 @@
 import { type Address } from '@solana/addresses';
-import { formatUnits } from 'viem';
 
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import { SolanaCluster, type PreparedRouteExecution, type RouteAsset } from '@rainbow-me/solana-sdk';
@@ -49,10 +48,6 @@ export function isSameRouteAsset(left: RouteAsset, right: RouteAsset): boolean {
         : right.kind === 'erc20' && left.address.toLowerCase() === right.address.toLowerCase())
     );
   return false;
-}
-
-export function swapMaxAmount(asset: SwapAsset, balance: bigint): string {
-  return formatUnits(balance > 0n ? balance : 0n, asset.decimals);
 }
 
 export function validateSwapReview(trade: SwapReview): void {
