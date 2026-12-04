@@ -26,7 +26,7 @@ import {
 import { formatUsd } from '@/features/currency/utils/formatUsd';
 import { useCleanup } from '@/hooks/useCleanup';
 import * as i18n from '@/languages';
-import { useAccountAddress } from '@/state/wallets/walletsStore';
+import { getAccountAddress } from '@/state/wallets/walletsStore';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { DEVICE_HEIGHT, DEVICE_WIDTH } from '@/utils/deviceUtils';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
@@ -225,9 +225,8 @@ function AddWithApplePayButton({ amount, estimateStore }: { amount: AddCashAmoun
 
 export const AddCashSheet = memo(function AddCashSheet() {
   const { isDarkMode } = useColorMode();
-  const accountAddress = useAccountAddress();
   const amount = useAddCashAmount();
-  const estimateStore = useStableValue(() => createAddCashEstimateStore(amount.useAddCashStore, accountAddress));
+  const estimateStore = useStableValue(() => createAddCashEstimateStore(amount.useAddCashStore, getAccountAddress()));
 
   useCleanup(() => {
     destroyStore(estimateStore, { clearQueryCache: true });

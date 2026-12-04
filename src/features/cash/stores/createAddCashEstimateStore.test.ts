@@ -15,7 +15,6 @@ vi.mock('react-native-dotenv', () => ({
 vi.mock('react-native-device-info', () => ({ default: { getUniqueId: async () => 'device-id' } }));
 
 const WALLET = '0x1111111111111111111111111111111111111111';
-const THROTTLE_MS = 300;
 const STALE_MS = 30_000;
 
 type PendingRequest = { amount: string; resolve: (response: Response) => void };
@@ -74,6 +73,8 @@ function renderSheet() {
     destroyStore(estimateStore, { clearQueryCache: true });
   });
 
+  // @storesjs/stores turns `paramChangeThrottle` off when NODE_ENV is 'test': the store adopts a new amount
+  // on the next microtask instead of after 300 ms, so `setAmount` leaves the store on the previous amount.
   const setAmount = (amount: string) => amountStore.setState({ amount });
 
   return {
@@ -85,7 +86,7 @@ function renderSheet() {
     setAmount,
     type: async (amount: string) => {
       setAmount(amount);
-      await vi.advanceTimersByTimeAsync(THROTTLE_MS);
+      await vi.advanceTimersByTimeAsync(0);
     },
   };
 }
@@ -100,7 +101,7 @@ it('shows a receive amount only for the amount it was estimated for', async () =
 
   sheet.setAmount('1000');
   expect(sheet.quote()).toEqual({ reason: 'loading', previousReceive: '44.86' });
-  await vi.advanceTimersByTimeAsync(THROTTLE_MS);
+  await vi.advanceTimersByTimeAsync(0);
   await respond('1000.00', receiving('904.61'));
   expect(sheet.quote()).toEqual({ reason: 'ready', receive: '904.61' });
 
@@ -122,6 +123,22 @@ it('shows an error instead of a receive amount when the request fails, and recov
   expect(sheet.quote()).toEqual({ reason: 'loading', previousReceive: null });
   await respond('1000.00', receiving('904.61'));
   expect(sheet.quote()).toEqual({ reason: 'ready', receive: '904.61' });
+});
+
+it('replaces an error with loading as soon as the amount changes, before requesting the new amount', async () => {
+  const sheet = renderSheet();
+  await sheet.type('50');
+  await respond('50.00', serverError());
+  await sheet.type('500');
+  await respond('500.00', serverError());
+
+  sheet.setAmount('50');
+  expect(sheet.quote()).toEqual({ reason: 'loading', previousReceive: null });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  await vi.advanceTimersByTimeAsync(0);
+  await respond('50.00', receiving('44.86'));
+  expect(sheet.quote()).toEqual({ reason: 'ready', receive: '44.86' });
 });
 
 it('shows an error instead of the shown receive amount when refreshing it fails, and recovers on retry', async () => {

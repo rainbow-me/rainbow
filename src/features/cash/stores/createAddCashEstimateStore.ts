@@ -1,11 +1,11 @@
-import { createQueryStore, type QueryStoreState, type Store } from '@storesjs/stores';
+import { createQueryStore, getQueryKey, type QueryStoreState, type Store } from '@storesjs/stores';
 
 import { time } from '@/framework/core/utils/time';
 
 import { isSubmittableCashAmount } from '../screens/add-cash-sheet/addCashAmountModel';
 import { estimateApplePayBuy } from '../services/rampDeviceClient';
 
-type EstimateParams = { amount: string | null; walletAddress: string };
+type EstimateParams = { amount: string | null };
 type EstimateStoreState = QueryStoreState<string | null, EstimateParams>;
 
 export type AddCashQuoteState =
@@ -29,7 +29,6 @@ export function createAddCashEstimateStore(amountStore: Store<{ amount: string }
     fetcher: ({ amount }, abortController) => (amount === null ? null : estimateApplePayBuy({ amount, walletAddress }, abortController)),
     params: {
       amount: $ => $(amountStore, s => toEstimateAmount(s.amount)),
-      walletAddress,
     },
     keepPreviousData: true,
     paramChangeThrottle: 300,
@@ -40,8 +39,9 @@ export function createAddCashEstimateStore(amountStore: Store<{ amount: string }
 
 /**
  * What the sheet shows for `amountInput`. A receive amount is `ready` only when it was estimated
- * for exactly this input and the latest request for it didn't fail; while another amount's
- * estimate is the latest, it is `loading`.
+ * for exactly this input and the latest request for it didn't fail. An error shows only when the
+ * store's current query is this input's: after an edit, the store keeps the previous query's status
+ * until the throttled request starts.
  */
 export function getAddCashQuoteState(amountInput: string, state: EstimateStoreState): AddCashQuoteState {
   if (Number(amountInput) === 0) return { reason: 'empty' };
@@ -49,8 +49,10 @@ export function getAddCashQuoteState(amountInput: string, state: EstimateStoreSt
   const amount = toEstimateAmount(amountInput);
   if (amount === null) return { reason: 'belowMin' };
 
-  const entry = state.getCacheEntry({ amount });
-  if (entry?.errorInfo && state.status === 'error') return { reason: 'error' };
+  const queryKey = getQueryKey<EstimateParams>({ amount });
+  if (state.status === 'error' && state.queryKey === queryKey) return { reason: 'error' };
+
+  const entry = state.getCacheEntry(queryKey);
   if (entry?.data && !entry.errorInfo) return { reason: 'ready', receive: entry.data };
   return { reason: 'loading', previousReceive: state.getData() };
 }
