@@ -1,6 +1,6 @@
 # Prepare and execute Solana swaps
 
-[PR #7961](https://github.com/rainbow-me/rainbow/pull/7961) follows [shared controller extraction #7983](https://github.com/rainbow-me/rainbow/pull/7983) and precedes [SDK UI integration #7963](https://github.com/rainbow-me/rainbow/pull/7963).
+[PR #7961](https://github.com/rainbow-me/rainbow/pull/7961) follows [shared controller extraction #7985](https://github.com/rainbow-me/rainbow/pull/7985) and precedes [SDK UI integration #7963](https://github.com/rainbow-me/rainbow/pull/7963).
 
 Start at `src/features/solana/data/mvpTrades.ts` (2 minutes): trace `prepareSwapTrade` to `executeMvpTrade` and its entry in the shared pending-transactions queue.
 

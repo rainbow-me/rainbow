@@ -1,6 +1,6 @@
 # Shared swap controller boundaries
 
-This refactor ([#7983](https://github.com/rainbow-me/rainbow/pull/7983)) sits after shared presentation [#7962](https://github.com/rainbow-me/rainbow/pull/7962) and before SDK execution [#7961](https://github.com/rainbow-me/rainbow/pull/7961). It preserves the existing EVM behavior and does not select the SDK route path.
+This refactor ([#7985](https://github.com/rainbow-me/rainbow/pull/7985)) sits after shared presentation [#7984](https://github.com/rainbow-me/rainbow/pull/7984) and before SDK execution [#7961](https://github.com/rainbow-me/rainbow/pull/7961). It preserves the existing EVM behavior and does not select the SDK route path.
 
 1. `src/__swaps__/screens/Swap/hooks/useSwapInputsController.ts` retains the EVM quote adapter: aggregator parameters, quote prices, analytics and publication to `swapsStore`.
 2. `hooks/useSwapInputState.ts` owns the existing input/fiat/slider calculations, debounce, polling, stale-response checks and quote-owner lifecycle. Its asset contract only includes the fields those calculations read; it does not need an EVM address.
