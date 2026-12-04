@@ -1,5 +1,5 @@
 import { type Address } from '@solana/addresses';
-import { formatUnits, parseUnits } from 'viem';
+import { formatUnits } from 'viem';
 
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import { SolanaCluster, type PreparedRouteExecution, type RouteAsset } from '@rainbow-me/solana-sdk';
@@ -49,15 +49,6 @@ export function isSameRouteAsset(left: RouteAsset, right: RouteAsset): boolean {
         : right.kind === 'erc20' && left.address.toLowerCase() === right.address.toLowerCase())
     );
   return false;
-}
-
-export function swapInputAmount(value: string, asset: SwapAsset): bigint {
-  const decimals = asset.decimals;
-  if (!/^\d+(\.\d*)?$/.test(value) || (value.split('.')[1]?.length ?? 0) > decimals) throw new Error('Enter a valid token amount.');
-  const amount = parseUnits(value, decimals);
-  if (amount <= 0n) throw new Error('Enter an amount greater than zero.');
-  if (asset.chain !== 'evm' && amount > 18_446_744_073_709_551_615n) throw new Error('Amount exceeds the Solana token limit.');
-  return amount;
 }
 
 export function swapMaxAmount(asset: SwapAsset, balance: bigint): string {
