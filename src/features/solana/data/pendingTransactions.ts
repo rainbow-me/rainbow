@@ -1,11 +1,10 @@
 import { rainbowToastsActions } from '@/components/rainbow-toast/useRainbowToastsStore';
 import { buildTransactionTitle, isPendingTransaction, TransactionDirection, TransactionStatus } from '@/entities/transactions/transaction';
-import { ChainId } from '@/features/network/types/backendNetworks';
+import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { type SwapAsset } from '@/features/solana/core/swap';
 import { applyRelayV2Status, isRelayV2Transaction, type RelayV2Transaction } from '@/features/solana/data/relayTransaction';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
-import { ETH_ADDRESS } from '@/references/constants';
 import { type ParsedAsset } from '@/resources/assets/types';
 import { pendingTransactionsActions, usePendingTransactionsStore } from '@/state/pendingTransactions';
 import { type ExecutionStatus, type RelayExecutionId } from '@rainbow-me/solana-sdk';
@@ -26,9 +25,9 @@ export function trackRelayV2Swap(trade: PreparedSwap): void {
   const input = toTransactionAsset(trade.inputAsset);
   const output = toTransactionAsset(trade.outputAsset);
   const transaction: RelayV2Transaction = {
-    chainId: trade.sourceChain === 'evm' ? ChainId.base : SOLANA_CHAIN_ID,
+    chainId: input.chainId,
     from: trade.sourceChain === 'evm' ? address : trade.account.address,
-    to: trade.account.address,
+    to: trade.outputAsset.chain === 'evm' ? address : trade.account.address,
     hash: trade.prepared.executionId,
     relayExecutionId: trade.prepared.executionId,
     relayV2: { status: 'SUBMISSION_UNCERTAIN', expiresAtMs: Number(trade.prepared.review.expiresAt) * 1000 },
@@ -64,8 +63,15 @@ export function updateRelayV2Transaction(
 }
 
 function toTransactionAsset(asset: SwapAsset): ParsedAsset {
-  const address = asset.chain === 'evm' ? ETH_ADDRESS : asset.asset.kind === 'native' ? NATIVE_SOL_REFERENCE : asset.asset.address;
-  const chainId = asset.chain === 'evm' ? ChainId.base : SOLANA_CHAIN_ID;
+  const chainId = asset.chain === 'evm' ? asset.asset.chainId : SOLANA_CHAIN_ID;
+  const address =
+    asset.chain === 'evm'
+      ? asset.asset.kind === 'native'
+        ? useBackendNetworksStore.getState().getChainsNativeAsset()[asset.asset.chainId].address
+        : asset.asset.address.toLowerCase()
+      : asset.asset.kind === 'native'
+        ? NATIVE_SOL_REFERENCE
+        : asset.asset.address;
   return {
     address,
     chainId,
@@ -75,6 +81,6 @@ function toTransactionAsset(asset: SwapAsset): ParsedAsset {
     network: asset.network,
     decimals: asset.decimals,
     isNativeAsset: asset.asset.kind === 'native',
-    icon_url: asset.chain === 'solana' ? asset.iconUrl : undefined,
+    icon_url: asset.iconUrl,
   };
 }

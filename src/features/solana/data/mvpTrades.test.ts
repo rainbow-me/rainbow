@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   balance: vi.fn(),
   baseBalance: vi.fn(),
+  tokenBalance: vi.fn(),
+  tokenContract: vi.fn(),
   fee: vi.fn(),
   feeRequest: vi.fn(),
   gasless: true,
@@ -84,6 +86,19 @@ vi.mock('@/features/wallet/data/loadWallet', () => ({ loadWallet: vi.fn() }));
 vi.mock('@/features/wallet/data/loadSolanaSigner', () => ({ withSolanaSigner: vi.fn() }));
 vi.mock('@/features/wallet/data/stores/accountMetadataStore', () => ({ getSolanaAccount: vi.fn() }));
 vi.mock('@/handlers/web3', () => ({ getProvider: vi.fn() }));
+vi.mock('@ethersproject/contracts', () => ({
+  Contract: class {
+    balanceOf = mocks.tokenBalance;
+    constructor(...args: unknown[]) {
+      mocks.tokenContract(...args);
+    }
+  },
+}));
+vi.mock('@/features/network/stores/backendNetworksStore', () => ({
+  useBackendNetworksStore: {
+    getState: () => ({ getChainsNativeAsset: () => ({ 1: { address: 'eth' }, 8453: { address: 'eth' } }) }),
+  },
+}));
 
 const wallet = Wallet.fromMnemonic('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
 const account = {
@@ -118,6 +133,7 @@ beforeEach(() => {
   );
   vi.mocked(getProvider).mockReturnValue({ getBalance: mocks.baseBalance } as unknown as ReturnType<typeof getProvider>);
   mocks.baseBalance.mockResolvedValue(1000000000000000000n);
+  mocks.tokenBalance.mockResolvedValue(1000000n);
   mocks.feeRequest.mockReturnValue({ send: mocks.fee });
   mocks.fee.mockResolvedValue({ value: 5000n });
   mocks.balance.mockResolvedValue({ value: 13_686_013n });
@@ -153,7 +169,14 @@ beforeEach(() => {
         asset: params.destination.asset,
         amount: 100n,
         minimumAmount: 95n,
-        decimals: params.destination.asset.kind === 'native' ? 9 : params.destination.asset.address === BONK ? 5 : 6,
+        decimals:
+          params.destination.asset.kind === 'native'
+            ? params.destination.asset.location === 'evm'
+              ? 18
+              : 9
+            : params.destination.asset.address === BONK
+              ? 5
+              : 6,
       },
     },
   }));
@@ -331,16 +354,14 @@ describe('normal swap UI SDK entry points', () => {
   });
   it('rejects an unfunded Base buy before preparing or unlocking', async () => {
     mocks.baseBalance.mockResolvedValue(1n);
-    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow(
-      'Insufficient Base ETH'
-    );
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('Insufficient ETH');
     expect(mocks.prepare).not.toHaveBeenCalled();
     expect(loadWallet).not.toHaveBeenCalled();
   });
   it('rechecks Base funds after unlock and never submits when the balance was spent', async () => {
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001');
     mocks.baseBalance.mockResolvedValue(1n);
-    await expect(executeMvpTrade(trade)).rejects.toThrow('Insufficient Base ETH');
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Insufficient ETH');
     expect(mocks.execute).not.toHaveBeenCalled();
     expect(getAttempt()).toBeNull();
   });
@@ -668,5 +689,66 @@ describe('shared pending queue', () => {
     await executeMvpTrade(second);
     expect(usePendingTransactionsStore.getState().getPendingTransactions(account.sourceEvmAddress)).toHaveLength(1);
     expect(usePendingTransactionsStore.getState().getPendingTransactions(secondAccount.sourceEvmAddress)).toHaveLength(1);
+  });
+});
+
+describe('routes across EVM and Solana', () => {
+  it('checks and spends ERC-20 funds without requiring native ETH', async () => {
+    mocks.baseBalance.mockResolvedValue(0n);
+    const input = TEST_SWAP_ASSETS['base-usdc'];
+    const trade = await prepareSwapTrade(input, TEST_SWAP_ASSETS.sol, '0.5');
+    expect(mocks.tokenContract).toHaveBeenCalledWith(input.asset.address, expect.any(Array), expect.anything());
+    expect(mocks.tokenBalance).toHaveBeenCalledWith(account.sourceEvmAddress);
+    expect(mocks.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: { asset: input.asset, amount: { kind: 'exact-input', input: 500000n } },
+        destination: { asset: TEST_SWAP_ASSETS.sol.asset, recipient: account.address },
+      })
+    );
+    await executeMvpTrade(trade);
+    expect(mocks.execute).toHaveBeenCalledWith(trade.prepared, expect.objectContaining({ chainId: 8453 }));
+    expect(getRelayV2Transaction(account.sourceEvmAddress, executionId)?.changes?.[0]?.asset).toMatchObject({
+      address: input.asset.address.toLowerCase(),
+      chainId: 8453,
+      decimals: 6,
+      isNativeAsset: false,
+    });
+    expect(mocks.baseBalance).not.toHaveBeenCalled();
+  });
+  it('uses the selected EVM network for balance, preparation and signing', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['mainnet-eth'], TEST_SWAP_ASSETS.sol, '0.001');
+    await executeMvpTrade(trade);
+    expect(getProvider).toHaveBeenCalledWith({ chainId: 1 });
+    expect(mocks.execute).toHaveBeenCalledWith(trade.prepared, expect.objectContaining({ chainId: 1 }));
+    expect(getRelayV2Transaction(account.sourceEvmAddress, executionId)?.chainId).toBe(1);
+  });
+  it.each(['base-eth', 'base-usdc'] as const)('sends Solana output to the paired EVM address for %s', async output => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS[output], '0.001');
+    expect(mocks.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destination: { asset: TEST_SWAP_ASSETS[output].asset, recipient: account.sourceEvmAddress },
+      })
+    );
+    await executeMvpTrade(trade);
+    expect(getRelayV2Transaction(account.sourceEvmAddress, executionId)).toMatchObject({
+      chainId: 1399811149,
+      from: account.address,
+      to: account.sourceEvmAddress,
+      changes: [
+        expect.objectContaining({ asset: expect.objectContaining({ chainId: 1399811149 }) }),
+        expect.objectContaining({ asset: expect.objectContaining({ chainId: 8453, decimals: TEST_SWAP_ASSETS[output].decimals }) }),
+      ],
+    });
+  });
+  it('allows EVM to EVM routes with distinct source and destination chains', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['mainnet-eth'], TEST_SWAP_ASSETS['base-usdc'], '0.001');
+    await executeMvpTrade(trade);
+    expect(getRelayV2Transaction(account.sourceEvmAddress, executionId)).toMatchObject({ chainId: 1, to: account.sourceEvmAddress });
+  });
+  it('blocks ERC-20 overspending and propagates a failed balance read', async () => {
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-usdc'], TEST_SWAP_ASSETS.sol, '2')).rejects.toThrow('Insufficient USDC');
+    mocks.tokenBalance.mockRejectedValueOnce(new Error('RPC unavailable'));
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-usdc'], TEST_SWAP_ASSETS.sol, '0.5')).rejects.toThrow('RPC unavailable');
+    expect(mocks.prepare).not.toHaveBeenCalled();
   });
 });
