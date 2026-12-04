@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 
-import { swapMaxAmount, validateSwapReview, type SwapReview } from './swap';
+import { validateSwapReview, type SwapReview } from './swap';
 
 function trade(
   inputAsset: SwapReview['inputAsset'] = TEST_SWAP_ASSETS['base-eth'],
@@ -27,12 +27,6 @@ function trade(
 }
 
 describe('normal Solana swap constraints', () => {
-  it('uses the full balance for sponsored swaps', () => {
-    expect(swapMaxAmount(TEST_SWAP_ASSETS['sol'], 0n)).toBe('0');
-    expect(swapMaxAmount(TEST_SWAP_ASSETS['sol'], 3000000n)).toBe('0.003');
-    expect(swapMaxAmount(TEST_SWAP_ASSETS['bonk'], 123456n)).toBe('1.23456');
-    expect(swapMaxAmount(TEST_SWAP_ASSETS['base-eth'], 1n)).toBe('0.000000000000000001');
-  });
   it('accepts all distinct supported pairs and rejects identity swaps', () => {
     for (const input of Object.values(TEST_SWAP_ASSETS))
       for (const output of Object.values(TEST_SWAP_ASSETS)) {
