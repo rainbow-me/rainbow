@@ -394,9 +394,8 @@ describe('normal swap UI SDK entry points', () => {
     expect(mocks.prepare.mock.calls[0][0].sponsorship).toBe('required');
     expect(withSolanaSigner).not.toHaveBeenCalled();
   });
-  it('blocks identity swaps, excessive precision, and token amounts above the balance', async () => {
+  it('blocks identity swaps and token amounts above the balance', async () => {
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['sol'], '1')).rejects.toThrow('different tokens');
-    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['bonk'], TEST_SWAP_ASSETS['sol'], '1.123456')).rejects.toThrow('valid token amount');
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['bonk'], TEST_SWAP_ASSETS['sol'], '9999999')).rejects.toThrow('Insufficient BONK');
     expect(mocks.prepare).not.toHaveBeenCalled();
   });

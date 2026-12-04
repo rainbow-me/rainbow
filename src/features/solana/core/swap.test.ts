@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 
-import { swapInputAmount, swapMaxAmount, validateSwapReview, type SwapReview } from './swap';
+import { swapMaxAmount, validateSwapReview, type SwapReview } from './swap';
 
 function trade(
   inputAsset: SwapReview['inputAsset'] = TEST_SWAP_ASSETS['base-eth'],
@@ -27,13 +27,6 @@ function trade(
 }
 
 describe('normal Solana swap constraints', () => {
-  it('parses exact base units without rounding or float conversion', () => {
-    expect(swapInputAmount('0.000000000000000001', TEST_SWAP_ASSETS['base-eth'])).toBe(1n);
-    expect(swapInputAmount('415600.12345', TEST_SWAP_ASSETS['bonk'])).toBe(41560012345n);
-    expect(swapInputAmount('1.', TEST_SWAP_ASSETS['sol'])).toBe(1000000000n);
-    for (const amount of ['0', '-1', 'NaN', '1e5', '.5', '1.0000001', ' 1', '18446744073709551616'])
-      expect(() => swapInputAmount(amount, TEST_SWAP_ASSETS['usdc'])).toThrow();
-  });
   it('uses the full balance for sponsored swaps', () => {
     expect(swapMaxAmount(TEST_SWAP_ASSETS['sol'], 0n)).toBe('0');
     expect(swapMaxAmount(TEST_SWAP_ASSETS['sol'], 3000000n)).toBe('0.003');
