@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { ScrollView } from 'react-native';
 
 import BigNumber from 'bignumber.js';
@@ -17,74 +17,50 @@ import { Page } from '@/components/layout';
 import { navbarHeight } from '@/components/navbar/Navbar';
 import { Box, Separator, Text, useColorMode, useForegroundColor } from '@/design-system';
 import { getUniqueId } from '@/entities/assetId';
-import { TransactionStatus } from '@/entities/transactions/transaction';
 import { convertAmountToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { SOLANA_SWAP_OUTPUTS, SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
-import { isSameRouteAsset, swapInputAmount, swapMaxAmount, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
-import { executeMvpTrade, getSwapBalances, prepareSwapTrade } from '@/features/solana/data/mvpTrades';
-import { getRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
+import { swapMaxAmount, type SwapAsset } from '@/features/solana/core/swap';
 import { useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { type SolanaSwapSelection } from '@/features/solana/data/swapSelection';
-import { type PreparedSwap } from '@/features/solana/data/swapTypes';
 import { appearance, SolanaSwapAmountControls, SolanaSwapCard } from '@/features/solana/ui/SolanaSwapControls';
 import { SolanaSwapTokenPicker } from '@/features/solana/ui/SolanaSwapTokenPicker';
-import { getEnabledSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
-import { WrappedAlert as Alert } from '@/helpers/alert';
 import { handleSignificantDecimals } from '@/helpers/utilities';
 import * as i18n from '@/languages';
-import { logger } from '@/logger';
-import Navigation from '@/navigation/Navigation';
-import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { LIGHT_SEPARATOR_COLOR, SEPARATOR_COLOR } from '@/styles/constants';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
-const errorMessage = (error: unknown) => {
-  const message = error instanceof Error ? error.message : 'Unable to complete the swap.';
-  logger.warn('[Solana swap]', { error: message });
-  return message;
-};
+import { useSolanaSwapController } from './useSolanaSwapController';
 
 const NO_QUOTE_LABEL = `􀇿 ${i18n.t(i18n.l.exchange.quote_errors.no_quote_available)}`;
 
 export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSelection; onBack: () => void }) {
-  const [input, setInput] = useState(selection.inputAsset);
-  const [output, setOutput] = useState(selection.outputAsset);
-  const [amount, setAmount] = useState(selection.amount);
-  const [picker, setPicker] = useState<'input' | 'output' | null>(selection.inputAsset ? null : 'input');
-  const [balances, setBalances] = useState<Partial<Record<string, bigint>>>({});
-  const [trade, setTrade] = useState<PreparedSwap | null>(null);
-  const [lastOutput, setLastOutput] = useState('0');
-  const [reviewing, setReviewing] = useState(false);
-  const [preparing, setPreparing] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
-  const [revision, setRevision] = useState(0);
-  const mounted = useRef(true);
-  const submittingRef = useRef(false);
-  const generation = useRef(0);
-  const [sliderActive, setSliderActive] = useState(false);
-  const title = useDerivedValue(() => 'Swap');
   const currency = userAssetsStoreManager(state => state.currency);
+  const controller = useSolanaSwapController(selection, currency);
+  const {
+    input,
+    output,
+    amount,
+    outputAmount,
+    picker,
+    balances,
+    trade,
+    preparing,
+    submitting,
+    reviewing,
+    error,
+    locked,
+    changeAmount,
+    setPicker,
+    choose,
+    startReview,
+    submit,
+    edit,
+    inputEvmPrice,
+    outputEvmPrice,
+  } = controller;
+  const title = useDerivedValue(() => 'Swap');
   const { data: solanaBalances } = useSolanaWalletBalances();
-  const inputEvmPrice = useUserAssetsStore(state =>
-    input?.chain === 'evm'
-      ? (input.asset.kind === 'native'
-          ? state.getNativeAssetForChain(input.asset.chainId)
-          : state.getUserAsset(getUniqueId(input.asset.address.toLowerCase(), input.asset.chainId))
-        )?.native.price?.amount
-      : undefined
-  );
-  const outputEvmPrice = useUserAssetsStore(state =>
-    output.chain === 'evm'
-      ? (output.asset.kind === 'native'
-          ? state.getNativeAssetForChain(output.asset.chainId)
-          : state.getUserAsset(getUniqueId(output.asset.address.toLowerCase(), output.asset.chainId))
-        )?.native.price?.amount
-      : undefined
-  );
   const nativeValue = (id: SwapAsset | null, value: string) => {
     let price = new BigNumber(0);
     if (id?.chain === 'evm') price = new BigNumber((id === input ? inputEvmPrice : outputEvmPrice) ?? 0);
@@ -103,177 +79,19 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
   const warningTitle = useDerivedValue(() => NO_QUOTE_LABEL);
   const warningSubtitle = useDerivedValue(() => '');
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const refreshBalances = useCallback(async () => {
-    const account = getEnabledSolanaAccount();
-    if (account.address !== selection.address) throw new Error('The selected account changed.');
-    const result = await getSwapBalances(account, [...SOLANA_SWAP_OUTPUTS, ...(input ? [input] : []), output]);
-    if (mounted.current) setBalances(current => ({ ...current, ...result }));
-  }, [selection.address, input, output]);
-
-  useEffect(() => {
-    const refresh = () => {
-      void refreshBalances().catch(e => {
-        errorMessage(e);
-      });
-    };
-    refresh();
-    const timer = setInterval(refresh, 30000);
-    return () => clearInterval(timer);
-  }, [refreshBalances]);
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    if (reviewing || submitting || picker || sliderActive) return;
-    generation.current += 1;
-    const request = generation.current;
-    const requestState = generation;
-    setTrade(null);
-    setError(null);
-    setPreparing(false);
-    if (!input || isSameRouteAsset(input.asset, output.asset)) return;
-    try {
-      swapInputAmount(amount, input);
-    } catch {
-      setLastOutput('0');
-      return;
-    }
-    setPreparing(true);
-    const timer = setTimeout(() => {
-      void prepareSwapTrade(input, output, amount)
-        .then(result => {
-          if (mounted.current && request === generation.current) {
-            setTrade(result);
-            setLastOutput(formatUnits(result.prepared.review.output.amount, result.outputAsset.decimals));
-          }
-        })
-        .catch(e => {
-          if (mounted.current && request === generation.current) {
-            setLastOutput('0');
-            setError(errorMessage(e));
-          }
-        })
-        .finally(() => {
-          if (mounted.current && request === generation.current) setPreparing(false);
-        });
-    }, 500);
-    return () => {
-      clearTimeout(timer);
-      requestState.current += 1;
-    };
-  }, [amount, input, output, reviewing, submitting, revision, picker, sliderActive]);
-
-  const invalidate = useCallback(() => {
-    generation.current += 1;
-    setTrade(null);
-    setReviewing(false);
-    setError(null);
-  }, []);
-  const changeAmount = useCallback(
-    (value: string) => {
-      setSliderActive(false);
-      invalidate();
-      setAmount(value);
-      setRevision(revision => revision + 1);
-    },
-    [invalidate]
-  );
-  const onSliderInteraction = useCallback(
-    (active: boolean) => {
-      setSliderActive(active);
-      if (active) {
-        invalidate();
-        setPreparing(false);
-      }
-    },
-    [invalidate]
-  );
-  const choose = (id: SwapAsset) => {
-    invalidate();
-    setLastOutput('0');
-    if (picker === 'input') {
-      setInput(id);
-      setAmount('0');
-      if (isSameRouteAsset(id.asset, output.asset))
-        setOutput(isSameRouteAsset(id.asset, SWAP_ASSETS.sol.asset) ? SWAP_ASSETS.usdc : SWAP_ASSETS.sol);
-    } else setOutput(id);
-    setPicker(null);
-  };
-  const expired = !!trade && trade.prepared.review.expiresAt <= BigInt(Math.floor(now / 1000));
-  const locked = submitting;
   const inputIsZero = new BigNumber(amount).isZero();
   const inputBalance = input ? balances[input.id] : undefined;
   const outputBalance = balances[output.id];
   const insufficientFunds = !!input && inputBalance !== undefined && new BigNumber(amount).gt(swapMaxAmount(input, inputBalance));
-
-  useEffect(() => {
-    if ((!trade && !error) || preparing || locked || picker || sliderActive || (reviewing && !expired)) return;
-    // Resume after failures too, like EVM; never refresh an unexpired review.
-    const timer = setTimeout(
-      () => {
-        invalidate();
-        setRevision(value => value + 1);
-      },
-      trade ? Math.min(12000, Math.max(0, Number(trade.prepared.review.expiresAt) * 1000 - Date.now())) : 12000
-    );
-    return () => clearTimeout(timer);
-  }, [trade, error, preparing, locked, picker, sliderActive, reviewing, expired, invalidate]);
-
-  const submit = async () => {
-    if (!reviewing || !trade || expired || submittingRef.current) return;
-    submittingRef.current = true;
-    setSubmitting(true);
-    setError(null);
-    try {
-      validateSwapReview(trade);
-      await executeMvpTrade(trade);
-    } catch (e) {
-      const queued = getRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId);
-      if (mounted.current && (!queued || queued.status === TransactionStatus.failed))
-        Alert.alert(i18n.t(i18n.l.swap.error_executing_swap), errorMessage(e));
-    } finally {
-      if (mounted.current) {
-        const queued = getRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId);
-        if (queued && queued.status !== TransactionStatus.failed) Navigation.goBack();
-        else {
-          setTrade(null);
-          setReviewing(false);
-          setRevision(value => value + 1);
-        }
-        setSubmitting(false);
-      }
-      // eslint-disable-next-line require-atomic-updates -- released only by the operation holding the submission lock
-      submittingRef.current = false;
-    }
-  };
-  const hold = useHoldToActivate({ duration: 400, onActivate: () => void submit(), disabled: !reviewing || !trade || expired || locked });
-  const startReview = () => {
-    if (!trade) return;
-    try {
-      validateSwapReview(trade);
-      setReviewing(true);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
+  const hold = useHoldToActivate({ duration: 400, onActivate: submit, disabled: !reviewing || !trade || locked });
   const actionIcon = useDerivedValue<string>(() =>
-    submitting || preparing || expired || inputIsZero || insufficientFunds ? '' : reviewing ? '􀎽' : '􀕹'
+    submitting || preparing || inputIsZero || insufficientFunds ? '' : reviewing ? '􀎽' : '􀕹'
   );
   const actionIconStyle = useAnimatedStyle(() => ({ display: actionIcon.value ? 'flex' : 'none' }));
+  const hasTrade = !!trade;
   const actionDisabled = useDerivedValue<boolean | undefined>(() =>
-    reviewing ? !trade || expired || locked : preparing || locked || !trade || expired || !!error
+    reviewing ? !hasTrade || locked : preparing || locked || !hasTrade || !!error
   );
-  const outputAmount = lastOutput;
   const solBalance = solanaBalances?.balances.get(getUniqueId('So11111111111111111111111111111111111111111', SOLANA_CHAIN_ID));
   const solPrice =
     solanaBalances?.address === selection.address &&
@@ -282,14 +100,15 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
     new BigNumber(solBalance.amount).gt(0)
       ? new BigNumber(solBalance.value).div(solBalance.amount)
       : new BigNumber(0);
-  const isNetworkFeeSponsored = !!trade && !expired && trade.prepared.review.gasless && trade.prepared.review.sponsorship === 'full';
-  const networkFee = !trade
-    ? '--'
-    : trade.networkFeeLamports === 0n
-      ? convertAmountToNativeDisplayWorklet('0', currency)
-      : solPrice.gt(0)
-        ? convertAmountToNativeDisplayWorklet(solPrice.times(formatUnits(trade.networkFeeLamports, 9)).toFixed(), currency, true)
-        : `${formatUnits(trade.networkFeeLamports, 9)} SOL`;
+  const isNetworkFeeSponsored = !!trade && !preparing && trade.prepared.review.gasless && trade.prepared.review.sponsorship === 'full';
+  const networkFee =
+    !trade || preparing || error
+      ? '--'
+      : trade.networkFeeLamports === 0n
+        ? convertAmountToNativeDisplayWorklet('0', currency)
+        : solPrice.gt(0)
+          ? convertAmountToNativeDisplayWorklet(solPrice.times(formatUnits(trade.networkFeeLamports, 9)).toFixed(), currency, true)
+          : `${formatUnits(trade.networkFeeLamports, 9)} SOL`;
 
   return (
     <Box as={Page} height="full" testID="solana-swap-flow">
@@ -344,7 +163,6 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
               }
               onSelect={() => {
                 if (!locked) {
-                  invalidate();
                   setPicker('input');
                 }
               }}
@@ -387,7 +205,6 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
               }
               onSelect={() => {
                 if (!locked) {
-                  invalidate();
                   setPicker('output');
                 }
               }}
@@ -439,8 +256,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
               {reviewing && !locked && (
                 <ButtonPressAnimation
                   onPress={() => {
-                    invalidate();
-                    setRevision(value => value + 1);
+                    edit();
                   }}
                 >
                   <Text align="center" color="blue" size="15pt" weight="semibold">
@@ -454,14 +270,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
       </ScrollView>
       {!picker && !reviewing && !locked && input && (
         <Box position="absolute" bottom={{ custom: BOTTOM_ACTION_BAR_HEIGHT + 16 }} width="full">
-          <SolanaSwapAmountControls
-            input={input}
-            amount={amount}
-            balance={inputBalance ?? 0n}
-            fetching={preparing}
-            onChange={changeAmount}
-            onInteraction={onSliderInteraction}
-          />
+          <SolanaSwapAmountControls input={input} controller={controller} />
         </Box>
       )}
       {!picker && (
@@ -522,7 +331,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
                       ? i18n.t(i18n.l.swap.actions.enter_amount)
                       : insufficientFunds
                         ? i18n.t(i18n.l.swap.actions.insufficient_funds)
-                        : preparing || expired
+                        : preparing
                           ? i18n.t(i18n.l.swap.actions.fetching_prices)
                           : i18n.t(i18n.l.swap.actions.review)
                 }

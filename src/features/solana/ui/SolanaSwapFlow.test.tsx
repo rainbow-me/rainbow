@@ -1,3 +1,5 @@
+import { useCallback, useEffect, useRef } from 'react';
+
 import { address as solanaAddress } from '@solana/addresses';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -9,6 +11,7 @@ import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
 import { type SolanaBalancesData } from '@/features/solana/data/solanaBalancesStore';
 
 import { SolanaSwapFlow } from './SolanaSwapFlow';
+import { type useSolanaSwapController } from './useSolanaSwapController';
 
 type Effect = () => void | (() => void);
 type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void };
@@ -46,7 +49,7 @@ vi.mock('react', () => {
     default: {},
     useState: (initial: unknown) => {
       const state = slot();
-      if (!('value' in state)) state.value = initial;
+      if (!('value' in state)) state.value = typeof initial === 'function' ? initial() : initial;
       return [
         state.value,
         (next: unknown) => {
@@ -84,12 +87,125 @@ vi.mock('react', () => {
 });
 vi.mock('react-native', () => ({ ScrollView: 'ScrollView', Platform: { OS: 'ios' } }));
 vi.mock('react-native-reanimated', () => ({
-  useDerivedValue: (fn: () => unknown) => ({ value: fn() }),
+  useDerivedValue: (fn: () => unknown) => ({
+    get value() {
+      return fn();
+    },
+  }),
   useAnimatedStyle: (fn: () => unknown) => fn(),
+  runOnJS: (fn: unknown) => fn,
+  runOnUI: (fn: unknown) => fn,
+  withSpring: (value: number, _config: unknown, done?: (finished: boolean) => void) => {
+    done?.(true);
+    return value;
+  },
+  withTiming: (value: number) => value,
+  useSharedValue: (initial: unknown) => {
+    const ref = useRef<{ value: unknown; modify: (fn: (value: unknown) => unknown) => void } | null>(null);
+    if (!ref.current) {
+      let value = initial;
+      ref.current = {
+        get value() {
+          return value;
+        },
+        set value(next) {
+          if (JSON.stringify(value) !== JSON.stringify(next)) {
+            value = next;
+            hooks.dirty = true;
+          }
+        },
+        modify(fn) {
+          this.value = fn(this.value);
+        },
+      };
+    }
+    return ref.current;
+  },
+  useAnimatedReaction: (prepare: () => unknown, react: (current: unknown, previous: unknown) => void) => {
+    const prev = useRef<unknown>(null);
+    hooks.effects.push(() => {
+      const next = prepare();
+      if (JSON.stringify(next) !== JSON.stringify(prev.current)) {
+        const before = prev.current;
+        prev.current = next;
+        react(next, before);
+      }
+    });
+  },
+}));
+vi.mock('react-native-turbo-haptics', () => ({ triggerHaptics: vi.fn() }));
+vi.mock('use-debounce', () => ({
+  useDebouncedCallback: (fn: (...args: unknown[]) => void, delay: number) => {
+    const latest = useRef(fn);
+    latest.current = fn;
+    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useEffect(() => () => clearTimeout(timer.current), []);
+    return useCallback(
+      (...args: unknown[]) => {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => latest.current(...args), delay);
+      },
+      [delay]
+    );
+  },
+}));
+vi.mock('@/hooks/reanimated/useAnimatedInterval', () => ({
+  useAnimatedInterval: ({ onIntervalWorklet, intervalMs }: { onIntervalWorklet: () => void; intervalMs: number }) => {
+    const latest = useRef(onIntervalWorklet);
+    latest.current = onIntervalWorklet;
+    const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+    const stop = () => {
+      clearInterval(timer.current);
+      timer.current = undefined;
+    };
+    const start = () => {
+      if (!timer.current) timer.current = setInterval(() => latest.current(), intervalMs);
+    };
+    useEffect(() => stop, []);
+    return {
+      start,
+      stop,
+      pause: stop,
+      restart: () => {
+        stop();
+        start();
+      },
+    };
+  },
+}));
+vi.mock('@/state/performance/performance', () => ({ startTimeToSignTracking: vi.fn() }));
+vi.mock('@/__swaps__/utils/decimalFormatter', () => ({ valueBasedDecimalFormatter: ({ amount }: { amount: string }) => String(amount) }));
+vi.mock('@/__swaps__/utils/swaps', () => ({
+  clamp: (value: number, min: number, max: number) => Math.min(max, Math.max(min, value)),
+  trimTrailingZeros: (value: unknown) => String(value),
+  stripNonDecimalNumbers: (value: string) => value.replace(/[^0-9.]/g, ''),
+}));
+vi.mock('@/__swaps__/utils/flipAssets', () => ({
+  getInputValuesForSliderPositionWorklet: ({
+    selectedInputAsset,
+    percentageToSwap,
+  }: {
+    selectedInputAsset?: { maxSwappableAmount: string };
+    percentageToSwap: number;
+  }) => ({ inputAmount: String(Number(selectedInputAsset?.maxSwappableAmount ?? 0) * percentageToSwap), inputNativeValue: '0' }),
+}));
+vi.mock('@/components/animations/animationConfigs', () => ({
+  SPRING_CONFIGS: { sliderConfig: {}, snappySpringConfig: {} },
+  TIMING_CONFIGS: { fadeConfig: {} },
 }));
 vi.mock('@/__swaps__/screens/Swap/components/SwapNavbar', () => ({ SwapNavbarView: 'Navbar' }));
 vi.mock('@/__swaps__/screens/Swap/components/SwapWarning', () => ({ SwapWarningView: 'Warning' }));
-vi.mock('@/__swaps__/screens/Swap/constants', () => ({ BOTTOM_ACTION_BAR_HEIGHT: 80, CUSTOM_KEYBOARD_HEIGHT: 200 }));
+vi.mock('@/__swaps__/screens/Swap/constants', () => ({
+  BOTTOM_ACTION_BAR_HEIGHT: 80,
+  CUSTOM_KEYBOARD_HEIGHT: 200,
+  SCRUBBER_WIDTH: 0,
+  SLIDER_WIDTH: 100,
+  SLIDER_COLLAPSED_HEIGHT: 1,
+  SLIDER_HEIGHT: 1,
+  SLIDER_ROUND_THRESHOLD_START: 0.01,
+  SLIDER_ROUND_THRESHOLD_END: 0.99,
+  snappySpringConfig: {},
+}));
 vi.mock('@/components/animations/AnimatedSpinner', () => ({ AnimatedSpinner: 'Spinner' }));
 vi.mock('@/components/animations/ButtonPressAnimation', () => ({ ButtonPressAnimation: 'Button' }));
 vi.mock('@/__swaps__/screens/Swap/components/GasButton', () => ({
@@ -115,6 +231,7 @@ vi.mock('@/design-system', () => ({
 }));
 vi.mock('@/features/currency/utils/nativeDisplay', () => ({
   convertAmountToNativeDisplay: () => '$0',
+  addSymbolToNativeDisplayWorklet: (value: unknown) => String(value),
   convertAmountToNativeDisplayWorklet: mocks.feeFormat,
 }));
 vi.mock('@/features/solana/data/mvpTrades', () => ({
@@ -137,7 +254,10 @@ vi.mock('@/features/wallet/data/enableSolanaAccount', () => ({
   getEnabledSolanaAccount: () => ({ address: 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS' }),
 }));
 vi.mock('@/helpers/alert', () => ({ WrappedAlert: { alert: vi.fn() } }));
-vi.mock('@/helpers/utilities', () => ({ handleSignificantDecimals: (amount: string) => amount }));
+vi.mock('@/helpers/utilities', () => ({
+  handleSignificantDecimals: (amount: string) => amount,
+  handleSignificantDecimalsWorklet: (amount: string) => amount,
+}));
 vi.mock('@/languages', () => ({
   t: (key: string) => key,
   l: {
@@ -189,6 +309,9 @@ function required(type: string): Element {
   const element = find(type);
   if (!element) throw new Error(`Missing ${type}`);
   return element;
+}
+function controls() {
+  return required('Controls').props.controller as ReturnType<typeof useSolanaSwapController>;
 }
 function review() {
   return required('SwapActionButton');
@@ -245,10 +368,10 @@ it('recovers automatically after a slider-triggered quote failure without keepin
   render();
   await advance(500);
   expect((review().props.disabled as { value: boolean }).value).toBe(false);
-  const controls = required('Controls');
-  (controls.props.onInteraction as (active: boolean) => void)(true);
+  controls().isQuoteStale.value = 1;
+  controls().SwapInputController.quoteFetchingInterval.stop();
   render();
-  (controls.props.onChange as (amount: string) => void)('0.002');
+  controls().changeAmount('0.002');
   render();
   expect((review().props.disabled as { value: boolean }).value).toBe(true);
   await advance(500);
@@ -285,7 +408,7 @@ it('requests a replacement when the slider or Max selects the same amount again'
   render();
   await advance(500);
   expect((review().props.disabled as { value: boolean }).value).toBe(false);
-  (required('Controls').props.onChange as (amount: string) => void)('0.001');
+  controls().changeAmount('0.001');
   render();
   expect((review().props.disabled as { value: boolean }).value).toBe(true);
   await advance(500);
@@ -374,7 +497,7 @@ it('preserves the icon column while hiding its glyph during fetching, like EVM',
   await advance(500);
   expect(review().props.icon).toEqual({ value: '􀕹' });
   expect(review().props.iconStyle).toEqual({ display: 'flex' });
-  (required('Controls').props.onChange as (amount: string) => void)('0.002');
+  controls().changeAmount('0.002');
   render();
   expect(review().props.icon).toEqual({ value: '' });
   expect(review().props.iconStyle).toEqual({ display: 'none' });
@@ -410,7 +533,7 @@ it.each([
       },
     },
   });
-  (required('Controls').props.onChange as (amount: string) => void)(selection.amount);
+  controls().changeAmount(selection.amount);
   render();
   expect(required('GasButtonView').props.selectedGas).not.toMatchObject({ type: 'SelectedGasView' });
 });
@@ -456,7 +579,7 @@ it('selects two arbitrary Solana tokens through the shared picker and quotes the
   render();
   (required('Picker').props.onSelect as (asset: unknown) => void)(tokens[1]);
   render();
-  (required('Controls').props.onChange as (value: string) => void)('1.234567');
+  controls().changeAmount('1.234567');
   render();
   await advance(500);
   expect(mocks.prepare).toHaveBeenLastCalledWith(tokens[0], tokens[1], '1.234567');
@@ -498,8 +621,117 @@ it('allows a Solana input and an EVM output through the picker and uses them whe
   render();
   (required('Picker').props.onSelect as (asset: unknown) => void)(TEST_SWAP_ASSETS['base-usdc']);
   render();
-  (required('Controls').props.onChange as (value: string) => void)('0.001');
+  controls().changeAmount('0.001');
   render();
   await advance(500);
   expect(mocks.prepare).toHaveBeenLastCalledWith(SWAP_ASSETS.bonk, TEST_SWAP_ASSETS['base-usdc'], '0.001');
+});
+
+it('uses the shared keypad to edit exact input and the shared slider for Max', async () => {
+  mocks.prepare.mockImplementation(async () => quote());
+  render();
+  await advance(500);
+  controls().numberPad.addNumber(2);
+  render();
+  await advance(500);
+  expect(mocks.prepare).toHaveBeenLastCalledWith(TEST_SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.0012');
+  controls().SwapInputController.setValueToMaxSwappableAmount();
+  render();
+  await advance(500);
+  expect(mocks.prepare).toHaveBeenLastCalledWith(TEST_SWAP_ASSETS['base-eth'], SWAP_ASSETS.sol, '0.01');
+});
+
+it('discards a late quote after the user changes the amount', async () => {
+  let resolveOld!: (value: ReturnType<typeof quote>) => void;
+  mocks.prepare
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveOld = resolve;
+        })
+    )
+    .mockImplementation(async () => ({ ...quote(), prepared: { ...quote().prepared, executionId: 'new-execution' } }));
+  render();
+  await advance(500);
+  controls().changeAmount('0.002');
+  render();
+  await advance(500);
+  const newest = controls().trade;
+  resolveOld(quote());
+  await advance(0);
+  expect(controls().trade).toBe(newest);
+  expect(controls().trade?.prepared.executionId).toBe('new-execution');
+  expect((review().props.disabled as { value: boolean }).value).toBe(false);
+});
+
+it('expires a reviewed execution and requires a fresh review before signing', async () => {
+  mocks.prepare.mockImplementation(async () => ({
+    ...quote(),
+    prepared: { ...quote().prepared, review: { ...quote().prepared.review, expiresAt: BigInt(Math.floor(Date.now() / 1000)) + 2n } },
+  }));
+  render();
+  await advance(500);
+  (review().props.onPressJS as () => void)();
+  render();
+  const confirm = review().props.onLongPressJS as () => void;
+  await advance(2500);
+  confirm();
+  await advance(0);
+  expect(mocks.execute).not.toHaveBeenCalled();
+  expect(review().props.testID).toBe('solana-swap-review-button');
+});
+
+it('submits a reviewed execution only once while signing is in flight', async () => {
+  let finish!: () => void;
+  mocks.prepare.mockResolvedValue(quote());
+  mocks.execute.mockImplementation(
+    () =>
+      new Promise<void>(resolve => {
+        finish = resolve;
+      })
+  );
+  render();
+  await advance(500);
+  (review().props.onPressJS as () => void)();
+  render();
+  const confirm = review().props.onLongPressJS as () => void;
+  confirm();
+  confirm();
+  await advance(0);
+  expect(mocks.execute).toHaveBeenCalledTimes(1);
+  finish();
+  await advance(0);
+});
+
+it('ignores a pending preparation after leaving the screen', async () => {
+  let complete!: (value: ReturnType<typeof quote>) => void;
+  mocks.prepare.mockImplementation(
+    () =>
+      new Promise(resolve => {
+        complete = resolve;
+      })
+  );
+  render();
+  await advance(500);
+  hooks.slots.forEach(slot => slot.cleanup?.());
+  mocks.prepare.mockClear();
+  complete(quote());
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(mocks.prepare).not.toHaveBeenCalled();
+  expect(mocks.execute).not.toHaveBeenCalled();
+});
+
+it('rounds a shared slider amount down to whole SDK token units', async () => {
+  selection.inputAsset = TEST_SWAP_ASSETS.bonk;
+  selection.amount = '0.00123';
+  mocks.balances.mockResolvedValue({ bonk: 123n, sol: 0n });
+  mocks.prepare.mockResolvedValue(quote('bonk'));
+  render();
+  await advance(500);
+  controls().SwapInputController.inputMethod.value = 'slider';
+  controls().sliderXPosition.value = 50;
+  render();
+  controls().SwapInputController.onChangedPercentage(0.5);
+  await advance(500);
+  expect(mocks.prepare).toHaveBeenLastCalledWith(TEST_SWAP_ASSETS.bonk, SWAP_ASSETS.sol, '0.00061');
 });

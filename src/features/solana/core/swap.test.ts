@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 
-import { editSwapAmount, swapInputAmount, swapMaxAmount, swapPercentageAmount, validateSwapReview, type SwapReview } from './swap';
+import { swapInputAmount, swapMaxAmount, validateSwapReview, type SwapReview } from './swap';
 
 function trade(
   inputAsset: SwapReview['inputAsset'] = TEST_SWAP_ASSETS['base-eth'],
@@ -70,36 +70,6 @@ describe('normal Solana swap constraints', () => {
       expect(() =>
         validateSwapReview({ ...valid, prepared: { ...valid.prepared, review: { ...valid.prepared.review, ...change } } } as SwapReview)
       ).toThrow();
-  });
-});
-
-describe('shared swap amount controls', () => {
-  it('uses the exact spendable balance at 0, 25, 50, 75 and 100 percent', () => {
-    expect([0, 0.25, 0.5, 0.75, 1].map(p => swapPercentageAmount(TEST_SWAP_ASSETS['sol'], 1000000000n, p))).toEqual([
-      '0',
-      '0.25',
-      '0.5',
-      '0.75',
-      '1',
-    ]);
-    expect(swapPercentageAmount(TEST_SWAP_ASSETS['sol'], 500000n, 1)).toBe('0.0005');
-  });
-  it('rounds token units down and preserves precision beyond Number safe integers', () => {
-    expect(swapPercentageAmount(TEST_SWAP_ASSETS['bonk'], 123n, 0.5)).toBe('0.00061');
-    expect(swapPercentageAmount(TEST_SWAP_ASSETS['base-eth'], 1234567890123456789n, 1)).toBe('1.234567890123456789');
-    expect(swapPercentageAmount(TEST_SWAP_ASSETS['base-eth'], 1234567890123456789n, 0.5)).toBe('0.617283945061728394');
-  });
-  it.each([NaN, Infinity, -0.1, 1.1])('rejects invalid percentage %s', percentage => {
-    expect(() => swapPercentageAmount(TEST_SWAP_ASSETS['sol'], 1000000n, percentage)).toThrow();
-  });
-  it('keeps typed decimal strings intact and blocks overprecision', () => {
-    expect(editSwapAmount('0', '.', 5)).toBe('0.');
-    expect(editSwapAmount('0.', 0, 5)).toBe('0.0');
-    expect(editSwapAmount('0.0', 1, 5)).toBe('0.01');
-    expect(editSwapAmount('1.23456', 7, 5)).toBe('1.23456');
-    expect(editSwapAmount('1.23456', 'backspace', 5)).toBe('1.2345');
-    expect(editSwapAmount('1', 'backspace', 5)).toBe('0');
-    expect(editSwapAmount('1.2', '.', 5)).toBe('1.2');
   });
 });
 

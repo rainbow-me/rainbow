@@ -84,19 +84,3 @@ export function validateSwapReview(trade: SwapReview): void {
     throw new Error('The quote is missing the expected output or minimum received amount.');
   if (review.expiresAt <= BigInt(Math.floor(Date.now() / 1000))) throw new Error('Quote expired. Review a new quote before signing.');
 }
-
-/** Round down to base units so a percentage never exceeds the spendable balance. */
-export function swapPercentageAmount(asset: SwapAsset, balance: bigint, percentage: number): string {
-  if (!Number.isFinite(percentage) || percentage < 0 || percentage > 1) throw new Error('Invalid swap percentage.');
-  const max = parseUnits(swapMaxAmount(asset, balance), asset.decimals);
-  return formatUnits((max * BigInt(Math.floor(percentage * 10000))) / 10000n, asset.decimals);
-}
-
-export function editSwapAmount(current: string, key: number | '.' | 'backspace', decimals: number): string {
-  'worklet';
-  if (key === 'backspace') return current.length > 1 ? current.slice(0, -1) : '0';
-  if (key === '.') return current.includes('.') || decimals === 0 ? current : `${current}.`;
-  if (!Number.isInteger(key) || key < 0 || key > 9 || current.length >= 78) return current;
-  if (current.includes('.') && current.split('.')[1].length >= decimals) return current;
-  return current === '0' ? String(key) : `${current}${key}`;
-}
