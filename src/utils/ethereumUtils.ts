@@ -16,20 +16,14 @@ import { type EthereumAddress } from '@/entities/wallet';
 import { type GasFee, type LegacySelectedGasFee, type SelectedGasFee } from '@/features/gas/types/gas';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type Network } from '@/features/network/types/backendNetworks';
-import { getOnchainAssetBalance } from '@/handlers/assets';
-import { getProvider, isTestnetChain, toHex } from '@/handlers/web3';
-import { add, fromWei, greaterThan, subtract } from '@/helpers/utilities';
+import { isTestnetChain, toHex } from '@/handlers/web3';
+import { add, convertRawAmountToBalance, fromWei, greaterThan, subtract } from '@/helpers/utilities';
 import { logger, RainbowError } from '@/logger';
 import { queryClient } from '@/react-query';
 import { ETH_ADDRESS, OVM_GAS_PRICE_ORACLE } from '@/references/constants';
 import ethUnits from '@/references/ethereum-units.json';
 import optimismGasOracleAbi from '@/references/optimism-gas-oracle-abi.json';
-import {
-  externalTokenQueryKey,
-  fetchExternalToken,
-  useExternalToken,
-  type FormattedExternalAsset,
-} from '@/resources/assets/externalAssetsQuery';
+import { externalTokenQueryKey, useExternalToken, type FormattedExternalAsset } from '@/resources/assets/externalAssetsQuery';
 import { userAssetsActions, useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { getAccountAddress } from '@/state/wallets/walletsStore';
@@ -80,65 +74,38 @@ function getNetworkNativeAsset({ chainId, address }: { chainId: ChainId; address
 }
 
 /**
- * Uses holdings for the selected account, otherwise fetches the native asset
- * and looks up the requested account's balance on-chain.
+ * Pairs an RPC balance (in base units) with the native asset's display metadata.
  */
-export const getNativeAssetForNetwork = async ({
+function getNativeAssetWithBalance({
   chainId,
   address,
+  rawBalance,
 }: {
   chainId: ChainId;
-  address?: EthereumAddress;
-}): Promise<ParsedAddressAsset | undefined> => {
-  let nativeAsset = address ? getNetworkNativeAsset({ chainId, address }) : undefined;
+  address: EthereumAddress;
+  rawBalance: string;
+}): ParsedAddressAsset {
+  const networks = useBackendNetworksStore.getState();
+  const native = networks.getChainsNativeAsset()[chainId];
+  const balance = convertRawAmountToBalance(rawBalance, native);
+  const holding = getNetworkNativeAsset({ chainId, address });
+  if (holding) return { ...holding, balance };
 
-  if (!nativeAsset) {
-    const nativeCurrency = userAssetsStoreManager.getState().currency;
-    const chainNativeAsset = useBackendNetworksStore.getState().getChainsNativeAsset()[chainId];
-    const mainnetAddress = chainNativeAsset?.address || ETH_ADDRESS;
-    const nativeAssetAddress = chainNativeAsset.address as AddressOrEth;
-
-    const externalAsset = await queryClient.fetchQuery(
-      externalTokenQueryKey({ address: nativeAssetAddress, chainId, currency: nativeCurrency }),
-      async () => fetchExternalToken({ address: nativeAssetAddress, chainId, currency: nativeCurrency }),
-      {
-        staleTime: 60000,
-      }
-    );
-    if (externalAsset) {
-      nativeAsset = {
-        ...externalAsset,
-        chainId,
-        network: useBackendNetworksStore.getState().getChainsName()[chainId],
-        uniqueId: getUniqueId(chainNativeAsset.address, chainId),
-        address: chainNativeAsset.address,
-        decimals: chainNativeAsset.decimals,
-        symbol: chainNativeAsset.symbol,
-        price: {
-          ...externalAsset.price,
-          value: externalAsset.price.value ?? 0,
-        },
-      };
-    }
-
-    const provider = getProvider({ chainId });
-    if (nativeAsset) {
-      nativeAsset.mainnet_address = mainnetAddress;
-      nativeAsset.address = chainNativeAsset.address;
-
-      const balance = await getOnchainAssetBalance(nativeAsset, address, chainId, provider);
-
-      if (balance) {
-        const assetWithBalance = {
-          ...nativeAsset,
-          balance,
-        };
-        return assetWithBalance;
-      }
-    }
-  }
-  return nativeAsset;
-};
+  const uniqueId = getUniqueId(native.address, chainId);
+  const token = getExternalAssetFromCache(uniqueId);
+  return {
+    ...token,
+    ...native,
+    chainId,
+    uniqueId,
+    network: networks.getChainsName()[chainId],
+    mainnet_address: native.address,
+    icon_url: native.iconURL,
+    isNativeAsset: true,
+    price: token?.price ? { ...token.price, value: token.price.value ?? 0 } : undefined,
+    balance,
+  };
+}
 
 const getAsset = (accountAssets: Record<string, ParsedAddressAsset>, uniqueId: EthereumAddress = ETH_ADDRESS) => {
   const loweredUniqueId = uniqueId.toLowerCase();
@@ -382,7 +349,7 @@ export default {
   getBlockExplorer,
   getEtherscanHostForNetwork,
   getHash,
-  getNativeAssetForNetwork,
+  getNativeAssetWithBalance,
   getNetworkNativeAsset,
   getPriceOfNativeAssetForNetwork,
   getTransactionBlockExplorerUrl,
