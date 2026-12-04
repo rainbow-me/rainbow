@@ -40,8 +40,15 @@ export async function previewTransaction(
     throw new Error('Transaction sender does not match the signing account');
   }
 
-  const assets = new SimulationAssets();
   const enrichment = new AbortController();
+  const assets = new SimulationAssets({
+    account: address,
+    chainId,
+    native: nativeCurrency,
+    currency,
+    prepareIcon,
+    signal: enrichment.signal,
+  });
   const cancel = (): void => enrichment.abort();
   signal?.addEventListener('abort', cancel);
 
@@ -54,15 +61,7 @@ export async function previewTransaction(
       rpcUrl,
       signal,
       onAssetsDiscovered(discovered) {
-        ready = assets.prepare({
-          assets: discovered,
-          chainId,
-          account: address,
-          native: nativeCurrency,
-          currency,
-          prepareIcon,
-          signal: enrichment.signal,
-        });
+        ready = assets.prepare(discovered);
       },
     });
 

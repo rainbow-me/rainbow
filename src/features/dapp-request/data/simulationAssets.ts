@@ -13,28 +13,27 @@ import { getCachedNftCollection } from '@/state/nfts/nftsStoreManager';
 import { getAccountAddress } from '@/state/wallets/walletsStore';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 
-/** Optional presentation data shared by rows for one asset in this signing request. */
+/** Optional metadata shared by the rows for one asset. */
 export type AssetDetails = { name?: string; icon?: string; price?: string };
 type AssetStore = Store<AssetDetails>;
-type CollectionMetadata = { name?: string; imageUrl?: string };
 type NftId = DiscoveredAssets['nfts'][number];
+
+type CollectionMetadata = { name?: string; imageUrl?: string };
 type NftItem = {
   name?: string;
   media?: { thumbnail?: { url?: string }; image?: { url?: string } };
 };
 
-/**
- * The effect stays fixed; only rows for the enriched asset subscribe to its presentation data.
- */
+/** A measured effect and its request-local metadata subscription. */
 export type SimulationRow = { effect: Effect; useDetails: () => AssetDetails };
 
 /**
- * Resolves true when the display-sized image is decoded, or false on failure or cancellation.
+ * Resolves when the row-sized image is decoded. Failure or cancellation
+ * resolves to false so a missing image never prevents reveal.
  */
 export type PrepareIcon = (url: string, signal: AbortSignal) => Promise<boolean>;
 
-type PrepareAssetsParams = {
-  assets: DiscoveredAssets;
+type AssetRequest = {
   chainId: ChainId;
   account: Address;
   native: BackendNetwork['nativeAsset'];
@@ -47,103 +46,143 @@ const EMPTY_DETAILS: AssetDetails = {};
 const NFT_LOOKUP_CONCURRENCY = 4;
 
 /**
- * Presentation data for one signing request. Effects of the same asset share a
- * memory-only store, whether enrichment completes before or after the first render.
+ * Owns metadata and image loads for one preview. Rows for the same asset
+ * share a store and can receive metadata after the card is visible.
  */
 export class SimulationAssets {
   private readonly assets = new Map<string, AssetStore>();
+  private readonly images = new Map<string, Promise<boolean>>();
+  private readonly artwork: Promise<void>[] = [];
 
-  /**
-   * Binds measured effects to their assets, including NFT lookups still queued.
-   */
+  constructor(private readonly request: AssetRequest) {}
+
   rowsFor(effects: Effect[]): SimulationRow[] {
     return effects.map(effect => ({ effect, useDetails: this.detailsFor(assetKey(effect.asset)) }));
   }
 
   /**
-   * Starts metadata, prices and image decoding at discovery. Each field becomes
-   * available independently; the promise settles once all work is finished.
+   * Starts independent lookups at discovery. NFT lookups have a concurrency
+   * limit, but decoding an image does not hold a lookup slot.
    */
-  async prepare({ assets, chainId, account, native, currency, prepareIcon, signal }: PrepareAssetsParams): Promise<void> {
+  async prepare(assets: DiscoveredAssets): Promise<void> {
+    const lookups: Promise<unknown>[] = [];
+    if (assets.nativeBalanceChanged || assets.tokens.length) lookups.push(this.prepareTokens(assets));
+    if (assets.nfts.length) lookups.push(mapWithConcurrency(assets.nfts, NFT_LOOKUP_CONCURRENCY, nft => this.prepareNft(nft)));
+    if (assets.collections.length) {
+      lookups.push(mapWithConcurrency(assets.collections, NFT_LOOKUP_CONCURRENCY, contract => this.prepareCollection(contract)));
+    }
+
+    await Promise.allSettled(lookups);
+    await Promise.allSettled(this.artwork);
+  }
+
+  private async prepareTokens({ nativeBalanceChanged, tokens }: DiscoveredAssets): Promise<void> {
+    const { account, chainId, native } = this.request;
     const missingIcons = new Map<string, AssetStore>();
     const quotes = new Map<string, AssetStore>();
-    const images = new Map<string, Promise<boolean>>();
-    const artwork: Promise<void>[] = [];
 
-    function loadIcon(entry: AssetStore, url?: string): void {
-      if (!url || signal.aborted) return;
-
-      let decoded = images.get(url);
-      if (!decoded) {
-        decoded = prepareIcon(url, signal);
-        images.set(url, decoded);
-      }
-      artwork.push(
-        decoded.then(loaded => {
-          if (loaded && !signal.aborted) entry.setState({ icon: url });
-        })
-      );
-    }
-
-    const jobs: Promise<unknown>[] = [];
-    if (assets.nativeBalanceChanged) {
+    if (nativeBalanceChanged) {
       const entry = this.detailsFor('native');
       quotes.set(`${native.address}:${chainId}`, entry);
-      loadIcon(entry, native.iconURL);
+      this.loadIcon(entry, native.iconURL);
     }
 
-    if (assets.tokens.length) {
-      const isSelectedWallet = isLowerCaseMatch(account, getAccountAddress());
-      const holdings = isSelectedWallet ? useUserAssetsStore.getState() : undefined;
-
-      for (const token of assets.tokens) {
+    if (tokens.length) {
+      const holdings = isLowerCaseMatch(account, getAccountAddress()) ? useUserAssetsStore.getState() : undefined;
+      for (const token of tokens) {
         const address = token.address.toLowerCase();
         const id = `${address}:${chainId}`;
         const entry = this.detailsFor(address);
-
         const icon = holdings?.getUserAsset(getUniqueId(address, chainId))?.icon_url;
-        if (icon) loadIcon(entry, icon);
+
+        if (icon) this.loadIcon(entry, icon);
         else missingIcons.set(id, entry);
         if (token.balanceMayChange) quotes.set(id, entry);
       }
     }
 
-    if (missingIcons.size) jobs.push(fetchTokenIcons(missingIcons, loadIcon, signal));
-    if (quotes.size) jobs.push(fetchQuotes(quotes, currency, signal));
-    if (assets.nfts.length) {
-      jobs.push(
-        mapWithConcurrency(assets.nfts, NFT_LOOKUP_CONCURRENCY, async nft => {
-          if (signal.aborted) return;
-          const item = await fetchNft(chainId, nft, signal);
-          if (!item || signal.aborted) return;
+    await Promise.allSettled([this.fetchTokenIcons(missingIcons), this.fetchQuotes(quotes)]);
+  }
 
-          const entry = this.detailsFor(nftKey(nft));
-          if (item.name) entry.setState({ name: item.name });
-          loadIcon(entry, item.media?.thumbnail?.url || item.media?.image?.url);
-        })
-      );
+  private async fetchTokenIcons(entries: Map<string, AssetStore>): Promise<void> {
+    if (!entries.size) return;
+    const { data } = await getPlatformClient().get<{ result?: Record<string, { iconUrl?: string }> }>('/tokens/GetTokens', {
+      params: { tokenIds: Array.from(entries.keys()).join(',') },
+      signal: this.request.signal,
+    });
+
+    for (const [id, entry] of entries) this.loadIcon(entry, data.result?.[id]?.iconUrl);
+  }
+
+  private async fetchQuotes(entries: Map<string, AssetStore>): Promise<void> {
+    if (!entries.size) return;
+    const { currency, signal } = this.request;
+    const { data } = await getPlatformClient().get<{ result?: Record<string, Pick<TokenData, 'price' | 'reliability'>> }>(
+      '/prices/GetCurrentPrices',
+      { params: { tokenIds: Array.from(entries.keys()).join(','), currency }, signal }
+    );
+
+    if (signal.aborted) return;
+    for (const [id, entry] of entries) {
+      const quote = data.result?.[id];
+      if (!quote || quote.reliability?.status === 'PRICE_RELIABILITY_STATUS_NOT_TRUSTED') continue;
+
+      const price = Number(quote.price);
+      if (Number.isFinite(price) && price > 0) entry.setState({ price: quote.price });
     }
+  }
 
-    if (assets.collections.length) {
-      jobs.push(
-        mapWithConcurrency(assets.collections, NFT_LOOKUP_CONCURRENCY, async address => {
-          if (signal.aborted) return;
-          const collection = getCachedNftCollection(account, chainId, address);
-          const entry = this.detailsFor(collectionKey(address));
-          if (collection?.name) entry.setState({ name: collection.name });
-          loadIcon(entry, collection?.imageUrl ?? undefined);
-          if (collection?.name && collection.imageUrl) return;
+  private async prepareNft(nft: NftId): Promise<void> {
+    const { chainId, signal } = this.request;
+    if (signal.aborted) return;
 
-          const remote = await fetchCollection(chainId, address, account, signal);
-          if (!remote || signal.aborted) return;
-          if (!collection?.name && remote.name) entry.setState({ name: remote.name });
-          if (!collection?.imageUrl) loadIcon(entry, remote.imageUrl);
-        })
-      );
+    const { data } = await getPlatformClient().get<{ result?: { nft?: NftItem } }>('/nfts/GetNFT', {
+      params: { chainId: String(chainId), contractAddress: nft.address, tokenId: nft.tokenId },
+      signal,
+    });
+    const item = data.result?.nft;
+    if (!item || signal.aborted) return;
+
+    const entry = this.detailsFor(nftKey(nft));
+    if (item.name) entry.setState({ name: item.name });
+    this.loadIcon(entry, item.media?.thumbnail?.url || item.media?.image?.url);
+  }
+
+  private async prepareCollection(contract: Address): Promise<void> {
+    const { account, chainId, signal } = this.request;
+    if (signal.aborted) return;
+
+    const entry = this.detailsFor(collectionKey(contract));
+    const cached = getCachedNftCollection(account, chainId, contract);
+    if (cached?.name) entry.setState({ name: cached.name });
+    this.loadIcon(entry, cached?.imageUrl);
+    if (cached?.name && cached.imageUrl) return;
+
+    const { data } = await getPlatformClient().get<{ result?: { collection?: CollectionMetadata } }>('/nfts/ListWalletCollectionNFTs', {
+      params: { chainId: String(chainId), contractAddress: contract, address: account, limit: '1' },
+      signal,
+    });
+    const collection = data.result?.collection;
+    if (!collection || signal.aborted) return;
+
+    if (!cached?.name && collection.name) entry.setState({ name: collection.name });
+    if (!cached?.imageUrl) this.loadIcon(entry, collection.imageUrl);
+  }
+
+  private loadIcon(entry: AssetStore, url?: string | null): void {
+    const { prepareIcon, signal } = this.request;
+    if (!url || signal.aborted) return;
+
+    let decoded = this.images.get(url);
+    if (!decoded) {
+      decoded = prepareIcon(url, signal);
+      this.images.set(url, decoded);
     }
-
-    await Promise.allSettled(jobs);
-    await Promise.allSettled(artwork);
+    this.artwork.push(
+      decoded.then(loaded => {
+        if (loaded && !signal.aborted) entry.setState({ icon: url });
+      })
+    );
   }
 
   private detailsFor(key: string): AssetStore {
@@ -154,59 +193,6 @@ export class SimulationAssets {
     this.assets.set(key, store);
     return store;
   }
-}
-
-async function fetchTokenIcons(
-  missing: Map<string, AssetStore>,
-  loadIcon: (entry: AssetStore, url?: string) => void,
-  signal: AbortSignal
-): Promise<void> {
-  const { data } = await getPlatformClient().get<{ result?: Record<string, { iconUrl?: string }> }>('/tokens/GetTokens', {
-    params: { tokenIds: Array.from(missing.keys()).join(',') },
-    signal,
-  });
-
-  for (const [id, entry] of missing) loadIcon(entry, data.result?.[id]?.iconUrl);
-}
-
-async function fetchQuotes(entries: Map<string, AssetStore>, currency: NativeCurrencyKey, signal: AbortSignal): Promise<void> {
-  const { data } = await getPlatformClient().get<{ result?: Record<string, Pick<TokenData, 'price' | 'reliability'>> }>(
-    '/prices/GetCurrentPrices',
-    {
-      params: { tokenIds: Array.from(entries.keys()).join(','), currency },
-      signal,
-    }
-  );
-
-  if (signal.aborted) return;
-  for (const [id, entry] of entries) {
-    const quote = data.result?.[id];
-    if (!quote || quote.reliability?.status === 'PRICE_RELIABILITY_STATUS_NOT_TRUSTED') continue;
-
-    const price = Number(quote.price);
-    if (Number.isFinite(price) && price > 0) entry.setState({ price: quote.price });
-  }
-}
-
-async function fetchNft(chainId: ChainId, nft: NftId, signal: AbortSignal): Promise<NftItem | undefined> {
-  const { data } = await getPlatformClient().get<{ result?: { nft?: NftItem } }>('/nfts/GetNFT', {
-    params: { chainId: String(chainId), contractAddress: nft.address, tokenId: nft.tokenId },
-    signal,
-  });
-  return data.result?.nft;
-}
-
-async function fetchCollection(
-  chainId: ChainId,
-  contract: Address,
-  account: Address,
-  signal: AbortSignal
-): Promise<CollectionMetadata | undefined> {
-  const { data } = await getPlatformClient().get<{ result?: { collection?: CollectionMetadata } }>('/nfts/ListWalletCollectionNFTs', {
-    params: { chainId: String(chainId), contractAddress: contract, address: account, limit: '1' },
-    signal,
-  });
-  return data.result?.collection;
 }
 
 function assetKey(asset: Asset): string {
