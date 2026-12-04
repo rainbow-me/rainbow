@@ -6,12 +6,13 @@ import BigNumber from 'bignumber.js';
 import type { ParsedAddressAsset } from '@/entities/tokens';
 import type { GasFee, LegacyGasFee } from '@/features/gas/types/gas';
 import type { ChainId } from '@/features/network/types/backendNetworks';
-import { fromWei } from '@/helpers/utilities';
+import { getProvider } from '@/handlers/web3';
 import ethereumUtils from '@/utils/ethereumUtils';
 
 import { signingQueryContext } from './SigningQueryProvider';
 
 type BalanceRequest = {
+  previewId: string;
   address: string;
   chainId: ChainId;
   isMessage: boolean;
@@ -29,32 +30,31 @@ type SigningBalance = {
  * Checks the signing account, which may differ from the selected wallet.
  * An unknown balance or fee is not a shortfall. Messages need neither.
  */
-export function useSigningBalance({ address, chainId, isMessage, fee, value }: BalanceRequest): SigningBalance {
+export function useSigningBalance({ previewId, address, chainId, isMessage, fee, value }: BalanceRequest): SigningBalance {
   const {
-    data: asset,
+    data: rawBalance,
     isError,
     refetch,
   } = useQuery({
     context: signingQueryContext,
-    queryKey: ['signingBalance', chainId, address],
+    queryKey: ['signingBalance', previewId],
     enabled: !isMessage,
-    initialData: () => (isMessage ? undefined : ethereumUtils.getNetworkNativeAsset({ chainId, address })),
-    staleTime: 0,
-    queryFn: async () => {
-      const asset = await ethereumUtils.getNativeAssetForNetwork({ chainId, address });
-      if (asset?.balance?.amount == null) throw new Error('Signing balance unavailable');
-      return asset;
-    },
+    queryFn: async () => (await getProvider({ chainId }).getBalance(address)).toString(),
   });
 
-  const balance = asset?.balance?.amount;
   const feeAmount = fee && ('maxFee' in fee ? fee.maxFee : fee.estimatedFee)?.value?.amount;
-  const sufficient = useMemo(() => {
-    if (isMessage) return true;
-    if (balance == null || feeAmount == null) return undefined;
 
-    return new BigNumber(fromWei(value ?? 0)).plus(fromWei(feeAmount)).lte(balance);
-  }, [balance, feeAmount, isMessage, value]);
+  return useMemo(() => {
+    if (isMessage) return { sufficient: true };
 
-  return { asset, sufficient, retry: !isMessage && isError && balance == null ? () => void refetch() : undefined };
+    const asset =
+      rawBalance === undefined
+        ? ethereumUtils.getNetworkNativeAsset({ chainId, address })
+        : ethereumUtils.getNativeAssetWithBalance({ chainId, address, rawBalance });
+
+    if (isError) return { asset, retry: () => void refetch() };
+    if (rawBalance === undefined || feeAmount == null) return { asset };
+
+    return { asset, sufficient: new BigNumber(value ?? 0).plus(feeAmount).lte(rawBalance) };
+  }, [address, chainId, feeAmount, isError, isMessage, rawBalance, refetch, value]);
 }

@@ -148,11 +148,27 @@ function SigningRequest() {
     source,
   });
 
+  // Navigation can reuse this sheet for a new request, even an identical transaction.
+  const simulationRequest = useMemo(() => {
+    const preview = { previewId: uniqueId('signing:'), address: addressToUse, chainId, rpcUrl: provider.connection.url };
+
+    if (isMessageRequest) {
+      const method = transactionDetails.payload.method;
+      return { ...preview, method, message: getDisplayMessage(method, message ?? ''), domain: transactionDetails.dappUrl };
+    }
+
+    const raw: unknown = transactionDetails.payload.params?.[0];
+    const transaction = isRecordLike(raw) && !Array.isArray(raw) ? raw : undefined;
+    return { ...preview, transaction, nativeCurrency: nativeAsset };
+  }, [addressToUse, chainId, isMessageRequest, message, nativeAsset, provider.connection.url, transactionDetails]);
+  const warning = useSigningWarning(simulationRequest, currency);
+
   const {
     asset: nativeAssetBalance,
     sufficient: isBalanceEnough,
     retry: retryBalance,
   } = useSigningBalance({
+    previewId: simulationRequest.previewId,
     address: addressToUse,
     chainId,
     isMessage: isMessageRequest,
@@ -168,21 +184,6 @@ function SigningRequest() {
     updateTxFee,
     chainId,
   });
-
-  // Navigation can reuse this sheet for a new request, even an identical transaction.
-  const simulationRequest = useMemo(() => {
-    const preview = { previewId: uniqueId('signing:'), address: addressToUse, chainId, rpcUrl: provider.connection.url };
-
-    if (isMessageRequest) {
-      const method = transactionDetails.payload.method;
-      return { ...preview, method, message: getDisplayMessage(method, message ?? ''), domain: transactionDetails.dappUrl };
-    }
-
-    const raw: unknown = transactionDetails.payload.params?.[0];
-    const transaction = isRecordLike(raw) && !Array.isArray(raw) ? raw : undefined;
-    return { ...preview, transaction, nativeCurrency: nativeAsset };
-  }, [addressToUse, chainId, isMessageRequest, message, nativeAsset, provider.connection.url, transactionDetails]);
-  const warning = useSigningWarning(simulationRequest, currency);
 
   const accountInfo = useMemo(() => {
     const selectedWallet = wallets ? getWalletWithAccount(addressToUse) : undefined;
