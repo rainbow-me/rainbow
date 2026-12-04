@@ -3,11 +3,11 @@ import { Wallet } from '@ethersproject/wallet';
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { createSolanaRpc } from '@solana/rpc';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
-import { getAddress } from 'viem';
+import { getAddress, parseUnits } from 'viem';
 
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
 import { type SolanaAddress } from '@/features/solana/core/address';
-import { isSameRouteAsset, swapInputAmount, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
+import { isSameRouteAsset, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
 import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
 import { getRelayV2Transaction, trackRelayV2Swap, updateRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
 import { readRelayV2Status } from '@/features/solana/data/relayTransaction';
@@ -164,7 +164,7 @@ async function assertSwapFunds(account: EnabledSolanaAccount, asset: SwapAsset, 
 export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: SwapAsset, amount: string): Promise<PreparedSwap> {
   const account = getEnabledSolanaAccount();
   if (isSameRouteAsset(inputAsset.asset, outputAsset.asset)) throw new Error('Select two different tokens.');
-  const input = swapInputAmount(amount, inputAsset);
+  const input = parseUnits(amount, inputAsset.decimals);
   configureSolanaMvpSdk();
   await assertSwapFunds(account, inputAsset, input);
   const destination =
