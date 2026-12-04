@@ -14,7 +14,7 @@ import { getUniqueId } from '@/entities/assetId';
 import { TransactionStatus } from '@/entities/transactions/transaction';
 import { type NativeCurrencyKey } from '@/features/currency/types';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { isSameRouteAsset, swapMaxAmount, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
+import { isSameRouteAsset, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
 import { executeMvpTrade, getSwapBalances, prepareSwapTrade } from '@/features/solana/data/mvpTrades';
 import { getRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
 import { useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
@@ -45,7 +45,7 @@ function inputAsset(asset: SwapAsset, balance: bigint | undefined, price: number
     route: asset,
     uniqueId: asset.id,
     decimals: asset.decimals,
-    maxSwappableAmount: balance === undefined ? '0' : swapMaxAmount(asset, balance),
+    maxSwappableAmount: balance === undefined ? '0' : formatUnits(balance, asset.decimals),
     nativePrice: price,
   };
 }

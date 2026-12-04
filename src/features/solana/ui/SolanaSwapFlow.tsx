@@ -19,7 +19,7 @@ import { Box, Separator, Text, useColorMode, useForegroundColor } from '@/design
 import { getUniqueId } from '@/entities/assetId';
 import { convertAmountToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { swapMaxAmount, type SwapAsset } from '@/features/solana/core/swap';
+import { type SwapAsset } from '@/features/solana/core/swap';
 import { useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { type SolanaSwapSelection } from '@/features/solana/data/swapSelection';
 import { appearance, SolanaSwapAmountControls, SolanaSwapCard } from '@/features/solana/ui/SolanaSwapControls';
@@ -82,7 +82,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
   const inputIsZero = new BigNumber(amount).isZero();
   const inputBalance = input ? balances[input.id] : undefined;
   const outputBalance = balances[output.id];
-  const insufficientFunds = !!input && inputBalance !== undefined && new BigNumber(amount).gt(swapMaxAmount(input, inputBalance));
+  const insufficientFunds = !!input && inputBalance !== undefined && new BigNumber(amount).gt(formatUnits(inputBalance, input.decimals));
   const hold = useHoldToActivate({ duration: 400, onActivate: submit, disabled: !reviewing || !trade || locked });
   const actionIcon = useDerivedValue<string>(() =>
     submitting || preparing || inputIsZero || insufficientFunds ? '' : reviewing ? '􀎽' : '􀕹'
@@ -167,7 +167,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
                 }
               }}
               onMax={
-                input && inputBalance !== undefined && !locked ? () => changeAmount(swapMaxAmount(input, inputBalance ?? 0n)) : undefined
+                input && inputBalance !== undefined && !locked ? () => changeAmount(formatUnits(inputBalance, input.decimals)) : undefined
               }
             />
             <Box height={{ custom: 12 }} width={{ custom: 28 }} style={{ zIndex: 1 }} justifyContent="center" alignItems="center">
