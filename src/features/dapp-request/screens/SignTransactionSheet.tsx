@@ -47,6 +47,7 @@ import { executeFn, TimeToSignOperation } from '@/state/performance/performance'
 import { switchWallet } from '@/state/wallets/switchWallet';
 import { getAccountProfileInfo, getWalletWithAccount, useAccountAddress, useWallets } from '@/state/wallets/walletsStore';
 import { useTheme } from '@/theme/ThemeContext';
+import { isRecordLike } from '@/types/guards';
 import { deviceUtils } from '@/utils/deviceUtils';
 import ethereumUtils from '@/utils/ethereumUtils';
 
@@ -172,15 +173,15 @@ function SigningRequest() {
   const simulationRequest = useMemo(() => {
     const preview = { previewId: uniqueId('signing:'), address: addressToUse, chainId, rpcUrl: provider.connection.url };
 
-    return isMessageRequest
-      ? {
-          ...preview,
-          method: transactionDetails.payload.method,
-          message: getDisplayMessage(transactionDetails.payload.method, message ?? ''),
-          domain: transactionDetails.dappUrl,
-        }
-      : { ...preview, transaction: req, nativeCurrency: nativeAsset };
-  }, [addressToUse, chainId, isMessageRequest, message, nativeAsset, provider.connection.url, req, transactionDetails]);
+    if (isMessageRequest) {
+      const method = transactionDetails.payload.method;
+      return { ...preview, method, message: getDisplayMessage(method, message ?? ''), domain: transactionDetails.dappUrl };
+    }
+
+    const raw: unknown = transactionDetails.payload.params?.[0];
+    const transaction = isRecordLike(raw) && !Array.isArray(raw) ? raw : undefined;
+    return { ...preview, transaction, nativeCurrency: nativeAsset };
+  }, [addressToUse, chainId, isMessageRequest, message, nativeAsset, provider.connection.url, transactionDetails]);
   const warning = useSigningWarning(simulationRequest, currency);
 
   const accountInfo = useMemo(() => {

@@ -68,7 +68,8 @@ const constructEthereumActionPayload = (action: EthereumAction) => {
     return [message, action.params.address];
   }
 
-  return Object.values(action.params);
+  if (action.method === 'eth_signTypedData_v4') return [action.params.address, action.params.typedDataJson];
+  return [];
 };
 
 const supportedMobileWalletProtocolActions: string[] = [
