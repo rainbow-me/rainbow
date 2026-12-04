@@ -5,8 +5,8 @@ import { triggerHaptics } from 'react-native-turbo-haptics';
 import { CoinRowView } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { CoinRowButton } from '@/__swaps__/screens/Swap/components/CoinRowButton';
 import ContextMenuButton from '@/components/native-context-menu/contextMenu';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { type SwapAsset } from '@/features/solana/core/swap';
-import { SolanaSwapIcon } from '@/features/solana/ui/SolanaSwapControls';
 import { setClipboard } from '@/hooks/useClipboard';
 import * as i18n from '@/languages';
 import ethereumUtils from '@/utils/ethereumUtils';
@@ -32,7 +32,9 @@ export function SolanaSwapTokenRow({
       name={asset.name}
       subtitle={`${output || !balance ? asset.symbol : `${balance} ${asset.symbol}`} · ${asset.network}`}
       onPress={onPress}
-      icon={<SolanaSwapIcon token={token} />}
+      iconUrl={token.iconUrl}
+      chainId={token.chain === 'evm' ? token.asset.chainId : SOLANA_CHAIN_ID}
+      symbol={token.symbol}
       actions={
         output ? (
           <>

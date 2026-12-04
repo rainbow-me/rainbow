@@ -81,7 +81,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
 
   const inputIsZero = new BigNumber(amount).isZero();
   const inputBalance = input ? balances[input.id] : undefined;
-  const outputBalance = balances[output.id];
+  const outputBalance = output ? balances[output.id] : undefined;
   const insufficientFunds = !!input && inputBalance !== undefined && new BigNumber(amount).gt(formatUnits(inputBalance, input.decimals));
   const hold = useHoldToActivate({ duration: 400, onActivate: submit, disabled: !reviewing || !trade || locked });
   const actionIcon = useDerivedValue<string>(() =>
@@ -199,7 +199,7 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
               nativeValue={nativeValue(output, outputAmount)}
               amount={outputAmount}
               balance={
-                outputBalance === undefined
+                !output || outputBalance === undefined
                   ? 'No Balance'
                   : `${handleSignificantDecimals(formatUnits(outputBalance, output.decimals), output.decimals)} ${output.symbol}`
               }
@@ -230,13 +230,14 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
                     Spend: {formatUnits(trade.input, trade.inputAsset.decimals)} {trade.inputAsset.symbol} on {trade.inputAsset.network}
                   </Text>
                   <Text color="labelSecondary" size="15pt" weight="medium">
-                    Receive: {formatUnits(trade.prepared.review.output.amount, output.decimals)} {output.symbol}
+                    Receive: {formatUnits(trade.prepared.review.output.amount, trade.outputAsset.decimals)} {trade.outputAsset.symbol}
                   </Text>
                   <Text color="labelSecondary" size="15pt" weight="medium">
-                    Minimum received: {formatUnits(trade.prepared.review.output.minimumAmount ?? 0n, output.decimals)} {output.symbol}
+                    Minimum received: {formatUnits(trade.prepared.review.output.minimumAmount ?? 0n, trade.outputAsset.decimals)}{' '}
+                    {trade.outputAsset.symbol}
                   </Text>
                   <Text color="labelSecondary" size="13pt" weight="medium">
-                    Recipient: {output.chain === 'evm' ? trade.account.sourceEvmAddress : trade.account.address}
+                    Recipient: {trade.outputAsset.chain === 'evm' ? trade.account.sourceEvmAddress : trade.account.address}
                   </Text>
                   <Box flexDirection="row" justifyContent="space-between" alignItems="center">
                     <Text color="labelTertiary" size="15pt" weight="semibold">

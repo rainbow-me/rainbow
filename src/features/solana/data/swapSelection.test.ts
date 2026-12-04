@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
-import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
 
 import { selectSolanaSwap, useSolanaSwapSelection } from './swapSelection';
 
@@ -16,20 +15,20 @@ beforeEach(() => {
   state.walletId = 'wallet-1';
 });
 it('cannot opt into the Solana controller when the flag/account gate is closed', () => {
-  selectSolanaSwap({ inputAsset: TEST_SWAP_ASSETS['base-eth'], outputAsset: SWAP_ASSETS['bonk'], amount: '0.001' });
+  selectSolanaSwap({ inputAsset: TEST_SWAP_ASSETS['base-eth'], outputAsset: TEST_SWAP_ASSETS['bonk'], amount: '0.001' });
   expect(useSolanaSwapSelection.getState().selection).toBeNull();
 });
 it('binds an enabled selection to both its Solana address and current EVM wallet identity', () => {
   state.address = 'solana-address';
-  selectSolanaSwap({ inputAsset: TEST_SWAP_ASSETS['base-eth'], outputAsset: SWAP_ASSETS['bonk'], amount: '0.001' });
+  selectSolanaSwap({ inputAsset: TEST_SWAP_ASSETS['base-eth'], outputAsset: TEST_SWAP_ASSETS['bonk'], amount: '0.001' });
   expect(useSolanaSwapSelection.getState().selection).toEqual({
     address: state.address,
     accountKey: 'wallet-1:0xabc',
     inputAsset: TEST_SWAP_ASSETS['base-eth'],
-    outputAsset: SWAP_ASSETS['bonk'],
+    outputAsset: TEST_SWAP_ASSETS['bonk'],
     amount: '0.001',
   });
   state.walletId = 'wallet-2';
-  selectSolanaSwap({ inputAsset: SWAP_ASSETS['sol'], outputAsset: SWAP_ASSETS['usdc'], amount: '1' });
+  selectSolanaSwap({ inputAsset: TEST_SWAP_ASSETS['sol'], outputAsset: TEST_SWAP_ASSETS['usdc'], amount: '1' });
   expect(useSolanaSwapSelection.getState().selection?.accountKey).toBe('wallet-2:0xabc');
 });

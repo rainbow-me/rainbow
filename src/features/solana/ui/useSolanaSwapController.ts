@@ -62,7 +62,7 @@ export function useSolanaSwapController(selection: SolanaSwapSelection, currency
       : undefined
   );
   const evmOutputPrice = useUserAssetsStore(state =>
-    output.chain === 'evm'
+    output?.chain === 'evm'
       ? (output.asset.kind === 'native'
           ? state.getNativeAssetForChain(output.asset.chainId)
           : state.getUserAsset(getUniqueId(output.asset.address.toLowerCase(), output.asset.chainId))
@@ -84,8 +84,10 @@ export function useSolanaSwapController(selection: SolanaSwapSelection, currency
     return balance?.value && new BigNumber(balance.amount).gt(0) ? new BigNumber(balance.value).div(balance.amount).toNumber() : undefined;
   };
   const inputPrice = input?.chain === 'evm' ? evmInputPrice : solanaPrice(input);
-  const outputPrice = output.chain === 'evm' ? evmOutputPrice : solanaPrice(output);
-  const [picker, setPickerState] = useState<'input' | 'output' | null>(selection.inputAsset ? null : 'input');
+  const outputPrice = output?.chain === 'evm' ? evmOutputPrice : solanaPrice(output);
+  const [picker, setPickerState] = useState<'input' | 'output' | null>(
+    !selection.inputAsset ? 'input' : !selection.outputAsset ? 'output' : null
+  );
   const [balances, setBalances] = useState<Partial<Record<string, bigint>>>({});
   const [trade, setTrade] = useState<PreparedSwap | null>(null);
   const acceptedTrade = useRef<PreparedSwap | null>(null);
@@ -93,7 +95,7 @@ export function useSolanaSwapController(selection: SolanaSwapSelection, currency
   const mounted = useRef(true);
   const request = useSharedValue(0);
   const inputProgress = useSharedValue(selection.inputAsset ? NavigationSteps.INPUT_ELEMENT_FOCUSED : NavigationSteps.TOKEN_LIST_FOCUSED);
-  const outputProgress = useSharedValue(NavigationSteps.INPUT_ELEMENT_FOCUSED);
+  const outputProgress = useSharedValue(picker === 'output' ? NavigationSteps.TOKEN_LIST_FOCUSED : NavigationSteps.INPUT_ELEMENT_FOCUSED);
   const configProgress = useSharedValue<number>(NavigationSteps.INPUT_ELEMENT_FOCUSED);
   const focusedInput = useSharedValue<InputKeys>('inputAmount');
   const lastTypedInput = useSharedValue<InputKeys>('inputAmount');
@@ -104,7 +106,7 @@ export function useSolanaSwapController(selection: SolanaSwapSelection, currency
   const sliderXPosition = useSharedValue(0);
   const quote = useSharedValue<RouteQuote | QuoteError | null>(null);
   const internalSelectedInputAsset = useSharedValue<RouteInputAsset | null>(input ? inputAsset(input, undefined, inputPrice) : null);
-  const internalSelectedOutputAsset = useSharedValue<RouteInputAsset | null>(inputAsset(output, undefined, outputPrice));
+  const internalSelectedOutputAsset = useSharedValue<RouteInputAsset | null>(output ? inputAsset(output, undefined, outputPrice) : null);
   const degenMode = useSharedValue(false);
   const enabled = useDerivedValue(
     () =>
@@ -254,7 +256,7 @@ export function useSolanaSwapController(selection: SolanaSwapSelection, currency
       try {
         const account = getEnabledSolanaAccount();
         if (account.address !== selection.address) return;
-        const result = await getSwapBalances(account, [...(input ? [input] : []), output]);
+        const result = await getSwapBalances(account, [...(input ? [input] : []), ...(output ? [output] : [])]);
         if (active) setBalances(current => ({ ...current, ...result }));
       } catch (error) {
         logger.warn('[Solana swap]', { error: messageOf(error) });
@@ -269,7 +271,7 @@ export function useSolanaSwapController(selection: SolanaSwapSelection, currency
   }, [input, output, selection.address]);
   useEffect(() => {
     internalSelectedInputAsset.value = input ? inputAsset(input, balances[input.id], inputPrice) : null;
-    internalSelectedOutputAsset.value = inputAsset(output, balances[output.id], outputPrice);
+    internalSelectedOutputAsset.value = output ? inputAsset(output, balances[output.id], outputPrice) : null;
   }, [input, output, balances, inputPrice, outputPrice, internalSelectedInputAsset, internalSelectedOutputAsset]);
 
   const submit = async (executionId: RelayExecutionId) => {
@@ -369,7 +371,7 @@ export function useSolanaSwapController(selection: SolanaSwapSelection, currency
   const choose = (asset: SwapAsset) => {
     invalidate();
     if (picker === 'input') {
-      if (isSameRouteAsset(asset.asset, output.asset) && input) setOutput(input);
+      if (output && isSameRouteAsset(asset.asset, output.asset) && input) setOutput(input);
       setInput(asset);
       changeAmount('0');
     } else {

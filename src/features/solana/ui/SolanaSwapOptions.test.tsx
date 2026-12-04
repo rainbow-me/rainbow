@@ -3,7 +3,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { type SearchAsset } from '@/__swaps__/types/search';
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
-import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
 
 import { SolanaSwapOptions } from './SolanaSwapOptions';
@@ -17,12 +16,14 @@ const mocks = vi.hoisted(() => ({
   balances: new Map(),
   evmAssets: new Map<string, SearchAsset>(),
   select: vi.fn(),
+  output: null as SearchAsset | null,
   input: { chainId: 8453, isNativeAsset: true, uniqueId: 'eth_8453', name: 'Ethereum', symbol: 'ETH', decimals: 18, address: 'eth' },
 }));
 vi.mock('@/design-system', () => ({ Box: 'Box' }));
 vi.mock('@/__swaps__/screens/Swap/providers/swap-provider', () => ({
   useSwapContext: () => ({
     internalSelectedInputAsset: { value: mocks.input },
+    internalSelectedOutputAsset: { value: mocks.output },
     SwapInputController: { inputValues: { value: { inputAmount: '0.001' } } },
   }),
 }));
@@ -57,6 +58,8 @@ const [jup] = parseSolanaSearchResults({
 });
 beforeEach(() => {
   mocks.address = 'enabled';
+  mocks.input = { chainId: 8453, isNativeAsset: true, uniqueId: 'eth_8453', name: 'Ethereum', symbol: 'ETH', decimals: 18, address: 'eth' };
+  mocks.output = null;
   mocks.outputQuery = '';
   mocks.inputQuery = '';
   mocks.results = {};
@@ -65,10 +68,9 @@ beforeEach(() => {
   mocks.select.mockClear();
 });
 
-it('keeps the three defaults only while the query is empty', () => {
-  expect(
-    SolanaSwapOptions({ output: true })?.props.children.map((row: { props: { token: { id: string } } }) => row.props.token.id)
-  ).toEqual(['sol', 'usdc', 'bonk']);
+it('shows no hardcoded Solana defaults while the query is empty', () => {
+  expect(SolanaSwapOptions({ output: true })).toBeNull();
+  expect(SolanaSwapOptions({ output: false })).toBeNull();
   mocks.outputQuery = 'JUP';
   expect(SolanaSwapOptions({ output: true })).toBeNull();
 });
@@ -94,7 +96,7 @@ it('only offers owned, parsed balances for input searches and masks the entire l
   if (!tree) throw new Error('Expected owned input search results');
   const [row] = tree.props.children;
   row.props.onPress();
-  expect(mocks.select).toHaveBeenCalledWith({ inputAsset: jup, outputAsset: SWAP_ASSETS.sol, amount: '0' });
+  expect(mocks.select).toHaveBeenCalledWith({ inputAsset: jup, outputAsset: null, amount: '0' });
   mocks.address = null;
   expect(SolanaSwapOptions({ output: false })).toBeNull();
 });
@@ -120,6 +122,8 @@ it('preserves an existing non-Base ERC-20 selection and its amount when selectin
     decimals: 6,
     address: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
   };
+  mocks.outputQuery = 'JUP';
+  mocks.results.JUP = [jup];
   const tree = SolanaSwapOptions({ output: true });
   tree?.props.children[0].props.onPress();
   expect(mocks.select).toHaveBeenCalledWith(
@@ -157,4 +161,30 @@ it('includes owned EVM tokens in the enabled picker and filters unowned inputs w
   mocks.evmAssets.clear();
   expect(useSolanaSwapOptions(false, true).options).toEqual([]);
   expect(useSolanaSwapOptions(true, true).options).toEqual([TEST_SWAP_ASSETS['base-usdc']]);
+});
+
+it('preserves the selected EVM output when entering through a Solana input', () => {
+  const output: SearchAsset = {
+    address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+    chainId: 8453,
+    name: 'USD Coin',
+    symbol: 'USDC',
+    decimals: 6,
+    uniqueId: TEST_SWAP_ASSETS['base-usdc'].id,
+    highLiquidity: true,
+    isRainbowCurated: true,
+    isVerified: true,
+    mainnetAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+    networks: {},
+  };
+  mocks.output = output;
+  mocks.inputQuery = mint;
+  mocks.results[mint] = [jup];
+  mocks.balances.set(`${mint}_${SOLANA_CHAIN_ID}`, {});
+  SolanaSwapOptions({ output: false })?.props.children[0].props.onPress();
+  expect(mocks.select).toHaveBeenCalledWith({
+    inputAsset: jup,
+    outputAsset: expect.objectContaining({ asset: TEST_SWAP_ASSETS['base-usdc'].asset }),
+    amount: '0',
+  });
 });

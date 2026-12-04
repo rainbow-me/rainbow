@@ -4,7 +4,6 @@ import { type TokenSearchResult } from '@/features/token-search/core/tokenSearch
 
 import { isSolanaAddress } from './address';
 import { SOLANA_MAINNET_CHAIN } from './chainId';
-import { SOLANA_SWAP_OUTPUTS } from './defaultSwapAssets';
 import { SOL, solanaToken, type SolanaSwapAsset } from './swap';
 
 export function parseSolanaSearchResults(result: TokenSearchResult): SolanaSwapAsset[] {
@@ -23,10 +22,7 @@ export function parseSolanaSearchResults(result: TokenSearchResult): SolanaSwapA
         if (native ? mint !== 'So11111111111111111111111111111111111111111' : kind !== 'token') continue;
         const decimals = native ? 9 : (instance.decimals ?? 0);
         if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) continue;
-        const known = SOLANA_SWAP_OUTPUTS.find(item =>
-          native ? item.asset.kind === 'native' : item.asset.kind === 'token' && item.asset.address === sdkMint
-        );
-        const id = known?.id ?? mint;
+        const id = mint;
         if (assets.has(id)) continue;
         assets.set(id, {
           id,

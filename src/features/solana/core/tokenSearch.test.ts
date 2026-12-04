@@ -4,7 +4,6 @@ import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets
 import { type TokenSearchItem, type TokenSearchToken } from '@/features/token-search/core/tokenSearch';
 
 import { SOLANA_MAINNET_CHAIN } from './chainId';
-import { SWAP_ASSETS } from './defaultSwapAssets';
 import { SOL, validateSwapReview, type SwapReview } from './swap';
 import { parseSolanaSearchResults } from './tokenSearch';
 
@@ -46,8 +45,15 @@ describe('Solana search results', () => {
       token({ instances: [{ assetId: `${SOLANA_MAINNET_CHAIN}/token:So11111111111111111111111111111111111111112`, decimals: 9 }] }),
     ]);
     expect(results).toHaveLength(2);
-    expect(results[0]).toMatchObject({ id: 'sol', decimals: 9, asset: SOL });
+    expect(results[0]).toMatchObject({ id: 'So11111111111111111111111111111111111111111', decimals: 9, asset: SOL });
     expect(results[1].asset.kind).toBe('token');
+  });
+  it.each([TEST_SWAP_ASSETS.usdc, TEST_SWAP_ASSETS.bonk])('keeps the backend identity and metadata for $symbol', fixture => {
+    const mint = fixture.asset.address;
+    const [asset] = parse([
+      token({ symbol: fixture.symbol, instances: [{ assetId: `${SOLANA_MAINNET_CHAIN}/token:${mint}`, decimals: fixture.decimals }] }),
+    ]);
+    expect(asset).toMatchObject({ id: mint, name: 'Jupiter', iconUrl: 'https://example.com/jup.png', decimals: fixture.decimals });
   });
   it('keeps zero-decimal tokens usable', () => {
     const [asset] = parse([token({ instances: [{ assetId: `${SOLANA_MAINNET_CHAIN}/token:${mint}` }] })]);
@@ -93,7 +99,7 @@ describe('Solana search results', () => {
       ...trade,
       prepared: {
         ...trade.prepared,
-        review: { ...trade.prepared.review, output: { ...trade.prepared.review.output, asset: SWAP_ASSETS.bonk.asset } },
+        review: { ...trade.prepared.review, output: { ...trade.prepared.review.output, asset: TEST_SWAP_ASSETS.bonk.asset } },
       },
     };
     expect(() => validateSwapReview(changed)).toThrow('expected output');

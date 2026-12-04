@@ -1,5 +1,4 @@
 import React from 'react';
-import { Image } from 'react-native';
 
 import MaskedView from '@react-native-masked-view/masked-view';
 import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
@@ -15,8 +14,7 @@ import { SwapSliderView, type SwapSliderState } from '@/__swaps__/screens/Swap/c
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import { Box, Text, useColorMode } from '@/design-system';
-import { ChainImage } from '@/features/network/components/ChainImage';
-import { SOLANA_NETWORK_COLOR, SOLANA_NETWORK_ICON, SOLANA_NETWORK_SHADOW_COLOR } from '@/features/solana/constants/networkAssets';
+import { SOLANA_NETWORK_COLOR, SOLANA_NETWORK_SHADOW_COLOR } from '@/features/solana/constants/networkAssets';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { type SwapAsset } from '@/features/solana/core/swap';
 import { addCommasToNumber } from '@/framework/ui/utils/addCommasToNumber';
@@ -24,59 +22,33 @@ import { handleSignificantDecimals } from '@/helpers/utilities';
 
 import { type useSolanaSwapController } from './useSolanaSwapController';
 
-const COLORS = {
-  evm: { light: '#25292E', dark: '#677483' },
-  sol: SOLANA_NETWORK_COLOR,
-  usdc: { light: '#2775CA', dark: '#5496DF' },
-  bonk: { light: '#C26515', dark: '#EAA259' },
-};
-export function appearance(id: SwapAsset | null) {
+const EVM_COLOR = { light: '#25292E', dark: '#677483' };
+export function appearance(token: SwapAsset | null) {
   'worklet';
-  const key = id?.id ?? 'evm';
-  const color = key && key in COLORS ? COLORS[key as keyof typeof COLORS] : id?.chain === 'evm' ? COLORS.evm : SOLANA_NETWORK_COLOR;
+  const color = token?.chain === 'solana' ? SOLANA_NETWORK_COLOR : EVM_COLOR;
   return {
     color,
     highContrastColor: color,
-    mixedShadowColor: id?.id === 'sol' ? SOLANA_NETWORK_SHADOW_COLOR : color,
+    mixedShadowColor: token?.chain === 'solana' ? SOLANA_NETWORK_SHADOW_COLOR : color,
     textColor: { light: '#FFFFFF', dark: '#FFFFFF' },
-    symbol: id ? id.symbol : '',
+    symbol: token?.symbol ?? '',
   };
 }
 
 export function SolanaSwapIcon({ token, size = 36 }: { token: SwapAsset | null; size?: number }) {
   const asset = useDerivedValue(() => appearance(token));
-  if (token?.chain === 'evm')
+  if (token)
     return (
       <RainbowCoinIcon
-        chainId={token.asset.chainId}
+        chainId={token.chain === 'evm' ? token.asset.chainId : SOLANA_CHAIN_ID}
         icon={token.iconUrl}
         symbol={token.symbol}
         size={size}
         chainSize={16}
-        showBadge={size > 16}
+        showBadge={size > 16 ? undefined : false}
       />
     );
-  if (token?.chain === 'solana' && token.iconUrl)
-    return (
-      <RainbowCoinIcon
-        chainId={SOLANA_CHAIN_ID}
-        icon={token.iconUrl}
-        symbol={token.symbol}
-        size={size}
-        chainSize={16}
-        showBadge={size > 16}
-      />
-    );
-  return (
-    <Box width={{ custom: size }} height={{ custom: size }}>
-      {token?.id === 'sol' ? (
-        <Image source={SOLANA_NETWORK_ICON} style={{ width: size, height: size, borderRadius: size / 2 }} />
-      ) : (
-        <SwapCoinIconTextFallback asset={asset} height={size} width={size} style={{ borderRadius: size / 2, overflow: 'hidden' }} />
-      )}
-      <ChainImage chainId={SOLANA_CHAIN_ID} size={16} badgeXPosition={-8} showBadge={!!token && size > 16} />
-    </Box>
-  );
+  return <SwapCoinIconTextFallback asset={asset} height={size} width={size} style={{ borderRadius: size / 2, overflow: 'hidden' }} />;
 }
 
 export function SolanaSwapCard({

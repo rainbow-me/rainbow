@@ -8,7 +8,7 @@ export type SolanaSwapSelection = {
   address: string;
   accountKey: string;
   inputAsset: SwapAsset | null;
-  outputAsset: SwapAsset;
+  outputAsset: SwapAsset | null;
   amount: string;
 };
 
