@@ -21,6 +21,12 @@ import { SwapType } from '@rainbow-me/swaps';
 import { resolveTrackedTransaction } from './pendingTransactionResolution';
 import { useWatchPendingTransactions, watchPendingTransaction } from './useWatchPendingTxs';
 
+const mockRefreshSolanaBalances = vi.fn().mockResolvedValue(null);
+vi.mock('@/features/solana/data/solanaBalancesStore', () => ({
+  useSolanaBalancesAddress: { getState: () => 'solana-owner' },
+  useSolanaBalancesStore: { getState: () => ({ fetch: mockRefreshSolanaBalances }) },
+}));
+
 vi.mock('react', async () => ({
   ...(await vi.importActual<typeof import('react')>('react')),
   useCallback: (callback: unknown) => callback,
@@ -600,6 +606,102 @@ describe('watchPendingTransaction', () => {
     await flushBackgroundSync();
 
     expect(refetchQueriesSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([1399811149, 8453])('settles a v2 entry on chain %s without transaction-history endpoints', async chainId => {
+    const pendingTransaction: PendingTransaction = {
+      ...buildManagedPendingTransaction({ hash: 'v2-execution', relayExecutionId: 'v2-execution' }),
+      chainId,
+      to: 'solana-owner',
+      changes: [
+        { asset: buildChangedAsset({ address: 'eth', chainId, name: 'Source', symbol: 'SRC' }), direction: TransactionDirection.OUT },
+      ],
+      relayV2: { status: 'SUBMISSION_UNCERTAIN', expiresAtMs: Date.now() + 60000 },
+    };
+    const confirmedTransaction: SettledTransaction = {
+      ...pendingTransaction,
+      hash: 'AbCdEfGh'.repeat(11),
+      status: TransactionStatus.confirmed,
+      title: 'swap.confirmed',
+    };
+    pendingTransactionsActions.addPendingTransaction({ address: TEST_ADDRESS, pendingTransaction });
+    mockResolveTrackedTransaction.mockResolvedValue({ kind: 'settled', transaction: confirmedTransaction });
+    await watchPendingTransaction({
+      abortController: new AbortController(),
+      address: TEST_ADDRESS,
+      currency: TEST_CURRENCY,
+      transaction: pendingTransaction,
+    });
+    await flushBackgroundSync();
+    expect(usePendingTransactionsStore.getState().pendingTransactions[TEST_ADDRESS]).toEqual([confirmedTransaction]);
+    expect(Object.values(useRainbowToastsStore.getState().toasts)[0]?.transaction).toEqual(confirmedTransaction);
+    expect(mockRefreshSolanaBalances).toHaveBeenCalledTimes(1);
+    expect(mockFetchRawTransaction).not.toHaveBeenCalled();
+    expect(refetchQueriesSpy).not.toHaveBeenCalled();
+    expect(useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? []).toHaveLength(chainId === 1399811149 ? 0 : 1);
+  });
+
+  it('refreshes both sides of a Solana-to-EVM settlement without querying Solana through the EVM endpoint', async () => {
+    const evmAsset = buildChangedAsset({ address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', chainId: 1, name: 'Token', symbol: 'TKN' });
+    const pendingTransaction: PendingTransaction = {
+      ...buildManagedPendingTransaction({ hash: 'v2-execution', relayExecutionId: 'v2-execution' }),
+      chainId: 1399811149,
+      from: 'solana-owner',
+      to: TEST_ADDRESS,
+      changes: [
+        {
+          asset: buildChangedAsset({ address: 'sol', chainId: 1399811149, name: 'Solana', symbol: 'SOL' }),
+          direction: TransactionDirection.OUT,
+        },
+        { asset: evmAsset, direction: TransactionDirection.IN },
+      ],
+      relayV2: { status: 'SUBMISSION_UNCERTAIN', expiresAtMs: Date.now() + 60000 },
+    };
+    const confirmedTransaction: SettledTransaction = { ...pendingTransaction, status: TransactionStatus.confirmed };
+    pendingTransactionsActions.addPendingTransaction({ address: TEST_ADDRESS, pendingTransaction });
+    mockResolveTrackedTransaction.mockResolvedValue({ kind: 'settled', transaction: confirmedTransaction });
+    await watchPendingTransaction({
+      abortController: new AbortController(),
+      address: TEST_ADDRESS,
+      currency: TEST_CURRENCY,
+      transaction: pendingTransaction,
+    });
+    const watched = useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS];
+    expect(watched).toHaveLength(1);
+    expect(watched[0].transaction).toMatchObject({
+      chainId: 1,
+      asset: evmAsset,
+      changes: [{ asset: evmAsset, direction: TransactionDirection.IN }],
+    });
+    expect(mockRefreshSolanaBalances).toHaveBeenCalledTimes(1);
+    expect(mockFetchRawTransaction).not.toHaveBeenCalled();
+    expect(refetchQueriesSpy).not.toHaveBeenCalled();
+  });
+
+  it('retains a v2 swap when a v1 settlement refreshes history containing only its source hash', async () => {
+    const localV2: RainbowTransaction = {
+      ...buildManagedConfirmedTransaction({ hash: '0xsource', relayExecutionId: 'v2-id' }),
+      relayV2: { status: 'SUBMISSION_UNCERTAIN', expiresAtMs: Date.now() + 60000 },
+    };
+    const pendingV1 = buildManagedPendingTransaction({ hash: 'v1-id', relayExecutionId: 'v1-id' });
+    const confirmedV1 = buildManagedConfirmedTransaction({ hash: '0xv1', relayExecutionId: 'v1-id' });
+    pendingTransactionsActions.setPendingTransactions({ address: TEST_ADDRESS, pendingTransactions: [localV2, pendingV1] });
+    queryClient.setQueryData(
+      [
+        'consolidatedTransactions',
+        { address: TEST_ADDRESS, currency: TEST_CURRENCY, chainIds: backendNetworksActions.getSupportedMainnetChainIds() },
+      ],
+      { pages: [{ transactions: [{ ...localV2, relayV2: undefined }, confirmedV1] }] }
+    );
+    mockResolveTrackedTransaction.mockResolvedValue({ kind: 'settled', transaction: confirmedV1 });
+    await watchPendingTransaction({
+      address: TEST_ADDRESS,
+      currency: TEST_CURRENCY,
+      transaction: pendingV1,
+      abortController: new AbortController(),
+    });
+    await flushBackgroundSync();
+    expect(usePendingTransactionsStore.getState().pendingTransactions[TEST_ADDRESS]).toEqual([localV2]);
   });
 
   it('drops a confirmed managed overlay immediately when relay provides no onchain hash', async () => {
