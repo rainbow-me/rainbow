@@ -208,7 +208,6 @@ vi.mock('@/__swaps__/screens/Swap/constants', () => ({
 vi.mock('@/components/animations/AnimatedSpinner', () => ({ AnimatedSpinner: 'Spinner' }));
 vi.mock('@/components/animations/ButtonPressAnimation', () => ({ ButtonPressAnimation: 'Button' }));
 vi.mock('@/__swaps__/screens/Swap/components/GasButton', () => ({
-  GasButtonView: 'GasButtonView',
   GasFeeRow: 'GasFeeRow',
   SelectedGasView: 'SelectedGasView',
 }));
@@ -467,10 +466,10 @@ it('shows a read-only fee beside the shared action button before review and pres
   mocks.balances.mockResolvedValue({ sol: 20000000n, bonk: 10000000000n });
   mocks.prepare.mockResolvedValue(quote('bonk'));
   render();
-  expect(required('GasButtonView').props.estimatedFee).toMatchObject({ props: { children: { props: { children: '--' } } } });
+  expect(required('GasFeeRow').props.children).toMatchObject({ props: { children: '--' } });
   await advance(500);
-  const gas = required('GasButtonView');
-  expect(gas.props.estimatedFee).toMatchObject({ props: { children: { props: { children: '0.000015 SOL' } } } });
+  const gas = required('GasFeeRow');
+  expect(gas.props.children).toMatchObject({ props: { children: '0.000015 SOL' } });
   expect(gas.props.onPress).toBeUndefined();
   expect(review().props.icon).toEqual({ value: '􀕹' });
   expect(review().props.iconStyle).toEqual({ display: 'flex' });
@@ -478,7 +477,7 @@ it('shows a read-only fee beside the shared action button before review and pres
   (review().props.onPressJS as () => void)();
   render();
   expect(mocks.execute).not.toHaveBeenCalled();
-  expect(find('GasButtonView')).toBeUndefined();
+  expect(find('GasFeeRow')).toBeUndefined();
   expect(review().props.testID).toBe('solana-swap-confirm');
   expect(review().props.icon).toEqual({ value: '􀎽' });
   expect(review().props.onPressJS).toBeUndefined();
@@ -516,13 +515,11 @@ it.each([
   prepared.networkFeeLamports = sponsored ? 0n : 15000n;
   mocks.prepare.mockResolvedValue(prepared);
   render();
-  expect(required('GasButtonView').props.selectedGas).not.toMatchObject({ type: 'SelectedGasView' });
+  expect(find('SelectedGasView')).toBeUndefined();
   await advance(500);
-  const gas = required('GasButtonView');
-  expect(gas.props.selectedGas).toMatchObject(
-    sponsored ? { type: 'SelectedGasView', props: { sponsored: true } } : { type: 'Text', props: { children: 'Network Fee' } }
-  );
-  expect(gas.props.estimatedFee).toMatchObject({
+  const gas = required('GasFeeRow');
+  expect(find('SelectedGasView')?.props.sponsored).toBe(sponsored ? true : undefined);
+  expect(gas).toMatchObject({
     props: {
       sponsored,
       children: {
@@ -535,7 +532,7 @@ it.each([
   });
   controls().changeAmount(selection.amount);
   render();
-  expect(required('GasButtonView').props.selectedGas).not.toMatchObject({ type: 'SelectedGasView' });
+  expect(find('SelectedGasView')).toBeUndefined();
 });
 
 it('selects two arbitrary Solana tokens through the shared picker and quotes their exact descriptors', async () => {

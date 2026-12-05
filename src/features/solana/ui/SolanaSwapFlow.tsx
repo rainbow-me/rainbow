@@ -5,7 +5,7 @@ import BigNumber from 'bignumber.js';
 import { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated';
 import { formatUnits } from 'viem';
 
-import { GasButtonView, GasFeeRow, SelectedGasView } from '@/__swaps__/screens/Swap/components/GasButton';
+import { GasFeeRow, SelectedGasView } from '@/__swaps__/screens/Swap/components/GasButton';
 import { SwapActionButton } from '@/__swaps__/screens/Swap/components/SwapActionButton';
 import { SwapNavbarView } from '@/__swaps__/screens/Swap/components/SwapNavbar';
 import { SwapWarningView } from '@/__swaps__/screens/Swap/components/SwapWarning';
@@ -279,31 +279,27 @@ export function SolanaSwapFlow({ selection, onBack }: { selection: SolanaSwapSel
           <Box flexDirection="row" alignItems="center" height={{ custom: 48 }}>
             {!reviewing && (
               <Box flexDirection="row" alignItems="center" gap={12} paddingRight="12px" testID="solana-swap-gas">
-                <GasButtonView
-                  selectedGas={
-                    isNetworkFeeSponsored ? (
-                      <SelectedGasView sponsored buyTokenColor={buttonAsset.value.highContrastColor} />
-                    ) : (
-                      <Text color="label" size="15pt" weight="heavy">
-                        {i18n.t(i18n.l.swap.gas.network_fee)}
-                      </Text>
-                    )
-                  }
-                  estimatedFee={
-                    <GasFeeRow sponsored={isNetworkFeeSponsored}>
-                      <Text
-                        color={isNetworkFeeSponsored ? 'labelQuinary' : 'labelTertiary'}
-                        size="15pt"
-                        weight="bold"
-                        tabularNumbers
-                        style={{ letterSpacing: 0.3, textDecorationLine: isNetworkFeeSponsored ? 'line-through' : undefined }}
-                      >
-                        {/* shortcut: the SDK exposes provider totals, not pre-sponsorship network gas; show a placeholder until it does. */}
-                        {isNetworkFeeSponsored ? '--' : networkFee}
-                      </Text>
-                    </GasFeeRow>
-                  }
-                />
+                <Box gap={12}>
+                  {isNetworkFeeSponsored ? (
+                    <SelectedGasView sponsored buyTokenColor={buttonAsset.value.highContrastColor} />
+                  ) : (
+                    <Text color="label" size="15pt" weight="heavy">
+                      {i18n.t(i18n.l.swap.gas.network_fee)}
+                    </Text>
+                  )}
+                  <GasFeeRow sponsored={isNetworkFeeSponsored}>
+                    <Text
+                      color={isNetworkFeeSponsored ? 'labelQuinary' : 'labelTertiary'}
+                      size="15pt"
+                      weight="bold"
+                      tabularNumbers
+                      style={{ letterSpacing: 0.3, textDecorationLine: isNetworkFeeSponsored ? 'line-through' : undefined }}
+                    >
+                      {/* shortcut: the SDK exposes provider totals, not pre-sponsorship network gas; show a placeholder until it does. */}
+                      {isNetworkFeeSponsored ? '--' : networkFee}
+                    </Text>
+                  </GasFeeRow>
+                </Box>
                 <Box height={{ custom: 32 }}>
                   <Separator color={{ custom: isDarkMode ? SEPARATOR_COLOR : LIGHT_SEPARATOR_COLOR }} direction="vertical" thickness={1} />
                 </Box>
