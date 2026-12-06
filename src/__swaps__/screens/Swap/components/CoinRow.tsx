@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, type ReactNode } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { type GestureResponderEvent } from 'react-native';
 
 import { startCase } from 'lodash';
@@ -72,10 +72,6 @@ export function CoinRow({
   const asset = output ? outputAsset : inputAsset;
   const { address, chainId, colors, icon_url, isVerified, mainnetAddress, name, symbol } = asset || {};
 
-  const favoritesIconColor = useMemo(() => {
-    return isFavorite ? '#FFCB0F' : undefined;
-  }, [isFavorite]);
-
   const handleToggleFavorite = useCallback(() => {
     if (!address) return;
 
@@ -111,14 +107,12 @@ export function CoinRow({
       chainId={chainId}
       symbol={symbol || ''}
       color={colors?.primary}
-      actions={
-        output ? (
-          <>
-            <CoinRowInfoButton address={address} chainId={chainId} isSupportedChain={isSupportedChain} isVerified={isVerified} />
-            {!hideFavoriteButton && <CoinRowButton color={favoritesIconColor} onPress={handleToggleFavorite} icon="􀋃" weight="black" />}
-          </>
-        ) : undefined
-      }
+      address={address}
+      isSupportedChain={isSupportedChain}
+      isVerified={isVerified}
+      isFavorite={isFavorite}
+      hideFavoriteButton={hideFavoriteButton}
+      onToggleFavorite={handleToggleFavorite}
     />
   );
 }
@@ -135,7 +129,13 @@ export function CoinRowView({
   chainId,
   symbol,
   color,
-  actions,
+  address,
+  isSupportedChain = false,
+  isVerified,
+  isFavorite,
+  hideFavoriteButton,
+  onToggleFavorite,
+  explorerType,
 }: {
   height?: number;
   testID?: string;
@@ -148,8 +148,18 @@ export function CoinRowView({
   chainId: SupportedChainId;
   symbol: string;
   color?: string;
-  actions?: ReactNode;
+  address?: string;
+  isSupportedChain?: boolean;
+  isVerified?: boolean;
+  isFavorite?: boolean;
+  hideFavoriteButton?: boolean;
+  onToggleFavorite?: () => void;
+  explorerType?: 'address' | 'token';
 }) {
+  const favoritesIconColor = useMemo(() => {
+    return isFavorite ? '#FFCB0F' : undefined;
+  }, [isFavorite]);
+
   return (
     <Box testID={testID} style={{ height, width: '100%' }}>
       <Columns alignVertical="center">
@@ -187,7 +197,21 @@ export function CoinRowView({
         {output && (
           <Column width="content">
             <Box paddingLeft="12px" paddingRight="20px">
-              <Inline space="10px">{actions}</Inline>
+              <Inline space="10px">
+                {address ? (
+                  <InfoButton
+                    address={address}
+                    chainId={chainId}
+                    isSupportedChain={isSupportedChain}
+                    isVerified={isVerified}
+                    explorerType={explorerType}
+                  />
+                ) : (
+                  // Native assets without a token address have no contract action.
+                  <CoinRowButton icon="􀅳" outline size="icon 14px" disabled />
+                )}
+                {!hideFavoriteButton && <CoinRowButton color={favoritesIconColor} onPress={onToggleFavorite} icon="􀋃" weight="black" />}
+              </Inline>
             </Box>
           </Column>
         )}
@@ -196,7 +220,7 @@ export function CoinRowView({
   );
 }
 
-export const CoinRowInfoButton = ({
+const InfoButton = ({
   address,
   chainId,
   isSupportedChain,

@@ -2,8 +2,7 @@ import React from 'react';
 
 import { address } from '@solana/addresses';
 
-import { CoinRowInfoButton, CoinRowView } from '@/__swaps__/screens/Swap/components/CoinRow';
-import { CoinRowButton } from '@/__swaps__/screens/Swap/components/CoinRowButton';
+import { CoinRowView } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { type SwapAsset } from '@/features/solana/core/swap';
 import { ETH_ADDRESS } from '@/references/constants';
@@ -54,27 +53,15 @@ export function SolanaSwapTokenRow({
       iconUrl={token.iconUrl}
       chainId={chainId}
       symbol={token.symbol}
-      actions={
-        output ? (
-          <>
-            {mint ? (
-              <CoinRowInfoButton address={mint} chainId={chainId} isSupportedChain isVerified={token.isVerified} explorerType="token" />
-            ) : (
-              // Native assets have no token contract to copy or inspect.
-              <CoinRowButton icon="􀅳" outline size="icon 14px" disabled />
-            )}
-            <CoinRowButton
-              icon="􀋃"
-              weight="black"
-              color={isFavorite ? '#FFCB0F' : undefined}
-              onPress={() => {
-                if ('chainId' in favorite) void toggleFavorite(favorite);
-                else void toggleFavorite(favorite.addressToFetch, favorite.chainToFetchOn);
-              }}
-            />
-          </>
-        ) : undefined
-      }
+      address={mint}
+      isSupportedChain
+      isVerified={token.isVerified}
+      explorerType="token"
+      isFavorite={isFavorite}
+      onToggleFavorite={() => {
+        if ('chainId' in favorite) void toggleFavorite(favorite);
+        else void toggleFavorite(favorite.addressToFetch, favorite.chainToFetchOn);
+      }}
     />
   );
 }
