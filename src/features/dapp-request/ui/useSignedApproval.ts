@@ -41,17 +41,22 @@ export function useSignedApproval(request: SigningMessage): { approval?: SignedA
   }, [request]);
 
   const [verification, metadata] = useQueries<ApprovalQueries>({ context: signingQueryContext, queries });
-  if (!verification?.data) return { pending: verification?.status === 'loading' };
-
-  const { details, spender } = verification.data;
+  const permit = verification?.data;
+  const pending = verification?.status === 'loading';
   const token = metadata?.data?.token;
-  const decimals = token && Number.isInteger(token.decimals) && token.decimals >= 0 && token.decimals <= 255 ? token.decimals : null;
-  const asset = { kind: 'token', address: details.token, label: displaySymbol(token?.symbol ?? null, details.token) } as const;
-  const permission = { via: 'permit2', asset, spender } as const;
-  const effect: Permit2AllowanceEffect =
-    details.amount === 0n
-      ? { ...permission, action: 'revoke' }
-      : { ...permission, action: 'approve', ...getPermit2Limit(details.amount, details.expiration, decimals) };
 
-  return { approval: { effect, icon: token?.iconUrl }, pending: false };
+  return useMemo(() => {
+    if (!permit) return { pending };
+
+    const { details, spender } = permit;
+    const decimals = token && Number.isInteger(token.decimals) && token.decimals >= 0 && token.decimals <= 255 ? token.decimals : null;
+    const asset = { kind: 'token', address: details.token, label: displaySymbol(token?.symbol ?? null, details.token) } as const;
+    const permission = { via: 'permit2', asset, spender } as const;
+    const effect: Permit2AllowanceEffect =
+      details.amount === 0n
+        ? { ...permission, action: 'revoke' }
+        : { ...permission, action: 'approve', ...getPermit2Limit(details.amount, details.expiration, decimals) };
+
+    return { approval: { effect, icon: token?.iconUrl }, pending: false };
+  }, [pending, permit, token]);
 }

@@ -1,10 +1,12 @@
 import { toUtf8String } from '@ethersproject/strings';
-import { decodeFunctionData, erc20Abi, isAddress, isHex, type Address } from 'viem';
+import { decodeFunctionData, erc20Abi, getAbiItem, isAddress, isHex, size, sliceHex, type Address, type Hex } from 'viem';
 
 import type { SimulationTransaction } from '@/features/simulation/types';
 import { getPersonalSignPayload } from '@/features/wallet/core/personalMessage';
 
 import { isSignTypedData, PERSONAL_SIGN } from './requestMethods';
+
+const ERC20_TRANSFER_ABI = [getAbiItem({ abi: erc20Abi, name: 'transfer' })] as const;
 
 /**
  * Selects the message paired with the signing account, even when the message itself
@@ -38,6 +40,18 @@ export function getDisplayMessage(method: string, message: string): string {
 }
 
 /**
+ * Returns the first four bytes of calldata, or undefined for malformed or shorter inputs.
+ */
+export function getFunctionSelector(calldata: unknown): Hex | undefined {
+  if (!isCalldata(calldata) || size(calldata) < 4) return undefined;
+  return sliceHex(calldata, 0, 4);
+}
+
+function isCalldata(value: unknown): value is Hex {
+  return isHex(value) && value.length % 2 === 0;
+}
+
+/**
  * Builds the preview from the fields used by the signer. An input alias must
  * agree with data: the signer does not use input as a substitute for calldata.
  */
@@ -56,8 +70,9 @@ export function getSimulationTransaction(
     throw new Error('Transaction sender does not match the signing account');
   }
   if (to != null && (typeof to !== 'string' || !isAddress(to, { strict: false }))) throw new Error('Invalid simulation recipient');
-  if (!isHex(data) || data.length % 2 !== 0 || (input != null && (!isHex(input) || input.toLowerCase() !== data.toLowerCase()))) {
-    throw new Error('Cannot establish the calldata that will be signed');
+  if (!isCalldata(data)) throw new Error('Invalid transaction calldata');
+  if (input != null && (!isCalldata(input) || input.toLowerCase() !== data.toLowerCase())) {
+    throw new Error('Transaction input does not match data');
   }
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint') throw new Error('Invalid simulation value');
 
@@ -70,8 +85,7 @@ export function getSimulationTransaction(
 export function getTransferRecipient(data: string): Address | undefined {
   if (!isHex(data) || data === '0x') return undefined;
   try {
-    const call = decodeFunctionData({ abi: erc20Abi, data });
-    return call.functionName === 'transfer' ? call.args[0] : undefined;
+    return decodeFunctionData({ abi: ERC20_TRANSFER_ABI, data }).args[0];
   } catch {
     return undefined;
   }

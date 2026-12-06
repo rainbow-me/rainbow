@@ -99,11 +99,16 @@ function SigningRequest() {
   } = params;
 
   const signingDapp = useSigningDapp(source, transactionDetails.dappUrl);
-  const accountInfo = useWalletsStore(state => {
-    const address = specifiedAddress ?? state.accountAddress;
-    const profile = isAddress(address, { strict: false }) ? state.getAccountProfileInfo(address) : undefined;
-    return { ...profile, address, isHardwareWallet: !!state.getWalletWithAccount(address)?.deviceId };
-  }, dequal);
+  const selectSigningAccount = useCallback(
+    (state: ReturnType<typeof useWalletsStore.getState>) => {
+      const address = specifiedAddress ?? state.accountAddress;
+      const profile = isAddress(address, { strict: false }) ? state.getAccountProfileInfo(address) : undefined;
+
+      return { ...profile, address, isHardwareWallet: !!state.getWalletWithAccount(address)?.deviceId };
+    },
+    [specifiedAddress]
+  );
+  const accountInfo = useWalletsStore(selectSigningAccount, dequal);
   const addressToUse = accountInfo.address;
 
   const isMessageRequest = isMessageMethod(transactionDetails.payload.method);
@@ -467,7 +472,6 @@ function SigningRequest() {
   });
 
   const { submitFn, isAuthorizing } = useTransactionSubmission({
-    isMessageRequest,
     isBalanceEnough,
     accountInfo,
     onConfirm,

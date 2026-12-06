@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 
-import { hexDataLength, hexDataSlice } from '@ethersproject/bytes';
 import { useQuery } from '@tanstack/react-query';
 
 import { looksLikeAddress } from '@/features/address/core/address';
@@ -8,6 +7,7 @@ import type { ChainId } from '@/features/network/types/backendNetworks';
 import { metadataClient } from '@/graphql';
 import { VerificationStatus, type SigningContractDetailsQuery } from '@/graphql/__generated__/metadata';
 
+import { getFunctionSelector } from '../utils/requestPayload';
 import { signingQueryContext } from './SigningQueryProvider';
 
 /** The recipient identified by the signing request, with its available contract metadata. */
@@ -49,11 +49,6 @@ export function useSigningTarget(chainId: ChainId, to: unknown, calldata: unknow
     sourceCodeStatus: contract ? sourceCodeStatus(contract) : undefined,
     createdAt: typeof contract?.created === 'string' ? contract.created : undefined,
   };
-}
-
-function getFunctionSelector(calldata: unknown): string | undefined {
-  if (typeof calldata !== 'string' || (hexDataLength(calldata) ?? 0) < 4) return undefined;
-  return hexDataSlice(calldata, 0, 4);
 }
 
 /**
