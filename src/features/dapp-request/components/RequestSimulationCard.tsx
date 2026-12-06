@@ -100,7 +100,7 @@ export function RequestSimulationCard({ status, failed, nativeSymbol, chainId, e
         rotation.value = 0;
         rotation.value = withRepeat(withTiming(360, rotationConfig), -1);
       } else if (wasSpinning) {
-        rotation.value = withTiming(rotation.value < 180 ? 0 : 360, timingConfig);
+        rotation.value = withTiming(rotation.value === 0 ? 0 : 360, timingConfig);
       }
     }
   );
