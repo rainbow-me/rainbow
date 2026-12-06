@@ -16,6 +16,11 @@ import { type EthereumAddress } from '@/entities/wallet';
 import { type GasFee, type LegacySelectedGasFee, type SelectedGasFee } from '@/features/gas/types/gas';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type Network } from '@/features/network/types/backendNetworks';
+import {
+  getBlockExplorer,
+  openAddressInBlockExplorer,
+  openTokenInBlockExplorer as openTokenEtherscanURL,
+} from '@/features/network/utils/blockExplorer';
 import { getOnchainAssetBalance } from '@/handlers/assets';
 import { getProvider, isTestnetChain, toHex } from '@/handlers/web3';
 import { add, fromWei, greaterThan, subtract } from '@/helpers/utilities';
@@ -297,21 +302,6 @@ export const getFirstTransactionTimestamp = async (address: EthereumAddress): Pr
   const timestamp = parsedResponse.result[0]?.timeStamp;
   return timestamp ? timestamp * 1000 : undefined;
 };
-
-function getBlockExplorer({ chainId }: { chainId: ChainId }) {
-  return useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default.name || 'etherscan';
-}
-
-function openAddressInBlockExplorer({ address, chainId }: { address: EthereumAddress; chainId: ChainId }) {
-  const explorer = useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default?.url;
-  openInBrowser(`${explorer}/address/${address}`);
-}
-
-function openTokenEtherscanURL({ address, chainId }: { address: EthereumAddress; chainId: ChainId }) {
-  if (!isString(address)) return;
-  const explorer = useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default?.url;
-  openInBrowser(`${explorer}/token/${address}`);
-}
 
 function openNftInBlockExplorer({ contractAddress, tokenId, chainId }: { contractAddress: string; tokenId: string; chainId: ChainId }) {
   const explorer = useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default?.url;
