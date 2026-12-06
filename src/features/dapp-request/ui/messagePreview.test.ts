@@ -42,7 +42,7 @@ it('keeps verified allowances on unsupported scans without masking explicit warn
   expect(getMessageCardStatus(reverted, true, false)).toBe('failed');
 });
 
-it('distinguishes a scanner rejection from a transport failure so it is not retried', async () => {
+it('propagates the GraphQL rejection when the scanner returns no data', async () => {
   await expect(scan(null, [{ message: 'upstream service denied the request' }])).rejects.toBeInstanceOf(GraphQLResponseError);
 });
 

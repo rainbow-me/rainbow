@@ -30,7 +30,7 @@ it('previews the calldata used by the signer, never an input-only or conflicting
   const preview = (transaction?: Record<string, unknown>) => getSimulationTransaction(transaction, zeroAddress, 1);
 
   expect(preview({ to: zeroAddress }).data).toBe('0x');
-  expect(preview({ data: null, value: null }).value).toBe(0n);
+  expect(preview({ data: null, value: null })).toMatchObject({ data: '0x', value: 0n });
   expect(preview({ data, input: '0xAABB' }).data).toBe(data);
   expect(() => preview()).toThrow();
   expect(() => preview({ input: data })).toThrow();

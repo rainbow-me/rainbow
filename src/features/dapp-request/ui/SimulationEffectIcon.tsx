@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, memo, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import ImgixImage from '@/components/images/ImgixImage';
@@ -31,7 +31,7 @@ type EffectIconProps = {
 /**
  * Loads the same sized image into FasterImage's memory cache for preparation and display.
  */
-export function SimulationEffectIcon({ url, onLoad, onError }: EffectIconProps) {
+export const SimulationEffectIcon = memo(function SimulationEffectIcon({ url, onLoad, onError }: EffectIconProps) {
   return (
     <ImgixImage
       enableFasterImage
@@ -43,7 +43,7 @@ export function SimulationEffectIcon({ url, onLoad, onError }: EffectIconProps) 
       style={styles.icon}
     />
   );
-}
+});
 
 /**
  * Supplies a FasterImage decode operation to the preview. Only the hidden loader
