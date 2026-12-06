@@ -159,6 +159,18 @@ export async function getFavorites() {
   }
 }
 
+export function determineFavoriteAddressAndChain(
+  address: AddressOrEth,
+  mainnetAddress: AddressOrEth | undefined,
+  chainId: ChainId | undefined
+) {
+  if (!mainnetAddress) return { addressToFetch: address, chainToFetchOn: chainId ?? ChainId.mainnet };
+  return {
+    addressToFetch: mainnetAddress.toLowerCase() === ETH_ADDRESS ? ETH_ADDRESS : mainnetAddress,
+    chainToFetchOn: ChainId.mainnet,
+  };
+}
+
 /**
  * Toggles the favorite status of the given address. Performs a fetch to refresh the metadata of the
  * given address if it is not already favorited. If the address is already favorited, the favorite status
