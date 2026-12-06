@@ -1,7 +1,8 @@
 import { useSwapsSearchStore } from '@/__swaps__/screens/Swap/resources/search/searchV2';
+import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { getUniqueId } from '@/entities/assetId';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { type SwapAsset } from '@/features/solana/core/swap';
+import { SOL, solanaToken, type SwapAsset } from '@/features/solana/core/swap';
 import { toEvmSwapAsset } from '@/features/solana/data/evmSwapAsset';
 import { useSolanaBalancesAddress, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import {
@@ -9,6 +10,7 @@ import {
   useSolanaInputTokenSearch,
   useSolanaOutputTokenSearch,
 } from '@/features/solana/data/solanaTokenSearchStore';
+import { useFavorites, useSolanaFavorites } from '@/resources/favorites';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 
 export function useSolanaSwapOptions(output: boolean, includeEvm = false) {
@@ -23,15 +25,39 @@ export function useSolanaSwapOptions(output: boolean, includeEvm = false) {
     state => (includeEvm ? [...state.userAssets.keys()] : []),
     (a, b) => a.length === b.length && a.every((id, index) => id === b[index])
   );
+  const solanaFavorites = useSolanaFavorites();
+  const { favoritesMetadata: evmFavorites } = useFavorites();
   const ownedAssets: SwapAsset[] = [];
+  const favoriteAssets: SwapAsset[] = solanaFavorites.map(token => ({
+    id: token.address,
+    chain: 'solana',
+    network: 'Solana',
+    name: token.name,
+    symbol: token.symbol,
+    decimals: token.decimals,
+    iconUrl: token.icon_url,
+    isVerified: token.isVerified,
+    asset: token.isNativeAsset ? SOL : solanaToken(token.address),
+  }));
+  if (includeEvm && output) {
+    for (const token of Object.values(evmFavorites))
+      favoriteAssets.push(
+        toEvmSwapAsset({
+          ...token,
+          address: token.address as AddressOrEth,
+          mainnetAddress: token.mainnet_address as AddressOrEth | undefined,
+        })
+      );
+  }
   if (includeEvm)
     for (const id of ownedEvmIds) {
       const asset = useUserAssetsStore.getState().getUserAsset(id);
       if (asset) ownedAssets.push(toEvmSwapAsset(asset));
     }
+  const defaults = [...new Map([...favoriteAssets, ...ownedAssets].map(asset => [asset.id, asset])).values()];
   const options = !enabledAddress
     ? []
-    : (query ? (results ?? []) : ownedAssets).filter(asset => {
+    : (query ? (results ?? []) : defaults).filter(asset => {
         if (asset.chain === 'evm') return includeEvm && (output || !!useUserAssetsStore.getState().getUserAsset(asset.id));
         if (output) return true;
         const balance = data?.balances.get(

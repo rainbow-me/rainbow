@@ -1,16 +1,15 @@
 import React from 'react';
 
-import { triggerHaptics } from 'react-native-turbo-haptics';
+import { address } from '@solana/addresses';
 
-import { CoinRowView } from '@/__swaps__/screens/Swap/components/CoinRow';
+import { CoinRowInfoButton, CoinRowView } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { CoinRowButton } from '@/__swaps__/screens/Swap/components/CoinRowButton';
-import ContextMenuButton from '@/components/native-context-menu/contextMenu';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { type SwapAsset } from '@/features/solana/core/swap';
-import { setClipboard } from '@/hooks/useClipboard';
-import * as i18n from '@/languages';
-import ethereumUtils from '@/utils/ethereumUtils';
-import { openInBrowser } from '@/utils/openInBrowser';
+import { ETH_ADDRESS } from '@/references/constants';
+import { determineFavoriteAddressAndChain, toggleFavorite, useIsFavorite } from '@/resources/favorites';
+
+const NATIVE_SOL_ADDRESS = address('So11111111111111111111111111111111111111111');
 
 export function SolanaSwapTokenRow({
   token,
@@ -23,60 +22,56 @@ export function SolanaSwapTokenRow({
   output: boolean;
   onPress: () => void;
 }) {
-  const asset = token;
-  const mint = asset.asset.kind !== 'native' ? asset.asset.address : undefined;
+  const mint = token.asset.kind !== 'native' ? token.asset.address : undefined;
+  const chainId = token.chain === 'evm' ? token.asset.chainId : SOLANA_CHAIN_ID;
+  const favorite =
+    token.chain === 'solana'
+      ? ({
+          address: token.asset.kind === 'native' ? NATIVE_SOL_ADDRESS : token.asset.address,
+          chainId: SOLANA_CHAIN_ID,
+          name: token.name,
+          symbol: token.symbol,
+          decimals: token.decimals,
+          icon_url: token.iconUrl,
+          isVerified: token.isVerified,
+          isNativeAsset: token.asset.kind === 'native',
+        } as const)
+      : determineFavoriteAddressAndChain(
+          token.asset.kind === 'native' ? ETH_ADDRESS : token.asset.address,
+          token.mainnetAddress,
+          token.asset.chainId
+        );
+  const favoriteAddress = 'address' in favorite ? favorite.address : favorite.addressToFetch;
+  const favoriteChain = 'chainId' in favorite ? favorite.chainId : favorite.chainToFetchOn;
+  const isFavorite = useIsFavorite(favoriteAddress, favoriteChain);
   return (
     <CoinRowView
-      testID={`swap-token-${asset.id}`}
+      testID={`swap-token-${token.id}`}
       output={output}
-      name={asset.name}
-      subtitle={`${output || !balance ? asset.symbol : `${balance} ${asset.symbol}`} · ${asset.network}`}
+      name={token.name}
+      subtitle={`${output || !balance ? token.symbol : `${balance} ${token.symbol}`} · ${token.network}`}
       onPress={onPress}
       iconUrl={token.iconUrl}
-      chainId={token.chain === 'evm' ? token.asset.chainId : SOLANA_CHAIN_ID}
+      chainId={chainId}
       symbol={token.symbol}
       actions={
         output ? (
           <>
             {mint ? (
-              <ContextMenuButton
-                testID={`coin-row-info-button-${mint}`}
-                menuConfig={{
-                  menuTitle: `${asset.isVerified ? i18n.t(i18n.l.token_search.section_header.verified) : i18n.t(i18n.l.token_search.section_header.unverified)} ${i18n.t(i18n.l.exchange.coin_row.token)}`,
-                  menuItems: [
-                    {
-                      actionKey: 'copyAddress',
-                      actionTitle: i18n.t(i18n.l.exchange.coin_row.copy_contract_address),
-                      icon: { iconType: 'SYSTEM', iconValue: 'doc.on.doc' },
-                    },
-                    {
-                      actionKey: 'blockExplorer',
-                      actionTitle: i18n.t(i18n.l.exchange.coin_row.view_on, {
-                        blockExplorerName:
-                          asset.chain === 'evm' ? ethereumUtils.getBlockExplorer({ chainId: asset.asset.chainId }) : 'Solscan',
-                      }),
-                      icon: { iconType: 'SYSTEM', iconValue: 'link' },
-                    },
-                  ],
-                }}
-                onPressMenuItem={({ nativeEvent: { actionKey } }: { nativeEvent: { actionKey: string } }) => {
-                  if (actionKey === 'copyAddress') {
-                    triggerHaptics('selection');
-                    setClipboard(mint);
-                  } else if (actionKey === 'blockExplorer') {
-                    if (asset.chain === 'evm') ethereumUtils.openTokenEtherscanURL({ address: mint, chainId: asset.asset.chainId });
-                    else openInBrowser(`https://solscan.io/token/${mint}`);
-                  }
-                }}
-              >
-                <CoinRowButton icon="􀅳" outline size="icon 14px" />
-              </ContextMenuButton>
+              <CoinRowInfoButton address={mint} chainId={chainId} isSupportedChain isVerified={token.isVerified} explorerType="token" />
             ) : (
               // Native assets have no token contract to copy or inspect.
               <CoinRowButton icon="􀅳" outline size="icon 14px" disabled />
             )}
-            {/* shortcut: enable favorites when token search/favorites support case-sensitive Solana mints. */}
-            <CoinRowButton icon="􀋃" weight="black" disabled />
+            <CoinRowButton
+              icon="􀋃"
+              weight="black"
+              color={isFavorite ? '#FFCB0F' : undefined}
+              onPress={() => {
+                if ('chainId' in favorite) void toggleFavorite(favorite);
+                else void toggleFavorite(favorite.addressToFetch, favorite.chainToFetchOn);
+              }}
+            />
           </>
         ) : undefined
       }

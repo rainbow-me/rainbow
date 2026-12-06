@@ -6,39 +6,20 @@ import { triggerHaptics } from 'react-native-turbo-haptics';
 
 import { BalancePill } from '@/__swaps__/screens/Swap/components/BalancePill';
 import { CoinRowButton } from '@/__swaps__/screens/Swap/components/CoinRowButton';
-import { type AddressOrEth, type ParsedSearchAsset, type UniqueId } from '@/__swaps__/types/assets';
+import { type ParsedSearchAsset, type UniqueId } from '@/__swaps__/types/assets';
 import { type CoinRowItem } from '@/__swaps__/types/search';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import ContextMenuButton from '@/components/native-context-menu/contextMenu';
 import { Box, Column, Columns, HitSlop, Inline, Text } from '@/design-system';
-import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { getBlockExplorer, openAddressInBlockExplorer, openTokenInBlockExplorer } from '@/features/network/utils/blockExplorer';
 import { setClipboard } from '@/hooks/useClipboard';
 import * as i18n from '@/languages';
-import { ETH_ADDRESS } from '@/references/constants';
-import { toggleFavorite } from '@/resources/favorites';
+import { determineFavoriteAddressAndChain, toggleFavorite } from '@/resources/favorites';
 import { userAssetsActions } from '@/state/assets/userAssets';
-import ethereumUtils from '@/utils/ethereumUtils';
 
 export const COIN_ROW_WITH_PADDING_HEIGHT = 56;
-
-function determineFavoriteAddressAndChain(address: AddressOrEth, mainnetAddress: AddressOrEth | undefined, chainId: ChainId | undefined) {
-  // if no mainnet address, default to fetch the favorite for the address we have and chain we have
-  if (!mainnetAddress) {
-    return {
-      addressToFetch: address,
-      chainToFetchOn: chainId ?? ChainId.mainnet,
-    };
-  }
-
-  const isL2Ethereum = mainnetAddress.toLowerCase() === ETH_ADDRESS;
-
-  return {
-    addressToFetch: isL2Ethereum ? ETH_ADDRESS : mainnetAddress,
-    chainToFetchOn: ChainId.mainnet,
-  };
-}
 
 interface InputCoinRowProps {
   height?: number;
@@ -133,7 +114,7 @@ export function CoinRow({
       actions={
         output ? (
           <>
-            <InfoButton address={address} chainId={chainId} isSupportedChain={isSupportedChain} isVerified={isVerified} />
+            <CoinRowInfoButton address={address} chainId={chainId} isSupportedChain={isSupportedChain} isVerified={isVerified} />
             {!hideFavoriteButton && <CoinRowButton color={favoritesIconColor} onPress={handleToggleFavorite} icon="􀋃" weight="black" />}
           </>
         ) : undefined
@@ -215,16 +196,18 @@ export function CoinRowView({
   );
 }
 
-const InfoButton = ({
+export const CoinRowInfoButton = ({
   address,
   chainId,
   isSupportedChain,
   isVerified,
+  explorerType = 'address',
 }: {
   address: string;
-  chainId: ChainId;
+  chainId: SupportedChainId;
   isSupportedChain: boolean;
   isVerified: boolean | undefined;
+  explorerType?: 'address' | 'token';
 }) => {
   const handleCopy = useCallback(() => {
     triggerHaptics('selection');
@@ -244,7 +227,7 @@ const InfoButton = ({
               {
                 actionKey: 'blockExplorer',
                 actionTitle: i18n.t(i18n.l.exchange.coin_row.view_on, {
-                  blockExplorerName: startCase(ethereumUtils.getBlockExplorer({ chainId })),
+                  blockExplorerName: startCase(getBlockExplorer({ chainId })),
                 }),
                 icon: { iconType: 'SYSTEM', iconValue: 'link' },
               },
@@ -260,7 +243,8 @@ const InfoButton = ({
     if (actionKey === 'copyAddress') {
       handleCopy();
     } else if (actionKey === 'blockExplorer' && isSupportedChain) {
-      ethereumUtils.openAddressInBlockExplorer({ address, chainId });
+      const openExplorer = explorerType === 'token' ? openTokenInBlockExplorer : openAddressInBlockExplorer;
+      openExplorer({ address, chainId });
     }
   };
 

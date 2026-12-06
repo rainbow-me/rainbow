@@ -1,15 +1,19 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { type SearchAsset } from '@/__swaps__/types/search';
+import { type RainbowToken } from '@/entities/tokens';
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
+import { type SolanaFavorite } from '@/resources/favorites';
 
 import { SolanaSwapOptions } from './SolanaSwapOptions';
 import { useSolanaSwapOptions } from './useSolanaSwapOptions';
 
 const mocks = vi.hoisted(() => ({
   address: 'enabled' as string | null,
+  favorites: [] as SolanaFavorite[],
+  evmFavorites: {} as Record<string, RainbowToken>,
   outputQuery: '',
   inputQuery: '',
   results: {} as Record<string, unknown>,
@@ -18,6 +22,10 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   output: null as SearchAsset | null,
   input: { chainId: 8453, isNativeAsset: true, uniqueId: 'eth_8453', name: 'Ethereum', symbol: 'ETH', decimals: 18, address: 'eth' },
+}));
+vi.mock('@/resources/favorites', () => ({
+  useSolanaFavorites: () => mocks.favorites,
+  useFavorites: () => ({ favoritesMetadata: mocks.evmFavorites }),
 }));
 vi.mock('@/design-system', () => ({ Box: 'Box' }));
 vi.mock('@/__swaps__/screens/Swap/providers/swap-provider', () => ({
@@ -58,6 +66,8 @@ const [jup] = parseSolanaSearchResults({
 });
 beforeEach(() => {
   mocks.address = 'enabled';
+  mocks.favorites = [];
+  mocks.evmFavorites = {};
   mocks.input = { chainId: 8453, isNativeAsset: true, uniqueId: 'eth_8453', name: 'Ethereum', symbol: 'ETH', decimals: 18, address: 'eth' };
   mocks.output = null;
   mocks.outputQuery = '';
@@ -187,4 +197,59 @@ it('preserves the selected EVM output when entering through a Solana input', () 
     outputAsset: expect.objectContaining({ asset: TEST_SWAP_ASSETS['base-usdc'].asset }),
     amount: '0',
   });
+});
+
+it('restores saved Solana favorites as selectable empty-query outputs and filters inputs by holdings', () => {
+  mocks.favorites = [
+    {
+      address: TEST_SWAP_ASSETS.bonk.asset.address,
+      chainId: SOLANA_CHAIN_ID,
+      name: 'Bonk',
+      symbol: 'BONK',
+      decimals: 5,
+      isNativeAsset: false,
+      favorite: true,
+      uniqueId: `${TEST_SWAP_ASSETS.bonk.asset.address}_${SOLANA_CHAIN_ID}`,
+    },
+  ];
+  const options = useSolanaSwapOptions(true).options;
+  expect(options).toEqual([expect.objectContaining({ id: TEST_SWAP_ASSETS.bonk.asset.address, asset: TEST_SWAP_ASSETS.bonk.asset })]);
+  expect(useSolanaSwapOptions(false).options).toEqual([]);
+  mocks.balances.set(mocks.favorites[0].uniqueId, {});
+  expect(useSolanaSwapOptions(false).options).toEqual(options);
+  mocks.address = null;
+  expect(useSolanaSwapOptions(true).options).toEqual([]);
+});
+
+it('shows saved EVM output favorites once when also owned and keeps their mainnet favorite identity', () => {
+  const token = TEST_SWAP_ASSETS['base-usdc'];
+  const mainnetAddress = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+  mocks.evmFavorites = {
+    [token.id]: {
+      address: token.asset.address,
+      chainId: 8453,
+      uniqueId: token.id,
+      name: token.name,
+      symbol: token.symbol,
+      decimals: token.decimals,
+      network: 'base',
+      mainnet_address: mainnetAddress,
+    },
+  };
+  expect(useSolanaSwapOptions(true, true).options).toMatchObject([{ id: token.id, mainnetAddress }]);
+  expect(useSolanaSwapOptions(true).options).toEqual([]);
+  mocks.evmAssets.set(token.id, {
+    address: token.asset.address,
+    chainId: 8453,
+    uniqueId: token.id,
+    name: token.name,
+    symbol: token.symbol,
+    decimals: token.decimals,
+    mainnetAddress,
+    highLiquidity: true,
+    isRainbowCurated: true,
+    isVerified: true,
+    networks: {},
+  });
+  expect(useSolanaSwapOptions(true, true).options).toHaveLength(1);
 });

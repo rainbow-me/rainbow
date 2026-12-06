@@ -11,6 +11,9 @@ import { IS_TEST } from '@/env';
 import { NativeCurrencyKeys } from '@/features/currency/types';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type Network } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { type SolanaAddress } from '@/features/solana/core/address';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
 import { logger, RainbowError } from '@/logger';
 import { createQueryKey, queryClient } from '@/react-query';
@@ -25,8 +28,19 @@ const base_favorites = [DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS];
 // This makes WETH easier to find in e2e tests
 const DEFAULT_FAVORITES = IS_TEST ? [...base_favorites, WETH_ADDRESS] : base_favorites;
 
+export type SolanaFavorite = Pick<RainbowToken, 'name' | 'symbol' | 'decimals' | 'icon_url' | 'isVerified'> & {
+  address: SolanaAddress;
+  chainId: typeof SOLANA_CHAIN_ID;
+  isNativeAsset: boolean;
+  uniqueId: string;
+  favorite: true;
+};
+type Favorite = RainbowToken | SolanaFavorite;
+type Favorites = Record<UniqueId, Favorite>;
+type SolanaFavoriteInput = Omit<SolanaFavorite, 'uniqueId' | 'favorite'>;
+
 interface FavoritesState {
-  favorites: Record<UniqueId, RainbowToken> | undefined;
+  favorites: Favorites | undefined;
 }
 
 const useFavoritesStore = createBaseStore<FavoritesState>(
@@ -37,7 +51,7 @@ const useFavoritesStore = createBaseStore<FavoritesState>(
 );
 
 function initializeFavorites() {
-  return queryClient.getQueryData<Record<UniqueId, RainbowToken>>(favoritesQueryKey);
+  return queryClient.getQueryData<Favorites>(favoritesQueryKey);
 }
 
 /**
@@ -114,7 +128,7 @@ async function fetchMetadata(addresses: string[], chainId = ChainId.mainnet) {
  * Gets persisted favorites data and refreshes metadata, initializing with defaults if none exist.
  */
 export async function getFavorites() {
-  let favorites = useFavoritesStore.getState().favorites || queryClient.getQueryData<Record<UniqueId, RainbowToken>>(favoritesQueryKey);
+  let favorites = useFavoritesStore.getState().favorites || queryClient.getQueryData<Favorites>(favoritesQueryKey);
 
   const wethUniqueId = getUniqueId(WETH_ADDRESS, ChainId.mainnet);
   // If we're in test mode and the stored favorites don't include WETH, we should re-initialize.
@@ -125,19 +139,22 @@ export async function getFavorites() {
   // If favorites haven't ever been set, initialize with defaults
   if (!favorites) {
     const defaultFavorites = await fetchMetadata(DEFAULT_FAVORITES, ChainId.mainnet);
-    useFavoritesStore.setState({ favorites: defaultFavorites });
-    return defaultFavorites;
+    const initialized = { ...defaultFavorites, ...useFavoritesStore.getState().favorites };
+    useFavoritesStore.setState({ favorites: initialized });
+    return initialized;
   }
 
   // Otherwise, refresh existing favorites
-  const favoritesByNetwork = Object.values(favorites).reduce(
-    (favoritesByChain, token) => {
-      favoritesByChain[token.network as Network] ??= [];
-      favoritesByChain[token.network as Network].push(token.address);
-      return favoritesByChain;
-    },
-    {} as Record<Network, string[]>
-  );
+  const favoritesByNetwork = Object.values(favorites)
+    .filter((token): token is RainbowToken => token.chainId !== SOLANA_CHAIN_ID)
+    .reduce(
+      (favoritesByChain, token) => {
+        favoritesByChain[token.network as Network] ??= [];
+        favoritesByChain[token.network as Network].push(token.address);
+        return favoritesByChain;
+      },
+      {} as Record<Network, string[]>
+    );
 
   const chainsIdByName = useBackendNetworksStore.getState().getChainsIdByName();
 
@@ -149,7 +166,7 @@ export async function getFavorites() {
     );
 
     // Merge with existing favorites data
-    const newFavorites: Record<UniqueId, RainbowToken> = Object.assign({}, favorites, ...updatedMetadataByNetwork);
+    const newFavorites: Favorites = Object.assign({}, useFavoritesStore.getState().favorites ?? favorites, ...updatedMetadataByNetwork);
     useFavoritesStore.setState({ favorites: newFavorites });
 
     return newFavorites;
@@ -159,36 +176,56 @@ export async function getFavorites() {
   }
 }
 
-/**
- * Toggles the favorite status of the given address. Performs a fetch to refresh the metadata of the
- * given address if it is not already favorited. If the address is already favorited, the favorite status
- * is removed from the query data.
- * @param address - The address to toggle the favorite status of.
- * @param chainId - The chain id of the network to toggle the favorite status of @default ChainId.mainnet
- */
-export async function toggleFavorite(address: string, chainId = ChainId.mainnet) {
-  const favorites =
-    useFavoritesStore.getState().favorites || queryClient.getQueryData<Record<UniqueId, RainbowToken>>(favoritesQueryKey) || {};
-  const lowercasedAddress = address.toLowerCase() as AddressOrEth;
-  const uniqueId = getUniqueId(lowercasedAddress, chainId);
-  if (Object.keys(favorites).includes(uniqueId)) {
+export function determineFavoriteAddressAndChain(
+  address: AddressOrEth,
+  mainnetAddress: AddressOrEth | undefined,
+  chainId: ChainId | undefined
+) {
+  if (!mainnetAddress) return { addressToFetch: address, chainToFetchOn: chainId ?? ChainId.mainnet };
+  return {
+    addressToFetch: mainnetAddress.toLowerCase() === ETH_ADDRESS ? ETH_ADDRESS : mainnetAddress,
+    chainToFetchOn: ChainId.mainnet,
+  };
+}
+
+/** Solana uses search metadata; the legacy EVM call retains its metadata fetch. */
+export function toggleFavorite(token: SolanaFavoriteInput): Promise<void>;
+export function toggleFavorite(address: string, chainId?: ChainId): Promise<void>;
+export async function toggleFavorite(token: string | SolanaFavoriteInput, evmChainId = ChainId.mainnet) {
+  const chainId = typeof token === 'string' ? evmChainId : token.chainId;
+  const address = typeof token === 'string' ? (token.toLowerCase() as AddressOrEth) : token.address;
+  const uniqueId = getUniqueId(address, chainId);
+  const favorites = useFavoritesStore.getState().favorites || queryClient.getQueryData<Favorites>(favoritesQueryKey) || {};
+  if (favorites[uniqueId]) {
     useFavoritesStore.setState({ favorites: omit(favorites, uniqueId) });
   } else {
-    const metadata = await fetchMetadata([lowercasedAddress], chainId);
+    const metadata: Favorites =
+      typeof token === 'string' ? await fetchMetadata([address], evmChainId) : { [uniqueId]: { ...token, uniqueId, favorite: true } };
     analytics.track(analytics.event.addFavoriteToken, {
-      address: lowercasedAddress,
+      address,
       chainId,
       name: metadata[uniqueId].name,
       symbol: metadata[uniqueId].symbol,
     });
-    useFavoritesStore.setState({ favorites: { ...favorites, ...metadata } });
+    useFavoritesStore.setState({ favorites: { ...(useFavoritesStore.getState().favorites ?? favorites), ...metadata } });
   }
 }
 
+export function useIsFavorite(address: string, chainId: SupportedChainId): boolean {
+  return useFavoritesStore(
+    state => !!state.favorites?.[getUniqueId(chainId === SOLANA_CHAIN_ID ? address : address.toLowerCase(), chainId)]
+  );
+}
+
+export function useSolanaFavorites(): SolanaFavorite[] {
+  return useFavoritesStore(
+    state => Object.values(state.favorites ?? {}).filter((token): token is SolanaFavorite => token.chainId === SOLANA_CHAIN_ID),
+    isEqual
+  );
+}
+
 /**
- * Returns `favorites`, an array of favorited addresses, as well as `favoritesMetadata`, a map of these
- * addresses to their corresponding `RainbowToken`. These values are cached in AsyncStorage and is only
- * modified/updated when `toggleFavorite` or `refreshFavorites` is called.
+ * Returns the EVM projection of persisted favorites for existing EVM consumers.
  */
 export function useFavorites() {
   useQuery({
@@ -201,7 +238,13 @@ export function useFavorites() {
     staleTime: time.days(1),
   });
 
-  const [favorites, favoritesMetadata] = useFavoritesStore(state => [Object.keys(state.favorites ?? {}), state.favorites ?? {}], isEqual);
+  const [favorites, favoritesMetadata] = useFavoritesStore(state => {
+    const evm: Record<UniqueId, RainbowToken> = {};
+    for (const [id, token] of Object.entries(state.favorites ?? {})) {
+      if (token.chainId !== SOLANA_CHAIN_ID) evm[id as UniqueId] = token;
+    }
+    return [Object.keys(evm), evm] as const;
+  }, isEqual);
 
   return {
     favorites,
