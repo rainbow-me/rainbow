@@ -4,16 +4,17 @@ import { type TextInput } from 'react-native';
 import { runOnJS, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { formatUnits } from 'viem';
 
+import { CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { useSwapsSearchStore } from '@/__swaps__/screens/Swap/resources/search/searchV2';
 import { SearchInput } from '@/components/token-search/SearchInput';
 import { getTokenSearchButtonWrapperStyle } from '@/components/token-search/styles';
 import { Box, useColorMode, useForegroundColor } from '@/design-system';
 import { type SwapAsset } from '@/features/solana/core/swap';
 import { useSolanaInputSearchQuery } from '@/features/solana/data/solanaTokenSearchStore';
+import { toSwapFavoriteAsset } from '@/features/solana/data/swapAsset';
 import * as i18n from '@/languages';
 
 import { appearance } from './SolanaSwapControls';
-import { SolanaSwapTokenRow } from './SolanaSwapTokenRow';
 import { useSolanaSwapOptions } from './useSolanaSwapOptions';
 
 const setOutputQuery = (text: string) => useSwapsSearchStore.setState({ searchQuery: text });
@@ -76,11 +77,12 @@ export function SolanaSwapTokenPicker({
         }}
       />
       {tokens.map(asset => (
-        <SolanaSwapTokenRow
+        <CoinRow
           key={asset.id}
-          token={asset}
+          asset={toSwapFavoriteAsset(asset)}
+          subtitle={`${!output && balances[asset.id] !== undefined ? `${formatUnits(balances[asset.id] ?? 0n, asset.decimals)} ` : ''}${asset.symbol} · ${asset.network}`}
+          explorerType="token"
           output={output}
-          balance={balances[asset.id] === undefined ? undefined : formatUnits(balances[asset.id] ?? 0n, asset.decimals)}
           onPress={() => onSelect(asset)}
         />
       ))}

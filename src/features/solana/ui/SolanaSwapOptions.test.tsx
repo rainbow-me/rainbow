@@ -5,14 +5,14 @@ import { type RainbowToken } from '@/entities/tokens';
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
-import { type SolanaFavorite } from '@/resources/favorites';
+import { type Favorite } from '@/resources/favorites';
 
 import { SolanaSwapOptions } from './SolanaSwapOptions';
 import { useSolanaSwapOptions } from './useSolanaSwapOptions';
 
 const mocks = vi.hoisted(() => ({
   address: 'enabled' as string | null,
-  favorites: [] as SolanaFavorite[],
+  favorites: [] as Favorite[],
   evmFavorites: {} as Record<string, RainbowToken>,
   outputQuery: '',
   inputQuery: '',
@@ -23,9 +23,11 @@ const mocks = vi.hoisted(() => ({
   output: null as SearchAsset | null,
   input: { chainId: 8453, isNativeAsset: true, uniqueId: 'eth_8453', name: 'Ethereum', symbol: 'ETH', decimals: 18, address: 'eth' },
 }));
-vi.mock('@/resources/favorites', () => ({
-  useSolanaFavorites: () => mocks.favorites,
-  useFavorites: () => ({ favoritesMetadata: mocks.evmFavorites }),
+vi.mock('@/resources/favorites', async original => ({
+  ...(await original<typeof import('@/resources/favorites')>()),
+  useFavorites: () => ({
+    favoritesMetadata: { ...mocks.evmFavorites, ...Object.fromEntries(mocks.favorites.map(token => [token.uniqueId, token])) },
+  }),
 }));
 vi.mock('@/design-system', () => ({ Box: 'Box' }));
 vi.mock('@/__swaps__/screens/Swap/providers/swap-provider', () => ({
@@ -48,7 +50,7 @@ vi.mock('@/features/solana/data/solanaTokenSearchStore', () => {
   return { useSolanaInputSearchQuery: () => mocks.inputQuery, useSolanaInputTokenSearch: store, useSolanaOutputTokenSearch: store };
 });
 vi.mock('@/features/solana/data/swapSelection', () => ({ selectSolanaSwap: mocks.select }));
-vi.mock('./SolanaSwapTokenRow', () => ({ SolanaSwapTokenRow: 'TokenRow' }));
+vi.mock('@/__swaps__/screens/Swap/components/CoinRow', () => ({ CoinRow: 'TokenRow' }));
 
 const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
 const [jup] = parseSolanaSearchResults({
@@ -113,7 +115,7 @@ it('only offers owned, parsed balances for input searches and masks the entire l
 
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
-    getState: () => ({ getChainsLabel: () => ({ 1: 'Ethereum', 8453: 'Base' }) }),
+    getState: () => ({ getChainsLabel: () => ({ 1: 'Ethereum', 8453: 'Base' }), getSupportedChainIds: () => [1, 8453] }),
   },
 }));
 vi.mock('@/state/assets/userAssets', () => {
@@ -204,6 +206,8 @@ it('restores saved Solana favorites as selectable empty-query outputs and filter
     {
       address: TEST_SWAP_ASSETS.bonk.asset.address,
       chainId: SOLANA_CHAIN_ID,
+      network: 'solana',
+      networks: { [SOLANA_CHAIN_ID]: { address: TEST_SWAP_ASSETS.bonk.asset.address, decimals: 5 } },
       name: 'Bonk',
       symbol: 'BONK',
       decimals: 5,
@@ -233,6 +237,7 @@ it('shows saved EVM output favorites once when also owned and keeps their mainne
       symbol: token.symbol,
       decimals: token.decimals,
       network: 'base',
+      networks: { 8453: { address: token.asset.address, decimals: token.decimals } },
       mainnet_address: mainnetAddress,
     },
   };
@@ -252,4 +257,22 @@ it('shows saved EVM output favorites once when also owned and keeps their mainne
     networks: {},
   });
   expect(useSolanaSwapOptions(true, true).options).toHaveLength(1);
+});
+
+it('expands canonical ETH favorites into supported deployments without showing disabled EVM chains', () => {
+  mocks.evmFavorites = {
+    eth_1: {
+      address: 'eth',
+      chainId: 1,
+      uniqueId: 'eth_1',
+      name: 'Ethereum',
+      symbol: 'ETH',
+      decimals: 18,
+      network: 'mainnet',
+      mainnet_address: 'eth',
+      isNativeAsset: true,
+      networks: { 1: { address: 'eth', decimals: 18 }, 8453: { address: 'eth', decimals: 18 }, 10: { address: 'eth', decimals: 18 } },
+    },
+  };
+  expect(useSolanaSwapOptions(true, true).options.map(token => token.id)).toEqual(['eth_1', 'eth_8453']);
 });

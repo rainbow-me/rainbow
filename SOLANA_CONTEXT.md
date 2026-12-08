@@ -2,6 +2,14 @@
 
 Start here when continuing the Solana project. This is the entry point to the current implementation, decisions, review stack and historical proposals; it is not a replacement for checking current code and PR discussions.
 
+## Current direction — December 8, 2026
+
+Jin explicitly loosened the earlier additive-only production-code constraint. Prefer one shared function/component and update EVM callers when needed; handle actual chain differences inside narrow data/domain functions. Preserve production data and EVM behavior, but do not keep duplicate components or overloads just to avoid production changes. This supersedes older isolation guidance below.
+
+The current stack is #7960 → #7984 → #7985 → #7961 → #7963; wallet #7959 is merged. Shared favorites use one asset-object API and existing persistence. One CoinRow renders EVM and Solana; wallet balance rows share data selection and rendering. Token-search filtering is shared. SDK signing, EVM RAP execution, and provider/worklet adapters remain separate where their contracts differ. See [the boundary audit](docs/solana-review/shared-production-boundaries.md) for what changed and why retained boundaries exist.
+
+Older notes about SOL/USDC/BONK defaults, CoinRowView, SolanaSwapTokenRow and separate favorite overloads are superseded. Default placeholders and the native SOL custom image branch were removed. The shared Notion transaction matrix still records funded cases as Not run; refactor/unit checks do not establish release readiness.
+
 ## Working checkout
 
 The full stack is in `/Users/jin/rainbow_studio/frontend/rainbow-worktrees/solana-review-stack`, on `jin/solana-review-5-swap-flow`. The December 1, 2026 context check observed code revision `71c5eb954199b294c598aec3ff2a635eeaebe464`; this is an orientation snapshot, not a claim that new tests were run at that revision. Verify current HEAD and remote PR heads before working.

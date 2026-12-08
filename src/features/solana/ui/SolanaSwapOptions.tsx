@@ -1,10 +1,10 @@
 import React from 'react';
 
+import { CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
 import { Box } from '@/design-system';
-import { toEvmSwapAsset } from '@/features/solana/data/evmSwapAsset';
+import { toEvmSwapAsset, toSwapFavoriteAsset } from '@/features/solana/data/swapAsset';
 import { selectSolanaSwap } from '@/features/solana/data/swapSelection';
-import { SolanaSwapTokenRow } from '@/features/solana/ui/SolanaSwapTokenRow';
 
 import { useSolanaSwapOptions } from './useSolanaSwapOptions';
 
@@ -15,9 +15,11 @@ export function SolanaSwapOptions({ output }: { output: boolean }) {
   return (
     <Box paddingVertical="10px">
       {options.map(asset => (
-        <SolanaSwapTokenRow
+        <CoinRow
           key={asset.id}
-          token={asset}
+          asset={toSwapFavoriteAsset(asset)}
+          subtitle={`${asset.symbol} · ${asset.network}`}
+          explorerType="token"
           output={output}
           onPress={() => {
             const input = internalSelectedInputAsset.value;

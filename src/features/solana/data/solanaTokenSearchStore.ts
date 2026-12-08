@@ -8,8 +8,8 @@ import { toSearchAssetDeployments } from '@/features/token-search/core/tokenSear
 import { fetchTokenSearch } from '@/features/token-search/data/tokenSearch';
 import { time } from '@/framework/core/utils/time';
 
-import { toEvmSwapAsset } from './evmSwapAsset';
 import { useSolanaBalancesAddress } from './solanaBalancesStore';
+import { toEvmSwapAsset } from './swapAsset';
 
 // EVM input search normalizes case; Solana mint searches must retain the original text.
 export const useSolanaInputSearchQuery = createBaseStore(() => '');

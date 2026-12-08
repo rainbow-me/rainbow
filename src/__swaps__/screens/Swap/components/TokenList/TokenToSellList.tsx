@@ -50,7 +50,7 @@ export const TokenToSellList = () => {
   return shouldMount ? <TokenToSellListComponent /> : null;
 };
 
-const MemoizedCoinRow = memo(CoinRow);
+const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
 
 const TokenToSellListComponent = () => {
   const solanaAddress = useSolanaBalancesAddress();
@@ -104,7 +104,16 @@ const TokenToSellListComponent = () => {
 
   const renderItem = useCallback(
     ({ item: uniqueId }: { item: string }) => {
-      return <MemoizedCoinRow onPress={handleSelectToken} output={false} uniqueIdOrAsset={userAssets.get(uniqueId) || uniqueId} />;
+      const asset = userAssets.get(uniqueId);
+      if (!asset) return null;
+      return (
+        <MemoizedCoinRow
+          asset={asset}
+          onPress={handleSelectToken}
+          subtitle={asset.balance.display}
+          balance={asset.native.balance.display}
+        />
+      );
     },
     [handleSelectToken, userAssets]
   );
