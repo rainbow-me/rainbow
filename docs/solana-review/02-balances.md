@@ -96,3 +96,7 @@ Like EVM, Solana uses `setData` to retain processed balances separately from the
 After restarting, saved balances are available immediately while the store refreshes. A failed refresh preserves them, even after query-cache expiry. The selected account mapping, currency and feature flag still gate display; a successful response replaces the saved balances, including an empty response. The existing EVM storage and fetch paths are unchanged.
 
 Manual restart check (2 minutes): load Solana balances, wait five seconds for the standard storage write, close the app, disable networking, and reopen it. Confirm the same account shows saved tokens; switch accounts or currency and confirm mismatched values are hidden. Restore networking and pull to refresh to confirm updated balances replace the saved values.
+
+## Shared balance row — December 8
+
+EVM and Solana now use one memoized balance-row component. A chain-aware hook selects and formats the source data; inactive EVM lookup is disabled, and the Solana selector returns no value for EVM rows. Membership/editing and rendering remain shared. Solana normal taps still wait for expanded-sheet support; this refactor does not route them into an EVM screen.
