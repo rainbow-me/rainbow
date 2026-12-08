@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { type RainbowToken } from '@/entities/tokens';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, USDC_ADDRESS, WBTC_ADDRESS } from '@/references/constants';
+import { DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, USDC_ADDRESS, WBTC_ADDRESS, WETH_ADDRESS } from '@/references/constants';
 
 import { determineFavoriteAddressAndChain, getFavoriteAssets, getFavorites, toggleFavorite } from './favorites';
 
@@ -13,6 +13,7 @@ type State = { favorites: Record<string, RainbowToken> | undefined };
 const mocks = vi.hoisted(() => ({
   store: undefined as unknown as ReturnType<typeof createBaseStore<State>>,
   fetch: vi.fn(),
+  isTest: true,
   legacy: undefined as State['favorites'],
 }));
 vi.mock('@storesjs/stores', async original => {
@@ -26,7 +27,13 @@ vi.mock('@storesjs/stores', async original => {
     },
   };
 });
-vi.mock('@/env', () => ({ IS_TEST: true, IS_DEV: false, IS_PROD: false }));
+vi.mock('@/env', () => ({
+  get IS_TEST() {
+    return mocks.isTest;
+  },
+  IS_DEV: false,
+  IS_PROD: false,
+}));
 vi.mock('@/analytics', () => ({ analytics: { event: { addFavoriteToken: 'add_favorite_token' }, track: vi.fn() } }));
 vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }));
 vi.mock('@/react-query', () => ({
@@ -71,6 +78,7 @@ const evm: RainbowToken = {
 };
 
 beforeEach(() => {
+  mocks.isTest = true;
   mocks.legacy = undefined;
   mocks.store.setState({ favorites: {} });
   if (!mocks.store.persist) throw new Error('Missing favorites persistence');
@@ -79,7 +87,8 @@ beforeEach(() => {
   mocks.fetch.mockResolvedValue(evm);
 });
 
-it('initializes ETH, WBTC and mainnet USDC as defaults in test mode', async () => {
+it.each([false, true])('adds WETH to initial defaults only when test mode is enabled: %s', async isTest => {
+  mocks.isTest = isTest;
   mocks.store.setState({ favorites: undefined });
   mocks.fetch.mockImplementation(async ({ address }: { address: AddressOrEth }) => ({
     ...evm,
@@ -88,7 +97,7 @@ it('initializes ETH, WBTC and mainnet USDC as defaults in test mode', async () =
   }));
 
   const favorites = await getFavorites();
-  const defaults = [ETH_ADDRESS, WBTC_ADDRESS, USDC_ADDRESS];
+  const defaults = isTest ? [ETH_ADDRESS, WBTC_ADDRESS, USDC_ADDRESS, WETH_ADDRESS] : [ETH_ADDRESS, WBTC_ADDRESS, USDC_ADDRESS];
   expect(mocks.fetch.mock.calls.map(([params]) => params.address)).toEqual(defaults);
   expect(Object.keys(favorites).sort()).toEqual(defaults.map(address => `${address}_1`).sort());
 });
