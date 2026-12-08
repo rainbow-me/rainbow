@@ -5,10 +5,8 @@ import { type SupportedChainId } from '@/features/network/types/supportedChainId
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { openInBrowser } from '@/utils/openInBrowser';
 
-const SOLSCAN = { name: 'Solscan', url: 'https://solscan.io' };
-
 function explorer(chainId: SupportedChainId) {
-  return chainId === SOLANA_CHAIN_ID ? SOLSCAN : useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default;
+  return useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default;
 }
 
 export function getBlockExplorer({ chainId }: { chainId: SupportedChainId }) {
