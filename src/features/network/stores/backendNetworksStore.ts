@@ -16,7 +16,7 @@ import { type SupportedBackendNetwork } from '../types/supportedBackendNetwork';
 import { isEvmChainId, type SupportedChainId } from '../types/supportedChainId';
 import { filterSupportedNetworks, transformBackendNetworksToChains } from '../utils/transformBackendNetworks';
 
-const INITIAL_BACKEND_NETWORKS = buildTimeNetworks.networks as BackendNetwork<SupportedChainId>[];
+const INITIAL_BACKEND_NETWORKS = prepareBackendNetworks(buildTimeNetworks.networks as BackendNetwork<SupportedChainId>[]);
 const DEFAULT_PRIVATE_MEMPOOL_TIMEOUT = time.minutes(2);
 
 export interface BackendNetworksState {
@@ -126,8 +126,9 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
     fetcher: fetchBackendNetworks,
     setData: ({ data, set }) => {
       set(state => {
-        if (isEqual(state.backendNetworks, data.networks)) return state;
-        return { backendNetworks: data.networks };
+        const networks = prepareBackendNetworks(data.networks);
+        if (isEqual(state.backendNetworks, networks)) return state;
+        return { backendNetworks: networks };
       });
     },
     staleTime: time.minutes(30),
@@ -371,7 +372,7 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
     ),
 
     getChainSimulationSupport: (chainId: SupportedChainId) =>
-      getSupportedBackendNetworks(get().backendNetworks).find(network => toChainId(network.id) === chainId)?.enabledServices.simulation,
+      get().backendNetworks.find(network => toChainId(network.id) === chainId)?.enabledServices.simulation,
 
     getChainDefaultRpc: createParameterizedSelector(() => <C extends SupportedChainId>(chainId: C) => {
       const defaultChains = get().getDefaultChains();
@@ -388,6 +389,11 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
 
   {
     partialize: state => ({ backendNetworks: state.backendNetworks }),
+    merge: (persisted, current) => ({
+      ...current,
+      ...persisted,
+      backendNetworks: prepareBackendNetworks(persisted?.backendNetworks ?? current.backendNetworks),
+    }),
     storageKey: 'backendNetworks',
     version: 1,
   }
@@ -441,9 +447,9 @@ function getDefaultPollingInterval(chainId: SupportedChainId): number {
   }
 }
 
-function getSupportedBackendNetworks(networks: BackendNetwork<SupportedChainId>[]): BackendNetwork<SupportedChainId>[] {
-  const withSolana = networks.some(network => network.id === SOLANA_NETWORK.id) ? networks : [...networks, SOLANA_NETWORK];
-  return filterSupportedNetworks(withSolana);
+function prepareBackendNetworks(networks: BackendNetwork<SupportedChainId>[]): BackendNetwork<SupportedChainId>[] {
+  const supported = filterSupportedNetworks(networks);
+  return supported.some(network => network.id === SOLANA_NETWORK.id) ? supported : [...supported, SOLANA_NETWORK];
 }
 
 let lastNetworkSource: BackendNetwork<SupportedChainId>[] | undefined;
@@ -451,8 +457,7 @@ let networkViews: { networks: BackendNetwork<SupportedChainId>[]; chains: Suppor
 
 function getNetworkViews(source: BackendNetwork<SupportedChainId>[]) {
   if (lastNetworkSource !== source) {
-    const networks = getSupportedBackendNetworks(source);
-    networkViews = { networks, chains: transformBackendNetworksToChains(networks) };
+    networkViews = { networks: source, chains: transformBackendNetworksToChains(source) };
     lastNetworkSource = source;
   }
   return networkViews;
