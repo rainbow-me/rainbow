@@ -55,10 +55,10 @@ Key non-obvious directories:
 
 - Reuse existing EVM behavior and presentation wherever possible. Keep changes minimal and as needed; agree explicitly with the user before introducing Solana-specific behavior.
 
-- Minimize disruption to existing production paths. Prefer additive modules and entry points; do not require deleting or refactoring existing implementations to enable Solana work.
-- Build new wallet and key-derivation abstractions that callers can opt into. Solana development can use them immediately while existing production callers retain their current paths.
-- Keep Solana development behind the existing Solana feature flag and independent of production callers adopting the new abstractions.
-- Upgrade production callers gradually in separate, narrowly scoped changes. Keep behavior-preserving adoption separate from new Solana behavior.
+- Prefer one production function or component for shared EVM/Solana behavior. Update existing production callers when that removes duplication; do not retain parallel paths or overloads solely to avoid touching EVM code.
+- Put actual chain differences in narrow data, formatting, storage, signing and execution functions. Components should consume shared contracts; retain a provider/worklet adapter only for a demonstrated state or lifecycle difference.
+- Preserve production data and verify existing EVM behavior alongside Solana. Keep feature activation behind the Solana flag; shared code improvements need not be opt-in.
+- Explain consequential behavior changes and propagate shared contracts through all callers and the review stack. Protocol-specific signing and security protections remain explicit.
 
 ## PR scope
 

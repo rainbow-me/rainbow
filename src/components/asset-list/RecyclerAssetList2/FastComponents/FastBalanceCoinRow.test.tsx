@@ -83,12 +83,12 @@ beforeEach(() => {
   state.navigate.mockReset();
   state.toggle.mockReset();
 });
-it('renders Solana through the shared row with numeric chain ID and balance fallbacks without reading the EVM store', () => {
+it('renders Solana through the shared row with numeric chain ID and balance fallbacks with EVM lookup disabled', () => {
   const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
   expect(row.find(item => item.type === 'Icon')?.props).toMatchObject({ chainId: SOLANA_CHAIN_ID, symbol: 'USDC', icon: balance.iconUrl });
   expect(row.filter(item => item.type === 'LiveText').map(item => item.props.fallback)).toEqual(['USD 2', '0.00%']);
   expect(row.some(item => item.type === 'Text' && item.props.children === '2 USDC')).toBe(true);
-  expect(state.evmReads).not.toHaveBeenCalled();
+  expect(state.evmReads).toHaveBeenCalledWith(undefined, 'USD');
 });
 it('renders a missing Solana symbol as empty text, like EVM balance formatting', () => {
   state.balances = [{ ...balance, name: undefined, symbol: undefined }];
