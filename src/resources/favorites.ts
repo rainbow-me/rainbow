@@ -15,14 +15,14 @@ import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
 import { logger, RainbowError } from '@/logger';
 import { createQueryKey, queryClient } from '@/react-query';
-import { DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS, WETH_ADDRESS } from '@/references/constants';
+import { ETH_ADDRESS, WBTC_ADDRESS, WETH_ADDRESS } from '@/references/constants';
 import promiseUtils from '@/utils/promise';
 
 import { externalTokenQueryKey, fetchExternalToken } from './assets/externalAssetsQuery';
 
 export const favoritesQueryKey = createQueryKey('favorites', {}, { persisterVersion: 4 });
 
-const DEFAULT_FAVORITES: AddressOrEth[] = [DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS];
+const DEFAULT_FAVORITES: AddressOrEth[] = [ETH_ADDRESS, WBTC_ADDRESS];
 
 type Favorites = Record<UniqueId, RainbowToken>;
 
