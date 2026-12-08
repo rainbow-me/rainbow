@@ -78,7 +78,7 @@ function TransactionCards({ request, currency, insufficientBalance }: Props<Sign
         chainId={request.chainId}
         expandedCardBottomInset={TRANSACTION_BOTTOM_INSET}
         status={visibleStatus}
-        nativeSymbol={request.nativeCurrency.symbol}
+        nativeSymbol={request.nativeAsset.symbol}
         failed={failed}
       >
         {visibleStatus === 'result'

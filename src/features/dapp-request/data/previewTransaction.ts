@@ -9,7 +9,7 @@ export type TransactionPreviewRequest = {
   address: string;
   chainId: ChainId;
   transaction?: Record<string, unknown>;
-  nativeCurrency: BackendNetwork['nativeAsset'];
+  nativeAsset: BackendNetwork['nativeAsset'];
   rpcUrl: string;
 };
 
@@ -28,13 +28,13 @@ export async function previewTransaction(
   onRevealDeadline: (preview: TransactionPreview) => void,
   signal?: AbortSignal
 ): Promise<TransactionPreview> {
-  const { chainId, nativeCurrency, rpcUrl } = request;
+  const { chainId, nativeAsset, rpcUrl } = request;
   const transaction = getSimulationTransaction(request.transaction, request.address, chainId);
   const enrichment = new AbortController();
   const assets = new SimulationAssets({
     account: transaction.from,
     chainId,
-    native: nativeCurrency,
+    native: nativeAsset,
     currency,
     prepareIcon,
     signal: enrichment.signal,
@@ -47,7 +47,7 @@ export async function previewTransaction(
   try {
     const result = await simulateTransaction({
       transaction,
-      nativeCurrency,
+      nativeAsset,
       rpcUrl,
       signal,
       onAssetsDiscovered(discovered) {

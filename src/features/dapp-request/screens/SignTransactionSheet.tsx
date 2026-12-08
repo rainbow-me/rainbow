@@ -29,7 +29,7 @@ import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import { useCalculateGasLimit } from '@/features/gas/hooks/useCalculateGasLimit';
 import useGas from '@/features/gas/hooks/useGas';
 import { ChainImage } from '@/features/network/components/ChainImage';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { backendNetworksActions, useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId, type Network } from '@/features/network/types/backendNetworks';
 import { loadWallet } from '@/features/wallet/data/loadWallet';
 import { TransactionScanResultType } from '@/graphql/__generated__/metadataPOST';
@@ -113,7 +113,7 @@ function SigningRequest() {
 
   const isMessageRequest = isMessageMethod(transactionDetails.payload.method);
   const provider = getProvider({ chainId });
-  const nativeAsset = useBackendNetworksStore.getState().getChainsNativeAsset()[chainId];
+  const nativeAsset = backendNetworksActions.getNativeAsset(chainId);
 
   const label = useForegroundColor('label');
   const surfacePrimary = useBackgroundColor('surfacePrimary');
@@ -169,7 +169,7 @@ function SigningRequest() {
 
     const raw: unknown = transactionDetails.payload.params?.[0];
     const transaction = isRecordLike(raw) && !Array.isArray(raw) ? raw : undefined;
-    return { ...preview, transaction, nativeCurrency: nativeAsset };
+    return { ...preview, transaction, nativeAsset };
   }, [addressToUse, chainId, isMessageRequest, message, nativeAsset, provider.connection.url, transactionDetails]);
   const warning = useSigningWarning(simulationRequest, currency);
 
