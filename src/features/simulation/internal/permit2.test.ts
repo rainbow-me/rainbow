@@ -5,6 +5,7 @@ import { effects, event, spender, token, wallet, word } from '../__fixtures__/wa
 import type { Effect } from '../types';
 import { collectWalletActivity, getDiscoveredAssets, type EventLog } from './transactionLogs';
 
+const ether = { symbol: 'ETH', decimals: 18 };
 const hub = '0x000000000022d473030f116ddee9f6b43ac78ba3';
 const zkHub = '0x0000000000225e31D15943971F47aD3022F714Fa';
 const approval = 'Approval(address,address,address,uint160,uint48)';
@@ -33,12 +34,14 @@ describe('Permit2 permission slots', () => {
       event(zkHub, lockdown, [wallet], encodeAbiParameters([{ type: 'address' }, { type: 'address' }], [token, spender])),
     ];
     for (const log of events) {
-      const activity = collectWalletActivity([log], wallet, 324);
+      const activity = collectWalletActivity([log], { from: wallet, chainId: 324 }, ether);
       expect(getDiscoveredAssets(activity).tokens).toEqual([{ address: token, balanceMayChange: false }]);
     }
-    expect(collectWalletActivity(events, wallet, 1).tokens).toEqual([]);
-    expect(collectWalletActivity(events, spender, 324).tokens).toEqual([]);
-    expect(getDiscoveredAssets(collectWalletActivity([grant], wallet, 1337)).tokens).toEqual([{ address: token, balanceMayChange: false }]);
+    expect(collectWalletActivity(events, { from: wallet, chainId: 1 }, ether).tokens).toEqual([]);
+    expect(collectWalletActivity(events, { from: spender, chainId: 324 }, ether).tokens).toEqual([]);
+    expect(getDiscoveredAssets(collectWalletActivity([grant], { from: wallet, chainId: 1337 }, ether)).tokens).toEqual([
+      { address: token, balanceMayChange: false },
+    ]);
   });
 
   it.each([

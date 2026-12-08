@@ -5,7 +5,13 @@ import type { TransactionRequest } from 'ox/TransactionRequest';
 /** An unsigned EVM transaction on the signing account’s selected chain. */
 export type SimulationTransaction = TransactionRequest & { chainId: number; from: Address };
 
-export type NativeCurrency = { symbol: string; decimals: number };
+/** Native balance amounts use these decimals; ERC-20 allowances use the contract’s own decimals. */
+export type NativeAsset = {
+  symbol: string;
+  decimals: number;
+  /** ERC-20 interface to the native balance, not a wrapped token. */
+  erc20Address?: Address;
+};
 
 type AssetByKind = {
   native: { kind: 'native'; label: string };

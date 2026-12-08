@@ -9,7 +9,7 @@ import type { SimulationTransaction } from './types';
 
 const rpcUrl = process.env.SIMULATION_GETH_RPC_URL ?? '';
 const wallet = '0x0000000000000000000000000000000000000011';
-const nativeCurrency = { symbol: 'ETH', decimals: 18 };
+const nativeAsset = { symbol: 'ETH', decimals: 18 };
 const fetchFromNode = globalThis.fetch;
 
 const constructor = { abi: parseAbi(['constructor(bool refuse)']), bytecode: constructorMintBytecode } as const;
@@ -32,7 +32,7 @@ describe.skipIf(!rpcUrl)('simulation on a fork-free Geth', () => {
       return fetchFromNode(request);
     });
 
-    const result = await simulateTransaction({ transaction: mint, rpcUrl, nativeCurrency });
+    const result = await simulateTransaction({ transaction: mint, rpcUrl, nativeAsset });
 
     expect(result).toMatchObject({
       status: 'success',
@@ -66,7 +66,7 @@ describe.skipIf(!rpcUrl)('simulation on a fork-free Geth', () => {
   });
 
   it('returns the constructor’s revert data without effects', async () => {
-    const result = await simulateTransaction({ transaction: refusedMint, rpcUrl, nativeCurrency });
+    const result = await simulateTransaction({ transaction: refusedMint, rpcUrl, nativeAsset });
 
     expect(result).toMatchObject({ status: 'reverted', data: toFunctionSelector('MintRefused()') });
     expect(result).not.toHaveProperty('effects');
@@ -81,7 +81,7 @@ describe.skipIf(!rpcUrl)('simulation on a fork-free Geth', () => {
       });
     }
 
-    await expect(simulateTransaction({ transaction: mint, rpcUrl, nativeCurrency, onAssetsDiscovered: failReplay })).rejects.toThrow(
+    await expect(simulateTransaction({ transaction: mint, rpcUrl, nativeAsset, onAssetsDiscovered: failReplay })).rejects.toThrow(
       'Transaction reverted during simulation measurement'
     );
   });

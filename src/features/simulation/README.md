@@ -4,7 +4,7 @@
 
 ## API
 
-Pass an unsigned Ox transaction request with the signing wallet as `from`, along with the RPC URL and native currency for its `chainId`. This call previews a 1 ETH deposit into WETH:
+Pass an unsigned Ox transaction request with the signing wallet as `from`, along with the RPC URL and native asset for its `chainId`. This call previews a 1 ETH deposit into WETH:
 
 ```ts
 import * as AbiFunction from 'ox/AbiFunction';
@@ -14,7 +14,7 @@ import { simulateTransaction } from '@/features/simulation/simulation';
 const result = await simulateTransaction({
   transaction: { chainId, from: wallet, to: weth, data: AbiFunction.getSelector('deposit()'), value: 10n ** 18n },
   rpcUrl,
-  nativeCurrency: { symbol: 'ETH', decimals: 18 },
+  nativeAsset: { symbol: 'ETH', decimals: 18 },
   onAssetsDiscovered: prefetchMetadata,
   signal,
 });
@@ -54,17 +54,19 @@ Approval effects report the **resulting permission**:
 
 ## Discovery and measurement
 
-The engine pins the latest block by hash and simulates the transaction with native transfer tracing enabled. It nets native transfers from the trace and ERC-721 transfers from ordered events. For ERC-20 and ERC-1155 balances, events identify which balances to inspect; the amounts come from comparing balances before and after execution, not from event arguments. A token balance or permission that no matching event identifies is not read.
+The engine pins the latest block by hash and simulates the transaction with native transfer tracing enabled. The RPC trace and protocol transfer events can report the same native movement. When the protocol reports movement for the wallet, the engine uses its net amount instead of the trace. ERC-721 transfers are netted in event order. For ERC-20 and ERC-1155 balances, events identify which balances to inspect; the amounts come from comparing balances before and after execution, not from event arguments. A token balance or permission that no matching event identifies is not read.
 
 | Wallet activity   | What identifies it                                           | What determines the effect                                       |
 | ----------------- | ------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Native transfer   | Native transfer trace                                        | Net value sent or received                                       |
+| Native transfer   | Protocol transfer events or RPC trace                        | Net value sent or received                                       |
 | ERC-20 balance    | `Transfer`, WETH-style `Deposit` or `Withdrawal`             | Change in `balanceOf(wallet)`                                    |
 | ERC-721 transfer  | `Transfer` with an indexed token ID                          | Net movement of that ID in the transfer events                   |
 | ERC-1155 balance  | `TransferSingle` or `TransferBatch`                          | Change in `balanceOf(wallet, id)`                                |
 | ERC-20 allowance  | `Approval`, including from an onchain `permit`               | Change in `allowance(owner, spender)`                            |
 | NFT approval      | `Approval` or `ApprovalForAll`                               | Final `getApproved(id)` or `isApprovedForAll(owner, operator)`   |
 | Permit2 allowance | `Approval`, `Permit`, or `Lockdown` at the candidate address | Change in `allowance(owner, token, spender)` (amount and expiry) |
+
+Set `nativeAsset.erc20Address` when an ERC-20 contract shares the native balance. Its transfers count toward the native balance only; its allowances use the contract’s decimals. If native funds move through that interface without a protocol transfer event for the wallet, the native balance change is unavailable: the RPC trace may omit that movement.
 
 [Discovery](./internal/transactionLogs.ts) processes ERC-721 events in order because a transfer clears any preceding individual approval for that token ID.
 
