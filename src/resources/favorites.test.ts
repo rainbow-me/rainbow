@@ -4,8 +4,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { type RainbowToken } from '@/entities/tokens';
+import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS } from '@/references/constants';
+import { DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, USDC_ADDRESS, WBTC_ADDRESS } from '@/references/constants';
 
 import { determineFavoriteAddressAndChain, getFavoriteAssets, getFavorites, toggleFavorite } from './favorites';
 
@@ -79,23 +80,37 @@ beforeEach(() => {
   mocks.fetch.mockResolvedValue(evm);
 });
 
-it('initializes only ETH and WBTC as defaults in test mode', async () => {
+it('initializes ETH, WBTC, mainnet USDC and native SOL on their respective chains', async () => {
   mocks.store.setState({ favorites: undefined });
-  mocks.fetch.mockImplementation(async ({ address }: { address: AddressOrEth }) => ({
+  mocks.fetch.mockImplementation(async ({ address, chainId }) => ({
     ...evm,
     address,
-    networks: { 1: { address, decimals: 18 } },
+    chainId,
+    isNativeAsset: address === NATIVE_SOL_ADDRESS || address === ETH_ADDRESS,
+    networks: { [chainId]: { address, decimals: chainId === SOLANA_CHAIN_ID ? 9 : 18 } },
   }));
 
   const favorites = await getFavorites();
-  const defaults = [ETH_ADDRESS, WBTC_ADDRESS];
-  expect(mocks.fetch.mock.calls.map(([params]) => params.address)).toEqual(defaults);
-  expect(Object.keys(favorites).sort()).toEqual(defaults.map(address => `${address}_1`).sort());
+  expect(mocks.fetch.mock.calls.map(([params]) => [params.address, params.chainId])).toEqual([
+    [ETH_ADDRESS, 1],
+    [WBTC_ADDRESS, 1],
+    [USDC_ADDRESS, 1],
+    [NATIVE_SOL_ADDRESS, SOLANA_CHAIN_ID],
+  ]);
+  expect(Object.keys(favorites).sort()).toEqual(
+    [`${ETH_ADDRESS}_1`, `${WBTC_ADDRESS}_1`, `${USDC_ADDRESS}_1`, `${NATIVE_SOL_ADDRESS}_${SOLANA_CHAIN_ID}`].sort()
+  );
+  expect(favorites[`${NATIVE_SOL_ADDRESS}_${SOLANA_CHAIN_ID}`]).toMatchObject({
+    address: NATIVE_SOL_ADDRESS,
+    chainId: SOLANA_CHAIN_ID,
+    network: 'solana',
+    isNativeAsset: true,
+  });
 });
 
 it('retains existing DAI and SOCKS favorites when refreshing', async () => {
   const favorites = Object.fromEntries(
-    [DAI_ADDRESS, SOCKS_ADDRESS].map(address => {
+    ([DAI_ADDRESS, SOCKS_ADDRESS] as const).map(address => {
       const uniqueId = `${address}_1`;
       return [uniqueId, { ...evm, address, uniqueId, networks: { 1: { address, decimals: 18 } } }];
     })
