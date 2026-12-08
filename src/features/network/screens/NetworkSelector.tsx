@@ -27,7 +27,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { triggerHaptics } from 'react-native-turbo-haptics';
-import { type Chain } from 'viem/chains';
 
 import { AnimatedTextIcon } from '@/components/AnimatedComponents/AnimatedTextIcon';
 import { SPRING_CONFIGS, TIMING_CONFIGS } from '@/components/animations/animationConfigs';
@@ -68,6 +67,9 @@ import {
   shouldShowCustomizeNetworksBanner,
 } from '../stores/networkSwitcherStore';
 import { ChainId } from '../types/backendNetworks';
+import { type SupportedBackendNetwork } from '../types/supportedBackendNetwork';
+import { isEvmChainId } from '../types/supportedChainId';
+import { isEvmNetwork } from '../utils/evmNetwork';
 
 type RouteParams = RouteProp<RootStackParamList, 'NetworkSelector'>['params'];
 
@@ -614,7 +616,7 @@ function getInitialNetworksState({
   hasMastheadButton: boolean | undefined;
 }): Record<Section.pinned | Section.unpinned, ChainId[]> {
   let initialPinned = networkSwitcherStore.getState().pinnedNetworks;
-  const sortedSupportedChainIds = useBackendNetworksStore.getState().getSortedSupportedChainIds();
+  const sortedSupportedChainIds = useBackendNetworksStore.getState().getSortedSupportedChainIds().filter(isEvmChainId);
   let initialUnpinned = sortedSupportedChainIds.filter(chainId => !initialPinned.includes(chainId));
 
   if (allowedNetworks) {
@@ -651,7 +653,7 @@ function getInitialNetworksState({
 type NetworksGridProps = NetworkSwitcherProps & {
   canSelect: boolean;
   expanded: SharedValue<boolean>;
-  chains: Chain[];
+  chains: SupportedBackendNetwork<ChainId>[];
   onSelectNetwork: (chainId: ChainId) => void;
 };
 
@@ -872,7 +874,7 @@ function NetworksGrid({
 
 type NetworkSearchGridProps = {
   selected: SelectedNetwork;
-  chains: Chain[];
+  chains: SupportedBackendNetwork<ChainId>[];
   onSelectNetwork: (chainId: ChainId) => void;
 };
 
@@ -1013,7 +1015,7 @@ export function NetworkSelector() {
   const searchBarInputRef = useRef<TextInput>(null);
 
   const chains = useMemo(() => {
-    const allSupportedChains = useBackendNetworksStore.getState().getSupportedChains();
+    const allSupportedChains = useBackendNetworksStore.getState().getSupportedChains().filter(isEvmNetwork);
     return allowedNetworks ? allSupportedChains.filter(chain => allowedNetworks.includes(chain.id)) : allSupportedChains;
   }, [allowedNetworks]);
 
