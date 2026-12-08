@@ -17,6 +17,7 @@ import { opacity } from '@/design-system/utils/opacity';
 import { ChainImage } from '@/features/network/components/ChainImage';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import styled from '@/framework/ui/styled-thing';
 import { isValidHex } from '@/handlers/web3';
 import { changeConnectionMenuItems } from '@/helpers/walletConnectNetworks';
@@ -79,7 +80,7 @@ export function WalletConnectV2ListItem({ session, reload }: { session: SessionT
     () =>
       chains
         ?.map(chain => parseInt(chain.split(':')[1]))
-        ?.filter(chainId => useBackendNetworksStore.getState().getSupportedChainIds().includes(chainId)) ?? [],
+        ?.filter(chainId => useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId).includes(chainId)) ?? [],
     [chains]
   );
 

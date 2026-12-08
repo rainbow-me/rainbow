@@ -1,20 +1,24 @@
 import { createQueryStore, createStoreActions } from '@storesjs/stores';
 import isEqual from 'react-fast-compare';
 import type { Address } from 'viem';
-import { arc, type Chain } from 'viem/chains';
+import { arc } from 'viem/chains';
 
 import { IS_TEST } from '@/env';
 import { GasSpeed } from '@/features/gas/types/gasSpeed';
+import { type SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
 import { useConnectedToAnvilStore } from '@/state/connectedToAnvil';
 import globalColors from '@/styles/colors';
 
 import { fetchBackendNetworks, type BackendNetworksResponse } from '../api/fetchBackendNetworks';
 import buildTimeNetworks from '../constants/networks.json';
+import { SOLANA_NETWORK } from '../constants/solanaNetwork';
 import { chainAnvil, chainAnvilOptimism, ChainId, type BackendNetwork, type BackendNetworkServices } from '../types/backendNetworks';
+import { type SupportedBackendNetwork } from '../types/supportedBackendNetwork';
+import { isEvmChainId, type SupportedChainId } from '../types/supportedChainId';
 import { filterSupportedNetworks, transformBackendNetworksToChains } from '../utils/transformBackendNetworks';
 
-const INITIAL_BACKEND_NETWORKS = buildTimeNetworks.networks as BackendNetwork[];
+const INITIAL_BACKEND_NETWORKS = buildTimeNetworks.networks as BackendNetwork<SupportedChainId>[];
 const DEFAULT_PRIVATE_MEMPOOL_TIMEOUT = time.minutes(2);
 
 const NATIVE_ASSET_ERC20_ADDRESSES = {
@@ -22,64 +26,65 @@ const NATIVE_ASSET_ERC20_ADDRESSES = {
 } satisfies Partial<Record<ChainId, Address>>;
 
 export interface BackendNetworksState {
-  backendChains: Chain[];
-  backendNetworks: BackendNetwork[];
+  backendNetworks: BackendNetwork<SupportedChainId>[];
 
-  getSupportedChains: () => Chain[];
-  getSortedSupportedChainIds: () => number[];
+  getSupportedChains: () => SupportedBackendNetwork[];
+  getSortedSupportedChainIds: () => SupportedChainId[];
 
-  getDefaultChains: () => Record<ChainId, Chain>;
-  getSupportedChainIds: () => ChainId[];
-  getSupportedMainnetChains: () => Chain[];
-  getSupportedMainnetChainIds: () => ChainId[];
-  getNeedsL1SecurityFeeChains: () => ChainId[];
-  getChainsNativeAsset: () => Record<ChainId, BackendNetwork['nativeAsset']>;
+  getDefaultChains: () => { [C in SupportedChainId]: SupportedBackendNetwork<C> };
+  getSupportedChainIds: () => SupportedChainId[];
+  getSupportedMainnetChains: () => SupportedBackendNetwork[];
+  getSupportedMainnetChainIds: () => SupportedChainId[];
+  getNeedsL1SecurityFeeChains: () => SupportedChainId[];
+  getChainsNativeAsset: () => { [C in SupportedChainId]: BackendNetwork<C>['nativeAsset'] };
   getNativeAsset: (chainId: ChainId) => BackendNetwork['nativeAsset'];
-  getChainsLabel: () => Record<ChainId, string>;
-  getChainsPrivateMempoolTimeout: () => Record<ChainId, number>;
-  getChainsName: () => Record<ChainId, string>;
-  getChainsBadge: () => Record<ChainId, string>;
-  getChainsIdByName: () => Record<string, ChainId>;
+  getChainsLabel: () => Record<SupportedChainId, string>;
+  getChainsPrivateMempoolTimeout: () => Record<SupportedChainId, number>;
+  getChainsName: () => Record<SupportedChainId, string>;
+  getChainsBadge: () => Record<SupportedChainId, string>;
+  getChainsIdByName: () => Record<string, SupportedChainId>;
 
-  getColorsForChainId: (chainId: ChainId, isDarkMode: boolean) => string;
+  getColorsForChainId: (chainId: SupportedChainId, isDarkMode: boolean) => string;
 
-  getChainsGasSpeeds: () => Record<ChainId, GasSpeed[]>;
-  getChainsPollingInterval: () => Record<ChainId, number>;
+  getChainsGasSpeeds: () => Record<SupportedChainId, GasSpeed[]>;
+  getChainsPollingInterval: () => Record<SupportedChainId, number>;
 
-  filterChainIdsByService: (servicePath: (services: BackendNetworkServices) => boolean) => ChainId[];
+  filterChainIdsByService: (servicePath: (services: BackendNetworkServices) => boolean) => SupportedChainId[];
 
-  getMeteorologySupportedChainIds: () => ChainId[];
-  getSwapSupportedChainIds: () => ChainId[];
-  getSwapExactOutputSupportedChainIds: () => ChainId[];
-  getBridgeExactOutputSupportedChainIds: () => ChainId[];
-  getNotificationsSupportedChainIds: () => ChainId[];
-  getApprovalsSupportedChainIds: () => ChainId[];
-  getTransactionsSupportedChainIds: () => ChainId[];
-  getSupportedAssetsChainIds: () => ChainId[];
-  getSupportedPositionsChainIds: () => ChainId[];
-  getTokenSearchSupportedChainIds: () => ChainId[];
-  getNftSupportedChainIds: () => ChainId[];
-  getFlashbotsSupportedChainIds: () => ChainId[];
-  getTokenLauncherSupportedChainIds: () => ChainId[];
-  getInteractionsWithSupportedChainIds: () => ChainId[];
-  getShouldDefaultToFastGasChainIds: () => ChainId[];
-  getSponsorshipEligibleChainIds: () => ChainId[];
+  getMeteorologySupportedChainIds: () => SupportedChainId[];
+  getSwapSupportedChainIds: () => SupportedChainId[];
+  getSwapExactOutputSupportedChainIds: () => SupportedChainId[];
+  getBridgeExactOutputSupportedChainIds: () => SupportedChainId[];
+  getNotificationsSupportedChainIds: () => SupportedChainId[];
+  getApprovalsSupportedChainIds: () => SupportedChainId[];
+  getTransactionsSupportedChainIds: () => SupportedChainId[];
+  getSupportedAssetsChainIds: () => SupportedChainId[];
+  getSupportedPositionsChainIds: () => SupportedChainId[];
+  getTokenSearchSupportedChainIds: () => SupportedChainId[];
+  getNftSupportedChainIds: () => SupportedChainId[];
+  getFlashbotsSupportedChainIds: () => SupportedChainId[];
+  getTokenLauncherSupportedChainIds: () => SupportedChainId[];
+  getInteractionsWithSupportedChainIds: () => SupportedChainId[];
+  getShouldDefaultToFastGasChainIds: () => SupportedChainId[];
+  getSponsorshipEligibleChainIds: () => SupportedChainId[];
 
-  getChainGasUnits: (chainId?: ChainId) => BackendNetwork['gasUnits'];
-  getChainSimulationSupport: (chainId: ChainId) => BackendNetworkServices['simulation'];
-  getChainDefaultRpc: (chainId: ChainId) => string;
-  disableSponsorshipUntilNextFetch: (chainId: ChainId) => void;
-  isSponsorshipEligible: (chainId: ChainId) => boolean;
+  getChainGasUnits: <C extends SupportedChainId = ChainId>(chainId?: C) => BackendNetwork<C>['gasUnits'];
+  getChainSimulationSupport: (chainId: SupportedChainId) => BackendNetworkServices['simulation'];
+  getChainDefaultRpc: <C extends SupportedChainId>(chainId: C) => C extends typeof SOLANA_CHAIN_ID ? string | undefined : string;
+  disableSponsorshipUntilNextFetch: (chainId: SupportedChainId) => void;
+  isSponsorshipEligible: (chainId: SupportedChainId) => boolean;
 }
 
-function createSelector<T>(selectorFn: (networks: BackendNetwork[], transformed: Chain[]) => T): () => T {
+function createSelector<T>(
+  selectorFn: (networks: BackendNetwork<SupportedChainId>[], transformed: SupportedBackendNetwork[]) => T
+): () => T {
   const uninitialized = Symbol();
   let cachedResult: T | typeof uninitialized = uninitialized;
-  let memoizedFn: ((networks: BackendNetwork[], transformed: Chain[]) => T) | null = null;
-  let lastNetworks: BackendNetwork[] | null = null;
+  let memoizedFn: ((networks: BackendNetwork<SupportedChainId>[], transformed: SupportedBackendNetwork[]) => T) | null = null;
+  let lastNetworks: BackendNetwork<SupportedChainId>[] | null = null;
 
   return () => {
-    const { backendChains, backendNetworks } = useBackendNetworksStore.getState();
+    const { backendNetworks } = useBackendNetworksStore.getState();
 
     if (cachedResult !== uninitialized && lastNetworks === backendNetworks) {
       return cachedResult;
@@ -88,22 +93,23 @@ function createSelector<T>(selectorFn: (networks: BackendNetwork[], transformed:
     if (lastNetworks !== backendNetworks) lastNetworks = backendNetworks;
     if (!memoizedFn) memoizedFn = selectorFn;
 
-    cachedResult = memoizedFn(backendNetworks, backendChains);
+    const { networks, chains } = getNetworkViews(backendNetworks);
+    cachedResult = memoizedFn(networks, chains);
     return cachedResult;
   };
 }
 
 function createParameterizedSelector<T, Args extends unknown[]>(
-  selectorFn: (networks: BackendNetwork[], transformed: Chain[]) => (...args: Args) => T
+  selectorFn: (networks: BackendNetwork<SupportedChainId>[], transformed: SupportedBackendNetwork[]) => (...args: Args) => T
 ): (...args: Args) => T {
   const uninitialized = Symbol();
   let cachedResult: T | typeof uninitialized = uninitialized;
   let lastArgs: Args | null = null;
   let memoizedFn: ((...args: Args) => T) | null = null;
-  let lastNetworks: BackendNetwork[] | null = null;
+  let lastNetworks: BackendNetwork<SupportedChainId>[] | null = null;
 
   return (...args: Args) => {
-    const { backendChains, backendNetworks } = useBackendNetworksStore.getState();
+    const { backendNetworks } = useBackendNetworksStore.getState();
     const argsChanged = !lastArgs || args.length !== lastArgs.length || args.some((arg, i) => arg !== lastArgs?.[i]);
 
     if (cachedResult !== uninitialized && lastNetworks === backendNetworks && !argsChanged) {
@@ -112,7 +118,8 @@ function createParameterizedSelector<T, Args extends unknown[]>(
 
     if (!memoizedFn || lastNetworks !== backendNetworks) {
       lastNetworks = backendNetworks;
-      memoizedFn = selectorFn(backendNetworks, backendChains);
+      const { networks, chains } = getNetworkViews(backendNetworks);
+      memoizedFn = selectorFn(networks, chains);
     }
 
     lastArgs = args;
@@ -126,20 +133,15 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
     fetcher: fetchBackendNetworks,
     setData: ({ data, set }) => {
       set(state => {
-        const filteredNetworks = filterSupportedNetworks(data.networks);
-        if (isEqual(state.backendNetworks, filteredNetworks)) return state;
-        return {
-          backendChains: transformBackendNetworksToChains(filteredNetworks),
-          backendNetworks: filteredNetworks,
-        };
+        if (isEqual(state.backendNetworks, data.networks)) return state;
+        return { backendNetworks: data.networks };
       });
     },
     staleTime: time.minutes(30),
   },
 
   (set, get) => ({
-    backendChains: transformBackendNetworksToChains(filterSupportedNetworks(INITIAL_BACKEND_NETWORKS)),
-    backendNetworks: filterSupportedNetworks(INITIAL_BACKEND_NETWORKS),
+    backendNetworks: INITIAL_BACKEND_NETWORKS,
 
     getSupportedChains: createSelector((_, transformed) => {
       return IS_TEST ? [...transformed, chainAnvil, chainAnvilOptimism] : transformed;
@@ -154,10 +156,10 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
       const allChains = IS_TEST ? [...transformed, chainAnvil, chainAnvilOptimism] : transformed;
       return allChains.reduce(
         (acc, chain) => {
-          acc[chain.id] = chain;
+          Object.assign(acc, { [chain.id]: chain });
           return acc;
         },
-        {} as Record<ChainId, Chain>
+        {} as { [C in SupportedChainId]: SupportedBackendNetwork<C> }
       );
     }),
 
@@ -178,22 +180,22 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
 
     getNeedsL1SecurityFeeChains: createSelector(networks =>
       networks
-        .filter((backendNetwork: BackendNetwork) => backendNetwork.opStack)
-        .map((backendNetwork: BackendNetwork) => toChainId(backendNetwork.id))
+        .filter((backendNetwork: BackendNetwork<SupportedChainId>) => backendNetwork.opStack)
+        .map((backendNetwork: BackendNetwork<SupportedChainId>) => toChainId(backendNetwork.id))
     ),
 
     getChainsNativeAsset: createSelector(networks => {
-      const addresses: Partial<Record<ChainId, Address>> = NATIVE_ASSET_ERC20_ADDRESSES;
+      const addresses: Partial<Record<SupportedChainId, Address>> = NATIVE_ASSET_ERC20_ADDRESSES;
 
       return networks.reduce(
         (assets, { id, nativeAsset }) => {
           const chainId = toChainId(id);
           const erc20Address = addresses[chainId];
 
-          assets[chainId] = erc20Address && !nativeAsset.erc20Address ? { ...nativeAsset, erc20Address } : nativeAsset;
+          Object.assign(assets, { [chainId]: erc20Address && !nativeAsset.erc20Address ? { ...nativeAsset, erc20Address } : nativeAsset });
           return assets;
         },
-        {} as Record<ChainId, BackendNetwork['nativeAsset']>
+        {} as { [C in SupportedChainId]: BackendNetwork<C>['nativeAsset'] }
       );
     }),
 
@@ -205,7 +207,7 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
           acc[toChainId(backendNetwork.id)] = backendNetwork.label;
           return acc;
         },
-        {} as Record<ChainId, string>
+        {} as Record<SupportedChainId, string>
       )
     ),
 
@@ -215,7 +217,7 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
           acc[toChainId(backendNetwork.id)] = backendNetwork.privateMempoolTimeout || DEFAULT_PRIVATE_MEMPOOL_TIMEOUT;
           return acc;
         },
-        {} as Record<ChainId, number>
+        {} as Record<SupportedChainId, number>
       )
     ),
 
@@ -225,7 +227,7 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
           acc[toChainId(backendNetwork.id)] = backendNetwork.name;
           return acc;
         },
-        {} as Record<ChainId, string>
+        {} as Record<SupportedChainId, string>
       )
     ),
 
@@ -235,7 +237,7 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
           acc[toChainId(backendNetwork.id)] = backendNetwork.icons.badgeURL;
           return acc;
         },
-        {} as Record<ChainId, string>
+        {} as Record<SupportedChainId, string>
       )
     ),
 
@@ -245,11 +247,11 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
           acc[backendNetwork.name] = toChainId(backendNetwork.id);
           return acc;
         },
-        {} as Record<string, ChainId>
+        {} as Record<string, SupportedChainId>
       )
     ),
 
-    getColorsForChainId: createParameterizedSelector(networks => (chainId: ChainId, isDarkMode: boolean) => {
+    getColorsForChainId: createParameterizedSelector(networks => (chainId: SupportedChainId, isDarkMode: boolean) => {
       const colors = networks.find(chain => +chain.id === chainId)?.colors;
       if (!colors) {
         return isDarkMode ? globalColors.white : globalColors.black;
@@ -259,12 +261,12 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
 
     getChainsGasSpeeds: createSelector(networks => {
       return networks.reduce(
-        (acc, backendNetwork): Record<ChainId, GasSpeed[]> => {
+        (acc, backendNetwork): Record<SupportedChainId, GasSpeed[]> => {
           const chainId = toChainId(backendNetwork.id);
-          acc[chainId] = getDefaultGasSpeeds(chainId);
+          acc[chainId] = isEvmChainId(chainId) ? getDefaultGasSpeeds(chainId) : [];
           return acc;
         },
-        {} as Record<ChainId, GasSpeed[]>
+        {} as Record<SupportedChainId, GasSpeed[]>
       );
     }),
 
@@ -275,7 +277,7 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
           acc[chainId] = getDefaultPollingInterval(chainId);
           return acc;
         },
-        {} as Record<ChainId, number>
+        {} as Record<SupportedChainId, number>
       );
     }),
 
@@ -344,11 +346,11 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
       networks.filter(isSponsorshipEligibleNetwork).map(network => toChainId(network.id))
     ),
 
-    isSponsorshipEligible: (chainId: ChainId) => {
+    isSponsorshipEligible: (chainId: SupportedChainId) => {
       return get().getSponsorshipEligibleChainIds().includes(chainId);
     },
 
-    disableSponsorshipUntilNextFetch: (chainId: ChainId) => {
+    disableSponsorshipUntilNextFetch: (chainId: SupportedChainId) => {
       set(state => {
         const network = state.backendNetworks.find(network => toChainId(network.id) === chainId);
         if (!network || !isSponsorshipEligibleNetwork(network)) return state;
@@ -363,22 +365,29 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
       });
     },
 
-    getChainGasUnits: createParameterizedSelector(networks => (chainId?: ChainId) => {
-      const chainsGasUnits = networks.reduce(
-        (acc, backendNetwork: BackendNetwork) => {
-          acc[toChainId(backendNetwork.id)] = backendNetwork.gasUnits;
-          return acc;
-        },
-        {} as Record<number, BackendNetwork['gasUnits']>
-      );
+    getChainGasUnits: createParameterizedSelector(
+      networks =>
+        <C extends SupportedChainId = ChainId>(chainId?: C): BackendNetwork<C>['gasUnits'] => {
+          const chainsGasUnits = networks.reduce(
+            (acc, backendNetwork) => {
+              acc[toChainId(backendNetwork.id)] = backendNetwork.gasUnits;
+              return acc;
+            },
+            {} as Record<number, BackendNetwork<SupportedChainId>['gasUnits']>
+          );
 
-      return (chainId ? chainsGasUnits[chainId] : undefined) || chainsGasUnits[ChainId.mainnet];
-    }),
+          return (
+            chainId && !isEvmChainId(chainId)
+              ? chainsGasUnits[chainId]
+              : (chainId ? chainsGasUnits[chainId] : undefined) || chainsGasUnits[ChainId.mainnet]
+          ) as BackendNetwork<C>['gasUnits'];
+        }
+    ),
 
-    getChainSimulationSupport: (chainId: ChainId) =>
-      get().backendNetworks.find(network => toChainId(network.id) === chainId)?.enabledServices.simulation,
+    getChainSimulationSupport: (chainId: SupportedChainId) =>
+      getSupportedBackendNetworks(get().backendNetworks).find(network => toChainId(network.id) === chainId)?.enabledServices.simulation,
 
-    getChainDefaultRpc: createParameterizedSelector(() => chainId => {
+    getChainDefaultRpc: createParameterizedSelector(() => <C extends SupportedChainId>(chainId: C) => {
       const defaultChains = get().getDefaultChains();
       switch (chainId) {
         case ChainId.mainnet:
@@ -386,13 +395,13 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
             ? chainAnvil.rpcUrls.default.http[0]
             : defaultChains[ChainId.mainnet].rpcUrls.default.http[0];
         default:
-          return defaultChains[chainId].rpcUrls.default.http[0];
+          return defaultChains[chainId].rpcUrls?.default.http[0] as C extends typeof SOLANA_CHAIN_ID ? string | undefined : string;
       }
     }),
   }),
 
   {
-    partialize: state => ({ backendChains: state.backendChains, backendNetworks: state.backendNetworks }),
+    partialize: state => ({ backendNetworks: state.backendNetworks }),
     storageKey: 'backendNetworks',
     version: 1,
   }
@@ -405,11 +414,11 @@ export const backendNetworksActions = createStoreActions(useBackendNetworksStore
  *  Some of these defaults, e.g. gas speeds, should eventually come from the backend.
  * ------------------------------------------------------------------------------------*/
 
-function toChainId(id: string): ChainId {
-  return parseInt(id, 10);
+function toChainId(id: string): SupportedChainId {
+  return parseInt(id, 10) as SupportedChainId;
 }
 
-function isSponsorshipEligibleNetwork(network: BackendNetwork): boolean {
+function isSponsorshipEligibleNetwork(network: BackendNetwork<SupportedChainId>): boolean {
   const backendData = network.enabledServices.sponsorship;
   if (backendData) return backendData.enabled;
 
@@ -421,7 +430,7 @@ function isSponsorshipEligibleNetwork(network: BackendNetwork): boolean {
   }
 }
 
-function getDefaultGasSpeeds(chainId: ChainId): GasSpeed[] {
+function getDefaultGasSpeeds(chainId: SupportedChainId): GasSpeed[] {
   switch (chainId) {
     case ChainId.bsc:
     case ChainId.goerli:
@@ -434,7 +443,7 @@ function getDefaultGasSpeeds(chainId: ChainId): GasSpeed[] {
   }
 }
 
-function getDefaultPollingInterval(chainId: ChainId): number {
+function getDefaultPollingInterval(chainId: SupportedChainId): number {
   switch (chainId) {
     case ChainId.polygon:
       return 2_000;
@@ -444,4 +453,21 @@ function getDefaultPollingInterval(chainId: ChainId): number {
     default:
       return 5_000;
   }
+}
+
+function getSupportedBackendNetworks(networks: BackendNetwork<SupportedChainId>[]): BackendNetwork<SupportedChainId>[] {
+  const withSolana = networks.some(network => network.id === SOLANA_NETWORK.id) ? networks : [...networks, SOLANA_NETWORK];
+  return filterSupportedNetworks(withSolana);
+}
+
+let lastNetworkSource: BackendNetwork<SupportedChainId>[] | undefined;
+let networkViews: { networks: BackendNetwork<SupportedChainId>[]; chains: SupportedBackendNetwork[] };
+
+function getNetworkViews(source: BackendNetwork<SupportedChainId>[]) {
+  if (lastNetworkSource !== source) {
+    const networks = getSupportedBackendNetworks(source);
+    networkViews = { networks, chains: transformBackendNetworksToChains(networks) };
+    lastNetworkSource = source;
+  }
+  return networkViews;
 }

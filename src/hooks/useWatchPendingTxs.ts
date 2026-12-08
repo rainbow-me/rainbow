@@ -10,6 +10,7 @@ import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrenci
 import { areDestinationTxHashesEqual } from '@/features/delegation/utils/managedExecutionStatus';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import type { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { logger, RainbowError } from '@/logger';
 import { queryClient } from '@/react-query';
 import { consolidatedTransactionsQueryKey } from '@/resources/transactions/consolidatedTransactions';
@@ -135,7 +136,7 @@ async function reconcileTransactionHistory({
       queryKey: consolidatedTransactionsQueryKey({
         address,
         currency,
-        chainIds: backendNetworksActions.getSupportedMainnetChainIds(),
+        chainIds: backendNetworksActions.getSupportedMainnetChainIds().filter(isEvmChainId),
       }),
       type: 'all',
     });
@@ -216,7 +217,7 @@ function readHistoryPages(address: Address, currency: SupportedCurrencyKey): Tra
     consolidatedTransactionsQueryKey({
       address,
       currency,
-      chainIds: backendNetworksActions.getSupportedMainnetChainIds(),
+      chainIds: backendNetworksActions.getSupportedMainnetChainIds().filter(isEvmChainId),
     })
   );
 

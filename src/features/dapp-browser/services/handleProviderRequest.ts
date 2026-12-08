@@ -9,6 +9,7 @@ import { getCachedDappMetadata, getDappMetadata } from '@/features/dapp/resource
 import { getDappHost } from '@/features/dapp/utils/dappUrls';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { time } from '@/framework/core/utils/time';
 import { isValidUrl } from '@/framework/core/utils/url';
 import { getProvider } from '@/handlers/web3';
@@ -157,6 +158,7 @@ const isSupportedChainId = (chainId: number | string) => {
   return !!useBackendNetworksStore
     .getState()
     .getSupportedChainIds()
+    .filter(isEvmChainId)
     .find(chainId => chainId === numericChainId);
 };
 const getActiveSession = ({ host }: { host: string }): ActiveSession => {
@@ -283,7 +285,7 @@ export const handleProviderRequestApp = ({ messenger, data, meta }: { messenger:
     callbackOptions?: CallbackOptions;
   }): { chainAlreadyAdded: boolean } => {
     const { chainId } = proposedChain;
-    if (useBackendNetworksStore.getState().getDefaultChains()[Number(chainId)]) {
+    if (isEvmChainId(Number(chainId)) && useBackendNetworksStore.getState().getDefaultChains()[Number(chainId)]) {
       // TODO - Open add / switch ethereum chain
       return { chainAlreadyAdded: true };
     } else {
@@ -337,7 +339,7 @@ export const handleProviderRequestApp = ({ messenger, data, meta }: { messenger:
     callbackOptions?: CallbackOptions;
   }) => {
     const { chainId } = proposedChain;
-    const supportedChainId = useBackendNetworksStore.getState().getSupportedChainIds().includes(Number(chainId));
+    const supportedChainId = useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId).includes(Number(chainId));
     if (supportedChainId) {
       const host = getDappHost(callbackOptions?.sender.url) || '';
       const activeSession = getActiveSession({ host });

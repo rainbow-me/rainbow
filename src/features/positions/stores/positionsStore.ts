@@ -1,6 +1,7 @@
 import { createQueryStore } from '@storesjs/stores';
 
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { time } from '@/framework/core/utils/time';
 import { greaterThan, subtract } from '@/helpers/utilities';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
@@ -24,7 +25,7 @@ export const usePositionsStore = createQueryStore<ListPositionsResponse | null, 
     params: {
       address: $ => $(useWalletsStore, s => s.accountAddress),
       currency: $ => $(userAssetsStoreManager, s => s.currency),
-      chainIds: $ => $(useBackendNetworksStore, s => s.getSupportedPositionsChainIds()),
+      chainIds: $ => $(useBackendNetworksStore, s => s.getSupportedPositionsChainIds().filter(isEvmChainId)),
     },
     cacheTime: time.days(2),
     staleTime: time.minutes(10),
