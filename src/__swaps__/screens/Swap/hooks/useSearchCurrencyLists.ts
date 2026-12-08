@@ -24,7 +24,7 @@ import { useTokenSearchV2EnabledStore } from '@/features/token-search/data/token
 import { time } from '@/framework/core/utils/time';
 import { isNativeAsset } from '@/handlers/assets';
 import { addHexPrefix } from '@/handlers/web3';
-import { useFavorites } from '@/resources/favorites';
+import { getFavoriteAssets, useFavorites } from '@/resources/favorites';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 import { filterList } from '@/utils/search';
@@ -65,27 +65,25 @@ export function useSearchCurrencyLists() {
   }, [query]);
 
   const unfilteredFavorites = useMemo(() => {
-    const filtered = Object.values(favorites)
-      .filter(token => token.networks[toChainId]?.address)
-      .map<FavoritedAsset>(favToken => {
-        const networks: SearchAsset['networks'] = favToken.networks;
-        const network = networks[toChainId];
-        const address = (network?.address || favToken.address) as AddressOrEth;
-        return {
-          ...favToken,
-          address,
-          chainId: toChainId,
-          favorite: true,
-          highLiquidity: favToken?.highLiquidity ?? false,
-          isNativeAsset: isNativeAsset(address, toChainId),
-          isRainbowCurated: favToken.isRainbowCurated ?? false,
-          isVerified: favToken.isVerified ?? false,
-          mainnetAddress: (networks?.[ChainId.mainnet]?.address || favToken.mainnet_address || '') as AddressOrEth,
-          networks,
-          type: favToken.type ? (favToken.type as AssetType) : undefined,
-          uniqueId: getUniqueId(address, toChainId),
-        };
-      });
+    const filtered = getFavoriteAssets(favorites, toChainId).map<FavoritedAsset>(favToken => {
+      const networks = favToken.networks as SearchAsset['networks'];
+      const network = networks[toChainId];
+      const address = (network?.address || favToken.address) as AddressOrEth;
+      return {
+        ...favToken,
+        address,
+        chainId: toChainId,
+        favorite: true,
+        highLiquidity: favToken?.highLiquidity ?? false,
+        isNativeAsset: isNativeAsset(address, toChainId),
+        isRainbowCurated: favToken.isRainbowCurated ?? false,
+        isVerified: favToken.isVerified ?? false,
+        mainnetAddress: (networks?.[ChainId.mainnet]?.address || favToken.mainnet_address || '') as AddressOrEth,
+        networks,
+        type: favToken.type ? (favToken.type as AssetType) : undefined,
+        uniqueId: getUniqueId(address, toChainId),
+      };
+    });
     return filtered.length ? filtered : undefined;
   }, [favorites, toChainId]);
 

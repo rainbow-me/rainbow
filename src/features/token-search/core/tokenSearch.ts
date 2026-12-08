@@ -111,9 +111,13 @@ type ParsedToken = { token: TokenSearchToken; symbol: string; instances: ParsedI
  * show: an item that isn't a token, a scam or high-risk token (such as a spoof of a protected symbol), a token with no
  * symbol, or a token with no deployment the app can open.
  */
+export function isSupportedSearchToken(token: TokenSearchToken | undefined): token is TokenSearchToken & { symbol: string } {
+  return !!token?.symbol && token.verification !== 'VERIFICATION_STATUS_SCAM' && token.risk?.level !== 'RISK_LEVEL_HIGH';
+}
+
 function parseToken(item: TokenSearchItem, nativeAssetByChain: NativeAssetByChain): ParsedToken | null {
   const { token } = item;
-  if (!token?.symbol || token.verification === 'VERIFICATION_STATUS_SCAM' || token.risk?.level === 'RISK_LEVEL_HIGH') return null;
+  if (!isSupportedSearchToken(token)) return null;
 
   const instances: ParsedInstance[] = [];
   for (const instance of token.instances ?? []) {
@@ -163,14 +167,14 @@ export function toSearchAsset(item: TokenSearchItem, nativeAssetByChain: NativeA
 }
 
 /** Every result in display order, `top` first. Unknown section types are skipped, as the contract requires. */
-function toSearchItems(result: TokenSearchResult): TokenSearchItem[] {
+export function getTokenSearchItems(result: TokenSearchResult): TokenSearchItem[] {
   return (result.sections ?? []).flatMap(section => (SECTION_TYPES.has(section.type) ? (section.items ?? []) : []));
 }
 
 /** Maps every result in display order, each opened on `chainId` when deployed there. */
 function toSearchAssets(result: TokenSearchResult, nativeAssetByChain: NativeAssetByChain, chainId: ChainId): SearchAsset[] {
   const assets: SearchAsset[] = [];
-  for (const item of toSearchItems(result)) {
+  for (const item of getTokenSearchItems(result)) {
     const asset = toSearchAsset(item, nativeAssetByChain, chainId);
     if (asset) assets.push(asset);
   }
@@ -183,7 +187,7 @@ function toSearchAssets(result: TokenSearchResult, nativeAssetByChain: NativeAss
  */
 export function toSearchAssetDeployments(result: TokenSearchResult, nativeAssetByChain: NativeAssetByChain): SearchAsset[] {
   const deployments: SearchAsset[] = [];
-  for (const item of toSearchItems(result)) {
+  for (const item of getTokenSearchItems(result)) {
     const parsed = parseToken(item, nativeAssetByChain);
     if (!parsed) continue;
     for (const instance of parsed.instances) {
@@ -224,7 +228,7 @@ export function toCrosschainSearchResults(
   // As the backend reads it: a `$TICKER` is the ticker
   const normalizedQuery = query.trim().replace(/^\$/, '').toLowerCase();
   const assets: SearchAsset[] = [];
-  for (const item of toSearchItems(result)) {
+  for (const item of getTokenSearchItems(result)) {
     const parsed = parseToken(item, nativeAssetByChain);
     if (!parsed) continue;
     const selected = parsed.instances.find(isQuotable) ?? parsed.instances[0];

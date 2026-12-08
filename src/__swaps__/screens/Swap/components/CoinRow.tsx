@@ -6,8 +6,6 @@ import { triggerHaptics } from 'react-native-turbo-haptics';
 
 import { BalancePill } from '@/__swaps__/screens/Swap/components/BalancePill';
 import { CoinRowButton } from '@/__swaps__/screens/Swap/components/CoinRowButton';
-import { type ParsedSearchAsset, type UniqueId } from '@/__swaps__/types/assets';
-import { type CoinRowItem } from '@/__swaps__/types/search';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import ContextMenuButton from '@/components/native-context-menu/contextMenu';
@@ -16,155 +14,54 @@ import { type SupportedChainId } from '@/features/network/types/supportedChainId
 import { getBlockExplorer, openAddressInBlockExplorer, openTokenInBlockExplorer } from '@/features/network/utils/blockExplorer';
 import { setClipboard } from '@/hooks/useClipboard';
 import * as i18n from '@/languages';
-import { determineFavoriteAddressAndChain, toggleFavorite } from '@/resources/favorites';
-import { userAssetsActions } from '@/state/assets/userAssets';
+import { toggleFavorite, useIsFavorite, type FavoriteAsset } from '@/resources/favorites';
 
 export const COIN_ROW_WITH_PADDING_HEIGHT = 56;
 
-interface InputCoinRowProps {
-  height?: number;
-  hideFavoriteButton?: never;
-  isFavorite?: never;
-  isSupportedChain?: never;
-  onPress: (asset: ParsedSearchAsset | null) => void;
-  output?: false | undefined;
-  uniqueId?: never;
-  uniqueIdOrAsset: UniqueId | ParsedSearchAsset;
-  testID?: string;
-}
+type CoinRowAsset = FavoriteAsset & { colors?: { primary?: string; fallback?: string } };
 
-type PartialAsset = Pick<
-  CoinRowItem,
-  'address' | 'chainId' | 'colors' | 'icon_url' | 'isVerified' | 'mainnetAddress' | 'name' | 'symbol' | 'uniqueId'
->;
-
-interface OutputCoinRowProps extends PartialAsset {
-  height?: number;
-  hideFavoriteButton?: boolean;
-  isFavorite: boolean;
-  onPress: () => void;
-  output: true;
-  isSupportedChain: boolean;
-  testID?: string;
-  uniqueIdOrAsset?: never;
-}
-
-type CoinRowProps = InputCoinRowProps | OutputCoinRowProps;
-
-export function CoinRow({
-  height = COIN_ROW_WITH_PADDING_HEIGHT,
-  hideFavoriteButton,
-  isFavorite,
-  isSupportedChain,
-  onPress,
-  output,
-  uniqueIdOrAsset,
-  testID,
-  ...assetProps
-}: CoinRowProps) {
-  const inputAsset = output
-    ? undefined
-    : typeof uniqueIdOrAsset === 'string'
-      ? userAssetsActions.getUserAsset(uniqueIdOrAsset)
-      : uniqueIdOrAsset;
-  const outputAsset = output ? (assetProps as PartialAsset) : undefined;
-
-  const asset = output ? outputAsset : inputAsset;
-  const { address, chainId, colors, icon_url, isVerified, mainnetAddress, name, symbol } = asset || {};
-
-  const handleToggleFavorite = useCallback(() => {
-    if (!address) return;
-
-    const { addressToFetch, chainToFetchOn } = determineFavoriteAddressAndChain(address, mainnetAddress, chainId);
-    toggleFavorite(addressToFetch, chainToFetchOn);
-  }, [address, mainnetAddress, chainId]);
-
-  const onPressHandler = useCallback(
-    (event?: GestureResponderEvent) => {
-      event?.stopPropagation();
-
-      if (output) {
-        return onPress();
-      }
-
-      return onPress(inputAsset || null);
-    },
-    [inputAsset, onPress, output]
-  );
-
-  if (!address || !chainId) return null;
-
-  return (
-    <CoinRowView
-      height={height}
-      testID={testID}
-      output={!!output}
-      name={name}
-      subtitle={output ? symbol : `${inputAsset?.balance.display}`}
-      balance={inputAsset?.native?.balance.display}
-      onPress={onPressHandler}
-      iconUrl={icon_url}
-      chainId={chainId}
-      symbol={symbol || ''}
-      color={colors?.primary}
-      address={address}
-      isSupportedChain={isSupportedChain}
-      isVerified={isVerified}
-      isFavorite={isFavorite}
-      hideFavoriteButton={hideFavoriteButton}
-      onToggleFavorite={handleToggleFavorite}
-    />
-  );
-}
-
-export function CoinRowView({
+export function CoinRow<Asset extends CoinRowAsset>({
+  asset,
   height = COIN_ROW_WITH_PADDING_HEIGHT,
   testID,
-  output,
-  name,
-  subtitle,
+  output = false,
+  subtitle = asset.symbol,
   balance,
   onPress,
-  iconUrl,
-  chainId,
-  symbol,
-  color,
-  address,
-  isSupportedChain = false,
-  isVerified,
-  isFavorite,
-  hideFavoriteButton,
-  onToggleFavorite,
-  explorerType,
+  hideFavoriteButton = false,
+  isSupportedChain = true,
+  explorerType = 'address',
 }: {
+  asset: Asset;
   height?: number;
   testID?: string;
-  output: boolean;
-  name?: string;
+  output?: boolean;
   subtitle?: string;
   balance?: string;
-  onPress: (event?: GestureResponderEvent) => void;
-  iconUrl?: string;
-  chainId: SupportedChainId;
-  symbol: string;
-  color?: string;
-  address?: string;
-  isSupportedChain?: boolean;
-  isVerified?: boolean;
-  isFavorite?: boolean;
+  onPress: (asset: Asset) => void;
   hideFavoriteButton?: boolean;
-  onToggleFavorite?: () => void;
+  isSupportedChain?: boolean;
   explorerType?: 'address' | 'token';
 }) {
-  const favoritesIconColor = useMemo(() => {
-    return isFavorite ? '#FFCB0F' : undefined;
-  }, [isFavorite]);
+  const { address: tokenAddress, chainId, name, symbol, icon_url: iconUrl, isVerified } = asset;
+  const address = explorerType === 'token' && asset.isNativeAsset ? undefined : tokenAddress;
+  const color = asset.colors?.primary;
+  const isFavorite = useIsFavorite(asset);
+  const favoritesIconColor = useMemo(() => (isFavorite ? '#FFCB0F' : undefined), [isFavorite]);
+  const onToggleFavorite = useCallback(() => void toggleFavorite(asset), [asset]);
+  const handlePress = useCallback(
+    (event?: GestureResponderEvent) => {
+      event?.stopPropagation();
+      onPress(asset);
+    },
+    [asset, onPress]
+  );
 
   return (
     <Box testID={testID} style={{ height, width: '100%' }}>
       <Columns alignVertical="center">
         <Column>
-          <ButtonPressAnimation onPress={onPress} scaleTo={0.95}>
+          <ButtonPressAnimation onPress={handlePress} scaleTo={0.95}>
             <HitSlop vertical="10px">
               <Box
                 alignItems="center"
@@ -203,7 +100,7 @@ export function CoinRowView({
                     address={address}
                     chainId={chainId}
                     isSupportedChain={isSupportedChain}
-                    isVerified={isVerified}
+                    isVerified={asset.isNativeAsset || isVerified}
                     explorerType={explorerType}
                   />
                 ) : (
