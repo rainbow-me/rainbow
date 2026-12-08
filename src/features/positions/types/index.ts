@@ -1,3 +1,6 @@
+import { type AddressOrEth } from '@/__swaps__/types/assets';
+import { type ChainId } from '@/features/network/types/backendNetworks';
+
 // Import generated types that are used in internal types
 import type { Asset, AssetPrice } from './generated/common/asset';
 import type { DApp, DApp_Colors } from './generated/common/dapp';
@@ -15,8 +18,10 @@ export type PositionAssetPrice = Omit<AssetPrice, 'changedAt' | 'relativeChange2
 /**
  * Asset metadata aligned with historical PositionAsset expectations
  */
-export type PositionAsset = Omit<Asset, 'price' | 'colors' | 'creationDate' | 'iconUrl'> & {
-  chainId: number;
+export type PositionAsset = Omit<Asset, 'price' | 'colors' | 'creationDate' | 'iconUrl' | 'address' | 'mainnetAddress'> & {
+  address: AddressOrEth;
+  mainnetAddress: AddressOrEth;
+  chainId: ChainId;
   uniqueId: string;
   icon_url: string; // for token component compatibility
   creationDate: string | undefined;

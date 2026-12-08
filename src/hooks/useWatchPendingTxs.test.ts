@@ -693,8 +693,8 @@ function buildChangedAsset({
   name,
   symbol,
 }: {
-  address: string;
-  chainId: number;
+  address: ParsedAddressAsset['address'];
+  chainId: ParsedAddressAsset['chainId'];
   name: string;
   symbol: string;
 }): ParsedAddressAsset {

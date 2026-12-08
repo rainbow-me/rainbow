@@ -1,3 +1,4 @@
+import { type AddressOrEth } from '@/__swaps__/types/assets';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 
@@ -103,6 +104,8 @@ function transformUnderlyingAssets(tokens: PositionToken[] | undefined, currency
     acc.push({
       asset: {
         ...asset,
+        address: asset.address as AddressOrEth,
+        mainnetAddress: asset.mainnetAddress as AddressOrEth,
         // Avoiding getUniqueId to reduce worklet native module mocking
         uniqueId: `${asset.address}_${asset.chainId}`,
         icon_url: iconUrl,

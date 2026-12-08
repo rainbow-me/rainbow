@@ -1,5 +1,7 @@
+import { type RainbowToken } from '@/entities/tokens';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { type Network } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type TokenColors } from '@/graphql/__generated__/metadata';
 
 export type AddysAccountAssetsResponse = {
@@ -51,27 +53,15 @@ export type AddysAssetPrice = {
   value: number;
 };
 
-export interface ParsedAsset {
-  address: string;
-  color?: string;
+export interface ParsedAsset<C extends SupportedChainId = SupportedChainId> extends RainbowToken<C> {
   colors?: TokenColors;
-  chainId: number;
   chainName?: string;
-  decimals: number;
-  icon_url?: string;
-  isNativeAsset?: boolean;
-  name: string;
-  mainnet_address?: string;
   network: string;
-  networks?: Partial<Record<string, AddysNetworkDetails>>;
   price?: {
     changed_at?: number;
     relative_change_24h?: number;
     value?: number;
   };
-  symbol: string;
-  type?: string;
-  uniqueId: string;
   images?: {
     highResUrl?: string | null | undefined;
     lowResUrl?: string | null | undefined;
