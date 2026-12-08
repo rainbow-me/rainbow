@@ -231,7 +231,7 @@ it('does not restore a Solana favorite removed while an EVM refresh is pending',
   expect(mocks.store.getState().favorites?.[evmKey]).toMatchObject(evm);
 });
 
-it('retains a favorited Base deployment under the shared EVM identity across refreshes', async () => {
+it('uses backend deployment mappings under the shared EVM identity across refreshes', async () => {
   const base = {
     ...evm,
     address: '0x1234' as const,
@@ -239,7 +239,10 @@ it('retains a favorited Base deployment under the shared EVM identity across ref
     mainnetAddress: evmAddress as typeof evmAddress,
     decimals: 18,
   };
+  const networks = { ...evm.networks, 8453: { address: base.address, decimals: base.decimals } };
+  mocks.fetch.mockResolvedValue({ ...evm, networks });
   await toggleFavorite(base);
+  expect(mocks.store.getState().favorites?.[evmKey].networks).toEqual(networks);
   expect(mocks.fetch).toHaveBeenCalledWith({ address: evmAddress.toLowerCase(), chainId: 1, currency: 'USD' });
   await getFavorites();
   const records = mocks.store.getState().favorites ?? {};
@@ -279,7 +282,7 @@ it('shares favorite and unfavorite status across Base ETH and Ethereum ETH', asy
     symbol: 'ETH',
     decimals: 18,
     isNativeAsset: true,
-    networks: { 1: { address: 'eth', decimals: 18 } },
+    networks: { 1: { address: 'eth', decimals: 18 }, 8453: { address: 'eth', decimals: 18 } },
   };
   mocks.fetch.mockResolvedValue(eth);
   await toggleFavorite({ ...eth, chainId: 8453, mainnetAddress: 'eth' });

@@ -187,14 +187,6 @@ export async function toggleFavorite(asset: RainbowToken) {
   const favorite = metadata[uniqueId];
   // The metadata endpoint can return no token; never persist an incomplete favorite.
   if (!favorite) return;
-  // Retain the selected deployment even when canonical metadata only describes mainnet.
-  favorite.networks = {
-    ...favorite.networks,
-    [asset.chainId]: {
-      address: asset.chainId === SOLANA_CHAIN_ID ? asset.address : asset.address.toLowerCase(),
-      decimals: asset.decimals,
-    },
-  };
   analytics.track(analytics.event.addFavoriteToken, {
     address,
     chainId,
