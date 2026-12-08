@@ -5,6 +5,7 @@ import { displaySymbol } from '../tokenDisplay';
 import type { Asset, Effect } from '../types';
 import { addRead, decodeValue, type StateQueries, type StateResults } from './contractReader';
 
+/** A token contract’s address, display label, and decimal scale for fungible amounts when known. */
 export type TokenMetadata = { asset: Asset<'token'>; decimals: number | null };
 
 /** Resolves one wallet effect after the batched reads and token metadata are available. */
@@ -30,6 +31,10 @@ export function prepareTokenMetadata(queries: StateQueries, address: Address, fu
   });
 }
 
+/**
+ * Builds an NFT asset from its collection and token ID.
+ * If the collection has no usable symbol, the label is `NFT #<id>`.
+ */
 export function getNftAsset({ address, label }: Asset<'token'>, tokenId: bigint): Asset<'nft'> {
   const id = tokenId.toString();
   return { kind: 'nft', address, tokenId: id, label: `${label === address ? 'NFT' : label} #${id}` };
