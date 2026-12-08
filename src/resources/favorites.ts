@@ -138,13 +138,13 @@ export async function getFavorites() {
   }
 
   try {
-    const updatedMetadataByNetwork = await Promise.all(
+    const updatedMetadataByChain = await Promise.all(
       Array.from(favoritesByChain, ([chainId, addresses]) => fetchMetadata(addresses, chainId))
     );
 
     // Merge with existing favorites data
     const newFavorites = { ...(useFavoritesStore.getState().favorites ?? favorites) };
-    for (const metadata of updatedMetadataByNetwork) {
+    for (const metadata of updatedMetadataByChain) {
       for (const [id, token] of Object.entries(metadata)) {
         const existing = newFavorites[id];
         if (existing) newFavorites[id] = { ...token, networks: { ...existing.networks, ...token.networks } };
