@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { type RainbowToken } from '@/entities/tokens';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS } from '@/references/constants';
 
 import { determineFavoriteAddressAndChain, getFavoriteAssets, getFavorites, toggleFavorite } from './favorites';
 
@@ -25,7 +26,7 @@ vi.mock('@storesjs/stores', async original => {
     },
   };
 });
-vi.mock('@/env', () => ({ IS_TEST: false, IS_DEV: false, IS_PROD: false }));
+vi.mock('@/env', () => ({ IS_TEST: true, IS_DEV: false, IS_PROD: false }));
 vi.mock('@/analytics', () => ({ analytics: { event: { addFavoriteToken: 'add_favorite_token' }, track: vi.fn() } }));
 vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }));
 vi.mock('@/react-query', () => ({
@@ -76,6 +77,25 @@ beforeEach(() => {
   mocks.store.persist.clearStorage();
   mocks.fetch.mockReset();
   mocks.fetch.mockResolvedValue(evm);
+});
+
+it('initializes the normal defaults in test mode without favoriting wrapped ETH', async () => {
+  mocks.store.setState({ favorites: undefined });
+  mocks.fetch.mockImplementation(async ({ address }: { address: AddressOrEth }) => ({
+    ...evm,
+    address,
+    networks: { 1: { address, decimals: 18 } },
+  }));
+
+  const favorites = await getFavorites();
+  const defaults = [DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS];
+  expect(mocks.fetch.mock.calls.map(([params]) => params.address)).toEqual(defaults);
+  expect(Object.keys(favorites).sort()).toEqual(defaults.map(address => `${address}_1`).sort());
+});
+
+it('keeps deliberately empty favorites empty in test mode', async () => {
+  expect(await getFavorites()).toEqual({});
+  expect(mocks.fetch).not.toHaveBeenCalled();
 });
 
 it('toggles Solana using search metadata and exact address_chainId keys without an EVM fetch', async () => {
