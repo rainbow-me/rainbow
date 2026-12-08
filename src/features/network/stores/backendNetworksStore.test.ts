@@ -31,10 +31,12 @@ beforeEach(() => {
   mocks.isTest = false;
   mocks.connectedToAnvil = false;
   mocks.fetch.mockReset();
-  useBackendNetworksStore.setState({ backendNetworks: [{ ...ethereum }] });
+  useBackendNetworksStore.setState({ backendNetworks: [{ ...ethereum }, SOLANA_NETWORK] });
 });
 
-it('derives shared metadata from an EVM-only registry without storing a second chain representation', () => {
+it('stores initial Solana metadata without storing a second chain representation', () => {
+  expect(initial).toContainEqual(SOLANA_NETWORK);
+  expect(initial.every(network => !network.internal)).toBe(true);
   const state = useBackendNetworksStore.getState();
   expect(state.getChainsName()[SOLANA_CHAIN_ID]).toBe('solana');
   expect(state.getChainsIdByName().solana).toBe(SOLANA_CHAIN_ID);
@@ -46,7 +48,7 @@ it('derives shared metadata from an EVM-only registry without storing a second c
   });
   expect(state.getSupportedChainIds()).toEqual([ChainId.mainnet, SOLANA_CHAIN_ID]);
   expect(state.getDefaultChains()).toBe(state.getDefaultChains());
-  expect(state.backendNetworks).toHaveLength(1);
+  expect(state.backendNetworks).toHaveLength(2);
 });
 
 it('uses capability flags across both ecosystems while EVM boundaries exclude Solana', () => {
@@ -77,7 +79,7 @@ it('preserves EVM RPC proxying, contracts, gas defaults and the Anvil override',
   expect(state.getChainGasUnits(ChainId.mainnet)).toEqual(ethereum.gasUnits);
   mocks.connectedToAnvil = true;
   // Invalidate the parameterized RPC selector as a backend fetch would.
-  useBackendNetworksStore.setState({ backendNetworks: [{ ...ethereum }] });
+  useBackendNetworksStore.setState({ backendNetworks: [{ ...ethereum }, SOLANA_NETWORK] });
   expect(state.getChainDefaultRpc(ChainId.mainnet)).toBe(chainAnvil.rpcUrls.default.http[0]);
 });
 
@@ -97,23 +99,32 @@ it('replaces bundled Solana details on fetch, including capabilities and unmodif
   expect(state.getChainDefaultRpc(SOLANA_CHAIN_ID)).toBe('https://example.com/solana');
 });
 
-it('retains cached networks after a failed fetch and restores Solana metadata after persistence hydration', async () => {
-  const persist = useBackendNetworksStore.persist;
-  if (!persist) throw new Error('Missing network persistence');
-  const { name, storage, version } = persist.getOptions();
-  if (!name || !storage) throw new Error('Missing network persistence');
-  await storage.setItem(name, { ...useBackendNetworksStore.getState(), backendNetworks: [ethereum] }, version);
-  await persist.rehydrate();
-  const before = useBackendNetworksStore.getState().getDefaultChains();
-  mocks.fetch.mockRejectedValue(new Error('Offline'));
-  await useBackendNetworksStore.getState().fetch(undefined, { staleTime: 0 });
-  expect(useBackendNetworksStore.getState().getDefaultChains()).toBe(before);
-  expect(before[SOLANA_CHAIN_ID].name).toBe('Solana');
-});
+it.each([{ cached: [ethereum] }, { cached: [ethereum, { ...SOLANA_NETWORK, internal: true }] }])(
+  'prepares hydrated networks and retains them after a failed fetch ($cached)',
+  async ({ cached }) => {
+    const persist = useBackendNetworksStore.persist;
+    if (!persist) throw new Error('Missing network persistence');
+    const { name, storage, version } = persist.getOptions();
+    if (!name || !storage) throw new Error('Missing network persistence');
+    await storage.setItem(name, { ...useBackendNetworksStore.getState(), backendNetworks: cached }, version);
+    await persist.rehydrate();
+    expect(useBackendNetworksStore.getState().backendNetworks).toEqual([ethereum, SOLANA_NETWORK]);
+    const before = useBackendNetworksStore.getState().getDefaultChains();
+    mocks.fetch.mockRejectedValue(new Error('Offline'));
+    await useBackendNetworksStore.getState().fetch(undefined, { staleTime: 0 });
+    expect(useBackendNetworksStore.getState().getDefaultChains()).toBe(before);
+    expect(before[SOLANA_CHAIN_ID].name).toBe('Solana');
+  }
+);
 
-it('respects backend internal visibility rather than restoring the bundled Solana entry', () => {
-  useBackendNetworksStore.setState({ backendNetworks: [ethereum, { ...SOLANA_NETWORK, internal: true }] });
-  expect(useBackendNetworksStore.getState().getSupportedChainIds()).not.toContain(SOLANA_CHAIN_ID);
+it('filters fetched networks before restoring bundled Solana when absent or internal', async () => {
+  for (const networks of [[ethereum], [ethereum, { ...SOLANA_NETWORK, internal: true }]]) {
+    mocks.fetch.mockResolvedValue({ networks: [...networks, { ...ethereum, id: '999', internal: true }] });
+    await useBackendNetworksStore.getState().fetch(undefined, { staleTime: 0 });
+    const state = useBackendNetworksStore.getState();
+    expect(state.backendNetworks).toEqual([ethereum, SOLANA_NETWORK]);
+    expect(state.getSupportedChainIds()).toEqual([ChainId.mainnet, SOLANA_CHAIN_ID]);
+  }
 });
 
 it('keeps test-mode Anvil networks in the derived chain list', () => {
