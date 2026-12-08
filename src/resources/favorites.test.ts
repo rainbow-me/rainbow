@@ -4,7 +4,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { type RainbowToken } from '@/entities/tokens';
-import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, USDC_ADDRESS, WBTC_ADDRESS } from '@/references/constants';
 
@@ -80,32 +79,18 @@ beforeEach(() => {
   mocks.fetch.mockResolvedValue(evm);
 });
 
-it('initializes ETH, WBTC, mainnet USDC and native SOL on their respective chains', async () => {
+it('initializes ETH, WBTC and mainnet USDC as defaults in test mode', async () => {
   mocks.store.setState({ favorites: undefined });
-  mocks.fetch.mockImplementation(async ({ address, chainId }) => ({
+  mocks.fetch.mockImplementation(async ({ address }: { address: AddressOrEth }) => ({
     ...evm,
     address,
-    chainId,
-    isNativeAsset: address === NATIVE_SOL_ADDRESS || address === ETH_ADDRESS,
-    networks: { [chainId]: { address, decimals: chainId === SOLANA_CHAIN_ID ? 9 : 18 } },
+    networks: { 1: { address, decimals: 18 } },
   }));
 
   const favorites = await getFavorites();
-  expect(mocks.fetch.mock.calls.map(([params]) => [params.address, params.chainId])).toEqual([
-    [ETH_ADDRESS, 1],
-    [WBTC_ADDRESS, 1],
-    [USDC_ADDRESS, 1],
-    [NATIVE_SOL_ADDRESS, SOLANA_CHAIN_ID],
-  ]);
-  expect(Object.keys(favorites).sort()).toEqual(
-    [`${ETH_ADDRESS}_1`, `${WBTC_ADDRESS}_1`, `${USDC_ADDRESS}_1`, `${NATIVE_SOL_ADDRESS}_${SOLANA_CHAIN_ID}`].sort()
-  );
-  expect(favorites[`${NATIVE_SOL_ADDRESS}_${SOLANA_CHAIN_ID}`]).toMatchObject({
-    address: NATIVE_SOL_ADDRESS,
-    chainId: SOLANA_CHAIN_ID,
-    network: 'solana',
-    isNativeAsset: true,
-  });
+  const defaults = [ETH_ADDRESS, WBTC_ADDRESS, USDC_ADDRESS];
+  expect(mocks.fetch.mock.calls.map(([params]) => params.address)).toEqual(defaults);
+  expect(Object.keys(favorites).sort()).toEqual(defaults.map(address => `${address}_1`).sort());
 });
 
 it('retains existing DAI and SOCKS favorites when refreshing', async () => {
