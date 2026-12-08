@@ -13,10 +13,12 @@ import { type FavoritedSite } from '@/features/dapp-browser/stores/favoriteDapps
 import { type RequestSource } from '@/features/dapp-request/types';
 import { type ENSRapActionType } from '@/features/ens/raps/common';
 import { type ChainId, type Network } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type PerpPositionSide, type TriggerOrderType } from '@/features/perps/types';
 import { type Destination, type Display, type SectionId, type SurfaceDocument, type SurfaceId } from '@/features/placements/surfaces/types';
 import { type Placement, type PlacementItem } from '@/features/placements/types';
 import { type PolymarketMarket } from '@/features/polymarket/types/polymarket-event';
+import { type SolanaAddress } from '@/features/solana/core/address';
 import { type SpotPnlSheetEntryPoint, type SpotPnlVariant } from '@/features/spot-pnl/core/spotPnl';
 import { type WalletLibraryType } from '@/features/wallet/core/walletLibrary';
 import { type EthereumWalletType } from '@/helpers/walletTypes';
@@ -800,8 +802,8 @@ export type EventProperties = {
   [event.performanceTimeToSignOperation]: AnyPerformanceLog;
 
   [event.addFavoriteToken]: {
-    address: AddressOrEth;
-    chainId: ChainId;
+    address: AddressOrEth | SolanaAddress;
+    chainId: SupportedChainId;
     name: string;
     symbol: string;
   };

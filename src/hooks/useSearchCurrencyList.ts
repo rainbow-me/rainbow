@@ -11,7 +11,7 @@ import { ChainId } from '@/features/network/types/backendNetworks';
 import { addHexPrefix } from '@/handlers/web3';
 import tokenSectionTypes from '@/helpers/tokenSectionTypes';
 import * as i18n from '@/languages';
-import { useFavorites } from '@/resources/favorites';
+import { getFavoriteAssets, useFavorites } from '@/resources/favorites';
 import { filterList } from '@/utils/search';
 
 import { useTheme } from '../theme/ThemeContext';
@@ -32,14 +32,12 @@ export const useSearchCurrencyList = () => {
 
   const { favoritesMetadata: favoriteMap } = useFavorites();
   const unfilteredFavorites = useMemo(() => {
-    return Object.values(favoriteMap)
-      .filter(token => token.networks[ChainId.mainnet])
-      .map(favToken => ({
-        ...favToken,
-        favorite: true,
-        mainnetAddress: favToken.networks?.[ChainId.mainnet]?.address || favToken.mainnet_address,
-        uniqueId: getUniqueId(favToken.address, ChainId.mainnet),
-      })) as SearchAsset[];
+    return getFavoriteAssets(favoriteMap, ChainId.mainnet).map(favToken => ({
+      ...favToken,
+      favorite: true,
+      mainnetAddress: favToken.networks?.[ChainId.mainnet]?.address || favToken.mainnet_address,
+      uniqueId: getUniqueId(favToken.address, ChainId.mainnet),
+    })) as SearchAsset[];
   }, [favoriteMap]);
 
   const memoizedData = useMemo(() => {

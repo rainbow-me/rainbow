@@ -3,8 +3,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { getBlockExplorer, openAddressInBlockExplorer, openTokenInBlockExplorer } from '@/features/network/utils/blockExplorer';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { setClipboard } from '@/hooks/useClipboard';
+import { toggleFavorite } from '@/resources/favorites';
 
-import { CoinRowView } from './CoinRow';
+import { CoinRow } from './CoinRow';
+
+const state = vi.hoisted(() => ({ favorite: false }));
 
 vi.mock('react', async original => ({
   ...(await original<typeof import('react')>()),
@@ -25,7 +28,7 @@ vi.mock('@/design-system', () => ({
 }));
 vi.mock('./BalancePill', () => ({ BalancePill: 'BalancePill' }));
 vi.mock('./CoinRowButton', () => ({ CoinRowButton: 'CoinRowButton' }));
-vi.mock('@/resources/favorites', () => ({ determineFavoriteAddressAndChain: vi.fn(), toggleFavorite: vi.fn() }));
+vi.mock('@/resources/favorites', () => ({ useIsFavorite: () => state.favorite, toggleFavorite: vi.fn() }));
 vi.mock('@/state/assets/userAssets', () => ({ useUserAssetsStore: vi.fn() }));
 vi.mock('@/hooks/useClipboard', () => ({ setClipboard: vi.fn() }));
 vi.mock('@/features/network/utils/blockExplorer', () => ({
@@ -41,32 +44,53 @@ vi.mock('@/languages', () => ({
   },
 }));
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.favorite = false;
+});
 
-function actions(props: Partial<Parameters<typeof CoinRowView>[0]> = {}) {
-  const row = CoinRowView({ output: true, chainId: 1, symbol: 'TOKEN', onPress: vi.fn(), ...props });
+const asset = { address: 'eth' as const, chainId: 1 as const, name: 'Ethereum', symbol: 'ETH', decimals: 18 };
+function actions(props: Partial<Parameters<typeof CoinRow>[0]> = {}) {
+  const row = CoinRow({ asset, output: true, onPress: vi.fn(), ...props });
   const column = row.props.children.props.children[1];
   return column ? column.props.children.props.children.props.children : undefined;
 }
-
-function infoMenu(props: Partial<Parameters<typeof CoinRowView>[0]>) {
-  const [info] = actions(props);
+function infoMenu(props: {
+  address: string;
+  chainId: 1 | 8453 | typeof SOLANA_CHAIN_ID;
+  isSupportedChain: boolean;
+  isVerified: boolean;
+  explorerType?: 'address' | 'token';
+}) {
+  const [info] = actions({
+    asset: { ...asset, address: props.address as 'eth', chainId: props.chainId, isVerified: props.isVerified },
+    isSupportedChain: props.isSupportedChain,
+    explorerType: props.explorerType,
+  });
   return info.type(info.props);
 }
-
-it('renders shared favorite state and dispatches the supplied callback', () => {
-  const onToggleFavorite = vi.fn();
-  const [, star] = actions({ isFavorite: true, onToggleFavorite });
+it('renders favorite state and saves the same asset object for both ecosystems', () => {
+  state.favorite = true;
+  const [, star] = actions();
   expect(star.props.color).toBe('#FFCB0F');
   star.props.onPress();
-  expect(onToggleFavorite).toHaveBeenCalledOnce();
-  expect(actions({ isFavorite: false })[1].props.color).toBeUndefined();
+  expect(toggleFavorite).toHaveBeenCalledWith(asset);
+  state.favorite = false;
+  expect(actions()[1].props.color).toBeUndefined();
   expect(actions({ hideFavoriteButton: true })[1]).toBe(false);
 });
-
-it('omits output actions for input rows and disables info without a token address', () => {
+it('omits output actions for input rows and disables a native token contract action', () => {
   expect(actions({ output: false })).toBeUndefined();
-  expect(actions()[0].props.disabled).toBe(true);
+  expect(actions({ asset: { ...asset, isNativeAsset: true }, explorerType: 'token' })[0].props.disabled).toBe(true);
+});
+it('passes the selected deployment to the caller without canonicalizing the swap asset', () => {
+  const onPress = vi.fn();
+  const base = { ...asset, chainId: 8453 as const, mainnetAddress: 'eth' as const };
+  const row = CoinRow({ asset: base, onPress });
+  const stopPropagation = vi.fn();
+  row.props.children.props.children[0].props.children.props.onPress({ stopPropagation });
+  expect(stopPropagation).toHaveBeenCalledOnce();
+  expect(onPress).toHaveBeenCalledWith(base);
 });
 
 it('uses the shared copy and explorer menu for a Solana token without changing mint case', () => {
