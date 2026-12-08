@@ -21,6 +21,7 @@ import {
   openAddressInBlockExplorer,
   openTokenInBlockExplorer as openTokenEtherscanURL,
 } from '@/features/network/utils/blockExplorer';
+import { getEvmChainIdByName } from '@/features/network/utils/evmNetwork';
 import { getOnchainAssetBalance } from '@/handlers/assets';
 import { getProvider, isTestnetChain, toHex } from '@/handlers/web3';
 import { add, fromWei, greaterThan, subtract } from '@/helpers/utilities';
@@ -66,7 +67,7 @@ export const getAddressAndChainIdFromUniqueId = (uniqueId: string): { address: A
   const networkOrChainId = parts[1];
   // if the second part is a string, it's probably a network
   if (isNaN(Number(networkOrChainId))) {
-    const chainId = useBackendNetworksStore.getState().getChainsIdByName()[networkOrChainId] || ChainId.mainnet; // Default to mainnet if unknown
+    const chainId = getEvmChainIdByName(networkOrChainId) || ChainId.mainnet; // Default to mainnet if unknown
     return { address, chainId };
   }
 

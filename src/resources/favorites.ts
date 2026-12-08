@@ -50,7 +50,7 @@ function initializeFavorites() {
 async function fetchMetadata(addresses: SupportedAssetAddress[], chainId: SupportedChainId = ChainId.mainnet) {
   const favoritesMetadata: Record<UniqueId, RainbowToken> = {};
   const newFavoritesMeta: Record<UniqueId, RainbowToken> = {};
-  const network = chainId === SOLANA_CHAIN_ID ? 'solana' : useBackendNetworksStore.getState().getChainsName()[chainId];
+  const network = useBackendNetworksStore.getState().getChainsName()[chainId];
 
   // Map addresses to an array of promises returned by fetchExternalToken
   const fetchPromises: Promise<void>[] = addresses.map(async address => {
