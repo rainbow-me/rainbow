@@ -79,7 +79,7 @@ beforeEach(() => {
   mocks.fetch.mockResolvedValue(evm);
 });
 
-it('initializes the normal defaults in test mode without favoriting wrapped ETH', async () => {
+it('initializes only ETH and WBTC as defaults in test mode', async () => {
   mocks.store.setState({ favorites: undefined });
   mocks.fetch.mockImplementation(async ({ address }: { address: AddressOrEth }) => ({
     ...evm,
@@ -88,9 +88,22 @@ it('initializes the normal defaults in test mode without favoriting wrapped ETH'
   }));
 
   const favorites = await getFavorites();
-  const defaults = [DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS];
+  const defaults = [ETH_ADDRESS, WBTC_ADDRESS];
   expect(mocks.fetch.mock.calls.map(([params]) => params.address)).toEqual(defaults);
   expect(Object.keys(favorites).sort()).toEqual(defaults.map(address => `${address}_1`).sort());
+});
+
+it('retains existing DAI and SOCKS favorites when refreshing', async () => {
+  const favorites = Object.fromEntries(
+    [DAI_ADDRESS, SOCKS_ADDRESS].map(address => {
+      const uniqueId = `${address}_1`;
+      return [uniqueId, { ...evm, address, uniqueId, networks: { 1: { address, decimals: 18 } } }];
+    })
+  );
+  mocks.store.setState({ favorites });
+  mocks.fetch.mockImplementation(async ({ address }: { address: AddressOrEth }) => favorites[`${address}_1`]);
+
+  expect(Object.keys(await getFavorites()).sort()).toEqual(Object.keys(favorites).sort());
 });
 
 it('keeps deliberately empty favorites empty in test mode', async () => {
