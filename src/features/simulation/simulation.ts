@@ -9,7 +9,7 @@ import { collectWalletActivity, getDiscoveredAssets } from './internal/transacti
 import { readWalletChanges } from './internal/walletChanges';
 import { verifyPermit2 } from './permit2';
 import { withSimulationRpc } from './rpc';
-import type { DiscoveredAssets, NativeCurrency, Simulation, SimulationTransaction } from './types';
+import type { DiscoveredAssets, NativeAsset, Simulation, SimulationTransaction } from './types';
 
 type SimulationContext = { rpc: RpcTransport.Http; blockHash: Hex.Hex; blockOverrides?: BlockOverrides };
 
@@ -26,13 +26,13 @@ const EMPTY_CONTRACT_RESULT: ContractResult[] = [];
 export async function simulateTransaction({
   transaction,
   rpcUrl,
-  nativeCurrency,
+  nativeAsset,
   onAssetsDiscovered,
   signal,
 }: {
   transaction: SimulationTransaction;
   rpcUrl: string;
-  nativeCurrency: NativeCurrency;
+  nativeAsset: NativeAsset;
   /** Reports asset identities as soon as the discovery execution succeeds. */
   onAssetsDiscovered?: (assets: DiscoveredAssets) => void;
   signal?: AbortSignal;
@@ -62,11 +62,11 @@ export async function simulateTransaction({
       };
     }
 
-    const activity = collectWalletActivity(execution.logs ?? [], wallet, transaction.chainId);
+    const activity = collectWalletActivity(execution.logs ?? [], transaction, nativeAsset);
     onAssetsDiscovered?.(getDiscoveredAssets(activity));
 
     const context = { rpc, blockHash, blockOverrides: { time: block.timestamp } };
-    const effects = await readWalletChanges(activity, wallet, nativeCurrency, async queries => {
+    const effects = await readWalletChanges(activity, wallet, nativeAsset, async queries => {
       const hasPermit2Activity = activity.tokens.some(token => token.permit2);
       const [before, after, verified] = await Promise.all([
         readContracts(context, wallet, queries.before),

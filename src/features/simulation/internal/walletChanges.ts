@@ -1,6 +1,6 @@
 import type { Address } from 'ox/Address';
 
-import type { Effect, NativeCurrency } from '../types';
+import type { Effect, NativeAsset } from '../types';
 import type { StateQueries, StateResults } from './contractReader';
 import { prepareApprovalChanges } from './tokenApprovals';
 import { getBalanceChange, prepareBalanceChanges } from './tokenBalances';
@@ -13,7 +13,7 @@ import { hasFungibleActivity, type collectWalletActivity } from './transactionLo
 export async function readWalletChanges(
   activity: ReturnType<typeof collectWalletActivity>,
   wallet: Address,
-  nativeCurrency: NativeCurrency,
+  nativeAsset: NativeAsset,
   read: (queries: StateQueries) => Promise<StateResults>
 ): Promise<Effect[]> {
   const queries: StateQueries = { before: [], after: [] };
@@ -27,7 +27,7 @@ export async function readWalletChanges(
 
   const results = await read(queries);
   const changes: Effect[] = [];
-  const native = getBalanceChange({ kind: 'native', label: nativeCurrency.symbol }, activity.native, nativeCurrency.decimals);
+  const native = getBalanceChange({ kind: 'native', label: nativeAsset.symbol }, activity.native, nativeAsset.decimals);
 
   if (native) changes.push(native);
 

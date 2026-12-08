@@ -1,11 +1,12 @@
 import { encodeAbiParameters, encodeFunctionData, erc20Abi, erc721Abi, erc1155Abi, maxUint256, pad, parseEther, zeroAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 
-import { effects, event, peer, spender, token, wallet, word } from '../__fixtures__/walletActivity';
+import { effects, event, nativeAsset, peer, spender, token, transaction, wallet, word } from '../__fixtures__/walletActivity';
 import type { Amount } from '../types';
 import { collectWalletActivity, getDiscoveredAssets } from './transactionLogs';
 
 const native = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+const protocol = '0xfffffffffffffffffffffffffffffffffffffffe';
 
 const transfer = 'Transfer(address,address,uint256)';
 const approval = 'Approval(address,address,uint256)';
@@ -31,7 +32,43 @@ describe('wallet attribution and net movement', () => {
       event(token, approval, [peer, spender], word(5n)),
     ];
 
-    expect(await effects(logs)).toEqual([{ action: 'send', asset: { kind: 'native', label: 'ETH' }, quantity: tokenUnits('7') }]);
+    expect(await effects(logs)).toEqual([{ action: 'send', asset: { kind: 'native', label: 'COIN' }, quantity: tokenUnits('7') }]);
+  });
+
+  it('uses protocol transfers instead of adding them to the native trace', () => {
+    const eth = { symbol: 'ETH', decimals: 18 };
+    const send = event(protocol, transfer, [wallet, peer], word(2n));
+    const refund = event(protocol, transfer, [peer, wallet], word(1n));
+    const tracedSend = event(native, transfer, [wallet, peer], word(2n));
+
+    expect(collectWalletActivity([send, tracedSend, refund], transaction, eth).native).toBe(-1n);
+    expect(collectWalletActivity([tracedSend, refund, send, refund], transaction, eth).native).toBe(0n);
+  });
+
+  it('counts the native balance once and keeps its ERC-20 allowance in contract units', async () => {
+    const contract = nativeAsset.erc20Address;
+    const logs = [
+      event(protocol, transfer, [wallet, peer], word(10n ** 12n)),
+      event(contract, transfer, [wallet, peer], word(1n)),
+      event(contract, approval, [wallet, spender], word(1n)),
+    ];
+    const state = { [contract]: { before: { [allowance]: 0n }, after: { ...symbolResult, [decimals]: 6n, [allowance]: 1n } } };
+
+    expect(await effects(logs, state)).toEqual([
+      { action: 'send', asset: { kind: 'native', label: 'COIN' }, quantity: tokenUnits('0.000001') },
+      { action: 'approve', asset: { kind: 'token', address: contract, label: 'TOK' }, spender, quantity: tokenUnits('0.000001') },
+    ]);
+  });
+
+  it('does not use a partial native trace to measure a transfer through the ERC-20 interface', () => {
+    const contract = nativeAsset.erc20Address;
+    const trace = event(native, transfer, [wallet, peer], word(2n));
+    const moved = event(contract, transfer, [wallet, peer], word(1n));
+    const self = event(contract, transfer, [wallet, wallet], word(1n));
+
+    expect(collectWalletActivity([trace, moved], transaction, nativeAsset).native).toBeNull();
+    expect(collectWalletActivity([moved, trace], transaction, nativeAsset).native).toBeNull();
+    expect(collectWalletActivity([trace, self], transaction, nativeAsset).native).toBe(-2n);
   });
 
   it('nets an NFT round trip and clears only approvals made before the transfer', async () => {
@@ -109,7 +146,7 @@ describe('final spending authority', () => {
       event(token, 'ApprovalForAll(address,address,bool)', [wallet, spender], word(1n)),
     ];
 
-    const discovered = getDiscoveredAssets(collectWalletActivity(logs, wallet, 1));
+    const discovered = getDiscoveredAssets(collectWalletActivity(logs, transaction, nativeAsset));
     expect(discovered.collections).toEqual([token]);
     expect(discovered.nfts).toEqual([{ address: token, tokenId: '42' }]);
 

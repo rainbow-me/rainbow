@@ -3,12 +3,19 @@ import { pad, toEventSelector, toHex, type Address, type Hex } from 'viem';
 import type { ContractQuery, ContractResult } from '../internal/contractReader';
 import { collectWalletActivity, type EventLog } from '../internal/transactionLogs';
 import { readWalletChanges } from '../internal/walletChanges';
-import type { Effect } from '../types';
+import type { Effect, NativeAsset } from '../types';
 
 export const wallet = '0x0000000000000000000000000000000000000011';
 export const peer = '0x0000000000000000000000000000000000000022';
 export const spender = '0x0000000000000000000000000000000000000033';
 export const token = '0x0000000000000000000000000000000000000044';
+
+export const transaction = { from: wallet, chainId: 1337 } as const;
+export const nativeAsset = {
+  symbol: 'COIN',
+  decimals: 18,
+  erc20Address: '0x0000000000000000000000000000000000000055',
+} satisfies NativeAsset;
 
 type Getters = Record<Hex, bigint | Hex | 'revert' | 'absent'>;
 type ContractState = { before?: Getters; after?: Getters };
@@ -26,7 +33,8 @@ export function effects(logs: EventLog[], state: Record<string, ContractState> =
     return { exists: true, success: true, data: typeof value === 'bigint' ? word(value) : value };
   }
 
-  return readWalletChanges(collectWalletActivity(logs, wallet, 1), wallet, { symbol: 'ETH', decimals: 18 }, async queries => ({
+  const activity = collectWalletActivity(logs, transaction, nativeAsset);
+  return readWalletChanges(activity, wallet, nativeAsset, async queries => ({
     timestamp: 100n,
     before: queries.before.map(query => read(query, 'before')),
     after: queries.after.map(query => read(query, 'after')),

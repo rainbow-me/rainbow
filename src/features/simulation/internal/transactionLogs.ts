@@ -3,7 +3,7 @@ import * as Address from 'ox/Address';
 import type { Rpc } from 'ox/Log';
 
 import { getPermit2Candidate } from '../permit2';
-import type { DiscoveredAssets } from '../types';
+import type { DiscoveredAssets, NativeAsset, SimulationTransaction } from '../types';
 import { readPermit2Event, type Permit2Activity } from './permit2';
 
 /** The receipt fields that identify an emitted event. */
@@ -20,8 +20,6 @@ export type TokenActivity = {
   tokenApprovals?: Set<bigint>;
   operatorApprovals?: Set<Address.Address>;
 };
-
-type WalletActivity = { native: bigint; tokens: Map<string, TokenActivity> };
 
 const TRANSFER = AbiEvent.from('event Transfer(address indexed from, address indexed to, uint256 value)');
 const NFT_TRANSFER = AbiEvent.from('event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)');
@@ -43,25 +41,29 @@ const WITHDRAWAL = AbiEvent.from('event Withdrawal(address indexed src, uint256 
 /** The event signature plus two indexed addresses and an indexed token ID. */
 const ERC721_TRANSFER_OR_APPROVAL_TOPIC_COUNT = 4;
 
-const NATIVE_TRANSFER = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
-const PROTOCOL_TRANSFER = '0xfffffffffffffffffffffffffffffffffffffffe';
+const TRACED_NATIVE_TRANSFER = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+const PROTOCOL_NATIVE_TRANSFER = '0xfffffffffffffffffffffffffffffffffffffffe';
 
 /**
  * Discovers token reads and native movement in execution order, including NFT approval clearing.
  */
 export function collectWalletActivity(
   logs: readonly EventLog[],
-  wallet: Address.Address,
-  chainId: number
-): { native: bigint; tokens: TokenActivity[] } {
+  { from: wallet, chainId }: Pick<SimulationTransaction, 'from' | 'chainId'>,
+  nativeAsset: NativeAsset
+): { native: bigint | null; tokens: TokenActivity[] } {
   const permit2 = getPermit2Candidate(chainId);
   const tokens = new Map<string, TokenActivity>();
-  const activity = { native: 0n, tokens };
+  const fungibleTransfers = new FungibleTransfers(wallet, nativeAsset, tokens);
 
   for (const log of logs) {
     switch (log.topics[0]) {
       case AbiEvent.getSelector(TRANSFER):
-        recordTransfer(activity, log, wallet);
+        if (log.topics.length === ERC721_TRANSFER_OR_APPROVAL_TOPIC_COUNT) {
+          recordNftTransfer(tokens, log, wallet);
+        } else {
+          fungibleTransfers.record(log);
+        }
         break;
 
       case AbiEvent.getSelector(TRANSFER_SINGLE): {
@@ -124,7 +126,7 @@ export function collectWalletActivity(
     }
   }
 
-  return { native: activity.native, tokens: active };
+  return { native: fungibleTransfers.nativeDelta, tokens: active };
 }
 
 /**
@@ -151,7 +153,7 @@ export function getDiscoveredAssets(activity: ReturnType<typeof collectWalletAct
     for (const id of ids) nfts.push({ address: token.address, tokenId: id.toString() });
   }
 
-  return { nativeBalanceChanged: activity.native !== 0n, tokens, nfts, collections };
+  return { nativeBalanceChanged: activity.native !== null && activity.native !== 0n, tokens, nfts, collections };
 }
 
 /**
@@ -163,41 +165,76 @@ export function hasFungibleActivity(token: TokenActivity): boolean {
 
 // ============ Shared Event Signatures ======================================== //
 
-function recordTransfer(activity: WalletActivity, log: EventLog, wallet: Address.Address): void {
-  const tokens = activity.tokens;
+class FungibleTransfers {
+  private readonly nativeERC20: string | undefined;
 
-  if (log.topics.length === ERC721_TRANSFER_OR_APPROVAL_TOPIC_COUNT) {
-    const event = decodeEvent(NFT_TRANSFER, log);
-    if (!event) return;
+  private tracedDelta = 0n;
+  private protocolDelta: bigint | undefined;
+  private movedViaERC20 = false;
 
-    const existing = tokens.get(log.address.toLowerCase());
-    if (existing?.tokenApprovals?.delete(event.tokenId) && !existing.tokenApprovals.size) {
-      delete existing.tokenApprovals;
-    }
-
-    const amount = transferAmount(wallet, event.from, event.to, 1n);
-    if (amount === 0n) return;
-
-    const token = existing ?? getToken(tokens, log.address);
-    const total = (token.erc721Transfers?.get(event.tokenId) ?? 0n) + amount;
-
-    if (total !== 0n) {
-      (token.erc721Transfers ??= new Map()).set(event.tokenId, total);
-    } else if (token.erc721Transfers) {
-      token.erc721Transfers.delete(event.tokenId);
-      if (!token.erc721Transfers.size) delete token.erc721Transfers;
-    }
-
-    return;
+  constructor(
+    private readonly wallet: Address.Address,
+    nativeAsset: NativeAsset,
+    private readonly tokens: Map<string, TokenActivity>
+  ) {
+    this.nativeERC20 = nativeAsset.erc20Address?.toLowerCase();
   }
 
-  const event = decodeEvent(TRANSFER, log);
-  if (!event || !involvesWallet(event, wallet)) return;
+  /**
+   * Protocol transfers into or out of the wallet take precedence, even if they net to zero.
+   * Otherwise the trace is sufficient only if no funds moved through the ERC-20 interface.
+   */
+  get nativeDelta(): bigint | null {
+    if (this.protocolDelta !== undefined) return this.protocolDelta;
+    return this.movedViaERC20 ? null : this.tracedDelta;
+  }
 
-  if (Address.isEqual(log.address, NATIVE_TRANSFER) || Address.isEqual(log.address, PROTOCOL_TRANSFER)) {
-    activity.native += transferAmount(wallet, event.from, event.to, event.value);
-  } else {
-    getToken(tokens, log.address).erc20Balance = true;
+  record(log: EventLog): void {
+    const event = decodeEvent(TRANSFER, log);
+    if (!event) return;
+
+    const delta = walletTransferDelta(this.wallet, event.from, event.to, event.value);
+    if (delta === null) return;
+
+    switch (log.address.toLowerCase()) {
+      case TRACED_NATIVE_TRANSFER:
+        this.tracedDelta += delta;
+        return;
+
+      case PROTOCOL_NATIVE_TRANSFER:
+        if (delta !== 0n) this.protocolDelta = (this.protocolDelta ?? 0n) + delta;
+        return;
+
+      case this.nativeERC20:
+        if (delta !== 0n) this.movedViaERC20 = true;
+        return;
+
+      default:
+        getToken(this.tokens, log.address).erc20Balance = true;
+    }
+  }
+}
+
+function recordNftTransfer(tokens: Map<string, TokenActivity>, log: EventLog, wallet: Address.Address): void {
+  const event = decodeEvent(NFT_TRANSFER, log);
+  if (!event) return;
+
+  const existing = tokens.get(log.address.toLowerCase());
+  if (existing?.tokenApprovals?.delete(event.tokenId) && !existing.tokenApprovals.size) {
+    delete existing.tokenApprovals;
+  }
+
+  const amount = walletTransferDelta(wallet, event.from, event.to, 1n);
+  if (amount === null || amount === 0n) return;
+
+  const token = existing ?? getToken(tokens, log.address);
+  const total = (token.erc721Transfers?.get(event.tokenId) ?? 0n) + amount;
+
+  if (total !== 0n) {
+    (token.erc721Transfers ??= new Map()).set(event.tokenId, total);
+  } else if (token.erc721Transfers) {
+    token.erc721Transfers.delete(event.tokenId);
+    if (!token.erc721Transfers.size) delete token.erc721Transfers;
   }
 }
 
@@ -233,8 +270,10 @@ function involvesWallet(event: { from: Address.Address; to: Address.Address }, w
   return Address.isEqual(wallet, event.from) || Address.isEqual(wallet, event.to);
 }
 
-function transferAmount(wallet: Address.Address, from: Address.Address, to: Address.Address, amount: bigint): bigint {
-  return (Address.isEqual(wallet, to) ? amount : 0n) - (Address.isEqual(wallet, from) ? amount : 0n);
+function walletTransferDelta(wallet: Address.Address, from: Address.Address, to: Address.Address, amount: bigint): bigint | null {
+  const received = Address.isEqual(wallet, to);
+  if (Address.isEqual(wallet, from)) return received ? 0n : -amount;
+  return received ? amount : null;
 }
 
 function decodeEvent<const Event extends AbiEvent.AbiEvent>(event: Event, log: EventLog) {
