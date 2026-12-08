@@ -1,4 +1,9 @@
-import { type AddressOrEth, type ExtendedAnimatedAssetWithColors, type ParsedSearchAsset } from '@/__swaps__/types/assets';
+import {
+  type AddressOrEth,
+  type ExtendedAnimatedAssetWithColors,
+  type ParsedSearchAsset,
+  type SupportedAssetAddress,
+} from '@/__swaps__/types/assets';
 import { type SwapAssetType } from '@/__swaps__/types/swap';
 import { type CardType } from '@/components/cards/GenericCard';
 import { type LearnCategory } from '@/components/cards/utils/types';
@@ -18,7 +23,6 @@ import { type PerpPositionSide, type TriggerOrderType } from '@/features/perps/t
 import { type Destination, type Display, type SectionId, type SurfaceDocument, type SurfaceId } from '@/features/placements/surfaces/types';
 import { type Placement, type PlacementItem } from '@/features/placements/types';
 import { type PolymarketMarket } from '@/features/polymarket/types/polymarket-event';
-import { type SolanaAddress } from '@/features/solana/core/address';
 import { type SpotPnlSheetEntryPoint, type SpotPnlVariant } from '@/features/spot-pnl/core/spotPnl';
 import { type WalletLibraryType } from '@/features/wallet/core/walletLibrary';
 import { type EthereumWalletType } from '@/helpers/walletTypes';
@@ -802,7 +806,7 @@ export type EventProperties = {
   [event.performanceTimeToSignOperation]: AnyPerformanceLog;
 
   [event.addFavoriteToken]: {
-    address: AddressOrEth | SolanaAddress;
+    address: SupportedAssetAddress;
     chainId: SupportedChainId;
     name: string;
     symbol: string;
