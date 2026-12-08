@@ -57,6 +57,10 @@ export function createReaderCall(from: Address, queries: readonly ContractQuery[
   return { from, data: AbiConstructor.encode(CONSTRUCTOR, { bytecode: contractReaderBytecode, args: [queries] }) };
 }
 
+/**
+ * Decodes the reader’s revert data in query order.
+ * Throws unless there is one result per query.
+ */
 export function decodeReaderResult(data: Hex, count: number): readonly ContractResult[] {
   const results = AbiError.decode(RESULTS, data);
   if (results.length === count) return results;

@@ -228,10 +228,11 @@ function recordNftTransfer(tokens: Map<string, TokenActivity>, log: EventLog, wa
   if (amount === null || amount === 0n) return;
 
   const token = existing ?? getToken(tokens, log.address);
-  const total = (token.erc721Transfers?.get(event.tokenId) ?? 0n) + amount;
+  const netTransfer = (token.erc721Transfers?.get(event.tokenId) ?? 0n) + amount;
+  const walletOwnershipChanged = netTransfer !== 0n;
 
-  if (total !== 0n) {
-    (token.erc721Transfers ??= new Map()).set(event.tokenId, total);
+  if (walletOwnershipChanged) {
+    (token.erc721Transfers ??= new Map()).set(event.tokenId, netTransfer);
   } else if (token.erc721Transfers) {
     token.erc721Transfers.delete(event.tokenId);
     if (!token.erc721Transfers.size) delete token.erc721Transfers;
