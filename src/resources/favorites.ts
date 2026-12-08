@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { omit } from 'lodash';
 import isEqual from 'react-fast-compare';
 
-import { type AddressOrEth, type UniqueId } from '@/__swaps__/types/assets';
+import { type AddressOrEth, type SupportedAssetAddress, type UniqueId } from '@/__swaps__/types/assets';
 import { analytics } from '@/analytics';
 import { getUniqueId } from '@/entities/assetId';
 import type { RainbowToken } from '@/entities/tokens';
@@ -12,7 +12,6 @@ import { NativeCurrencyKeys } from '@/features/currency/types';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type Network } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
-import { type SolanaAddress } from '@/features/solana/core/address';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
 import { logger, RainbowError } from '@/logger';
@@ -33,7 +32,7 @@ export type Favorite = Omit<RainbowToken, 'chainId' | 'networks'> & {
   networks: Partial<Record<SupportedChainId, { address: string; decimals: number }>>;
 };
 export type FavoriteAsset = Pick<Favorite, 'chainId' | 'name' | 'symbol' | 'decimals' | 'icon_url' | 'isVerified' | 'isNativeAsset'> & {
-  address: AddressOrEth | SolanaAddress;
+  address: SupportedAssetAddress;
   mainnetAddress?: AddressOrEth;
 };
 type Favorites = Record<UniqueId, Favorite>;
@@ -182,7 +181,7 @@ export async function getFavorites() {
 }
 
 export function determineFavoriteAddressAndChain(
-  address: AddressOrEth | SolanaAddress,
+  address: SupportedAssetAddress,
   mainnetAddress: AddressOrEth | undefined,
   chainId: SupportedChainId
 ) {
