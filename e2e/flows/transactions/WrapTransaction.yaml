@@ -108,6 +108,13 @@ tags:
 - tapOn: '.*Ethereum.*'
 - tapOn:
     id: sell-action-button
+- tapOn: 'Find a token to buy'
+- inputText: 'Wrapped'
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn:
     id: token-to-buy-wrapped-ether-1
 - tapOn:

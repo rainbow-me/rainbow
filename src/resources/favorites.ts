@@ -7,7 +7,6 @@ import { type AddressOrEth, type SupportedAssetAddress, type UniqueId } from '@/
 import { analytics } from '@/analytics';
 import { getUniqueId } from '@/entities/assetId';
 import type { RainbowToken } from '@/entities/tokens';
-import { IS_TEST } from '@/env';
 import { NativeCurrencyKeys } from '@/features/currency/types';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
@@ -23,9 +22,7 @@ import { externalTokenQueryKey, fetchExternalToken } from './assets/externalAsse
 
 export const favoritesQueryKey = createQueryKey('favorites', {}, { persisterVersion: 4 });
 
-const base_favorites: AddressOrEth[] = [DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS];
-// This makes WETH easier to find in e2e tests
-const DEFAULT_FAVORITES: AddressOrEth[] = IS_TEST ? [...base_favorites, WETH_ADDRESS] : base_favorites;
+const DEFAULT_FAVORITES: AddressOrEth[] = [DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS];
 
 type Favorites = Record<UniqueId, RainbowToken>;
 
@@ -118,13 +115,7 @@ async function fetchMetadata(addresses: SupportedAssetAddress[], chainId = Chain
  * Gets persisted favorites data and refreshes metadata, initializing with defaults if none exist.
  */
 export async function getFavorites() {
-  let favorites = useFavoritesStore.getState().favorites || queryClient.getQueryData<Favorites>(favoritesQueryKey);
-
-  const wethUniqueId = getUniqueId(WETH_ADDRESS, ChainId.mainnet);
-  // If we're in test mode and the stored favorites don't include WETH, we should re-initialize.
-  if (IS_TEST && favorites && !favorites[wethUniqueId]) {
-    favorites = undefined;
-  }
+  const favorites = useFavoritesStore.getState().favorites || queryClient.getQueryData<Favorites>(favoritesQueryKey);
 
   // If favorites haven't ever been set, initialize with defaults
   if (!favorites) {
