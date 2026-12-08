@@ -7,6 +7,7 @@ import { type AddressOrEth, type SupportedAssetAddress, type UniqueId } from '@/
 import { analytics } from '@/analytics';
 import { getUniqueId } from '@/entities/assetId';
 import type { RainbowToken } from '@/entities/tokens';
+import { IS_TEST } from '@/env';
 import { NativeCurrencyKeys } from '@/features/currency/types';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
@@ -23,6 +24,8 @@ import { externalTokenQueryKey, fetchExternalToken } from './assets/externalAsse
 export const favoritesQueryKey = createQueryKey('favorites', {}, { persisterVersion: 4 });
 
 const DEFAULT_FAVORITES: AddressOrEth[] = [ETH_ADDRESS, WBTC_ADDRESS, USDC_ADDRESS];
+// Keep WETH directly selectable in the wrap/unwrap E2E flow.
+const TEST_DEFAULT_FAVORITES = [...DEFAULT_FAVORITES, WETH_ADDRESS];
 
 type Favorites = Record<UniqueId, RainbowToken>;
 
@@ -119,7 +122,7 @@ export async function getFavorites() {
 
   // If favorites haven't ever been set, initialize with defaults
   if (!favorites) {
-    const defaultFavorites = await fetchMetadata(DEFAULT_FAVORITES, ChainId.mainnet);
+    const defaultFavorites = await fetchMetadata(IS_TEST ? TEST_DEFAULT_FAVORITES : DEFAULT_FAVORITES, ChainId.mainnet);
     const initialized = { ...defaultFavorites, ...useFavoritesStore.getState().favorites };
     useFavoritesStore.setState({ favorites: initialized });
     return initialized;
