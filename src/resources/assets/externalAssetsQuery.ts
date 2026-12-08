@@ -4,8 +4,6 @@ import { type AddressOrEth } from '@/__swaps__/types/assets';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { convertAmountAndPriceToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { type ChainId } from '@/features/network/types/backendNetworks';
-import { type SupportedChainId } from '@/features/network/types/supportedChainId';
-import { type SolanaAddress } from '@/features/solana/core/address';
 import { metadataClient } from '@/graphql';
 import { type Token } from '@/graphql/__generated__/metadata';
 import { isNativeAsset } from '@/handlers/assets';
@@ -17,9 +15,9 @@ export const EXTERNAL_TOKEN_STALE_TIME = 1000 * 60; // 1 minute
 
 // Types
 type ExternalToken = Pick<Token, 'decimals' | 'iconUrl' | 'name' | 'networks' | 'symbol' | 'colors' | 'price' | 'transferable' | 'type'>;
-export type FormattedExternalAsset<C extends SupportedChainId = ChainId> = ExternalToken & {
-  address: C extends ChainId ? AddressOrEth : SolanaAddress;
-  chainId: C;
+export type FormattedExternalAsset = ExternalToken & {
+  address: AddressOrEth;
+  chainId: ChainId;
   icon_url?: string;
   isNativeAsset: boolean;
   native: {
@@ -32,33 +30,33 @@ export type FormattedExternalAsset<C extends SupportedChainId = ChainId> = Exter
 };
 
 // Query Types for External Token
-type ExternalTokenArgs<C extends SupportedChainId = ChainId> = {
+type ExternalTokenArgs = {
   address: string;
-  chainId: C;
+  chainId: ChainId;
   currency: NativeCurrencyKey;
 };
-type FetchExternalTokenArgs<C extends SupportedChainId> = ExternalTokenArgs<C> & {
+type FetchExternalTokenArgs = ExternalTokenArgs & {
   abortController?: AbortController | null;
 };
 
 // Query Key for Token Price
-export const externalTokenQueryKey = <C extends SupportedChainId>({ address, chainId, currency }: ExternalTokenArgs<C>) =>
+export const externalTokenQueryKey = ({ address, chainId, currency }: ExternalTokenArgs) =>
   createQueryKey('externalToken', { address, chainId, currency }, { persisterVersion: 1 });
 
-type externalTokenQueryKey = ReturnType<typeof externalTokenQueryKey<ChainId>>;
+type externalTokenQueryKey = ReturnType<typeof externalTokenQueryKey>;
 
 // Helpers
-const formatExternalAsset = <C extends SupportedChainId>(
-  address: FormattedExternalAsset<C>['address'],
-  chainId: C,
+const formatExternalAsset = (
+  address: AddressOrEth,
+  chainId: ChainId,
   asset: ExternalToken,
   nativeCurrency: NativeCurrencyKey
-): FormattedExternalAsset<C> => {
+): FormattedExternalAsset => {
   return {
     ...asset,
     address,
     chainId,
-    isNativeAsset: isNativeAsset(address, chainId),
+    isNativeAsset: isNativeAsset(address as AddressOrEth, chainId),
     native: {
       change: asset?.price?.relativeChange24h ? convertAmountToPercentageDisplay(`${asset?.price?.relativeChange24h}`) : '',
       price: convertAmountAndPriceToNativeDisplay(1, asset?.price?.value || 0, nativeCurrency),
@@ -68,12 +66,7 @@ const formatExternalAsset = <C extends SupportedChainId>(
 };
 
 // Query Function for Token Price
-export async function fetchExternalToken<C extends SupportedChainId>({
-  abortController,
-  address,
-  chainId,
-  currency,
-}: FetchExternalTokenArgs<C>) {
+export async function fetchExternalToken({ abortController, address, chainId, currency }: FetchExternalTokenArgs) {
   const response = await metadataClient.externalToken(
     {
       address,
@@ -83,7 +76,7 @@ export async function fetchExternalToken<C extends SupportedChainId>({
     { abortController }
   );
   if (response.token) {
-    return formatExternalAsset(address as FormattedExternalAsset<C>['address'], chainId, response.token, currency);
+    return formatExternalAsset(address as AddressOrEth, chainId, response.token, currency);
   } else {
     return null;
   }
@@ -91,7 +84,7 @@ export async function fetchExternalToken<C extends SupportedChainId>({
 
 export async function externalTokenQueryFunction({
   queryKey: [{ address, chainId, currency }],
-}: QueryFunctionArgs<typeof externalTokenQueryKey<ChainId>>): Promise<FormattedExternalAsset | null> {
+}: QueryFunctionArgs<typeof externalTokenQueryKey>): Promise<FormattedExternalAsset | null> {
   if (!address || !chainId) return null;
   return await fetchExternalToken({ address, chainId, currency });
 }

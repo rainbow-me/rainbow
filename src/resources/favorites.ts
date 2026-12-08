@@ -11,7 +11,6 @@ import { NativeCurrencyKeys } from '@/features/currency/types';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
-import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
 import { logger, RainbowError } from '@/logger';
@@ -23,10 +22,7 @@ import { externalTokenQueryKey, fetchExternalToken } from './assets/externalAsse
 
 export const favoritesQueryKey = createQueryKey('favorites', {}, { persisterVersion: 4 });
 
-const DEFAULT_FAVORITES: { addresses: SupportedAssetAddress[]; chainId: SupportedChainId }[] = [
-  { addresses: [ETH_ADDRESS, WBTC_ADDRESS, USDC_ADDRESS], chainId: ChainId.mainnet },
-  { addresses: [NATIVE_SOL_ADDRESS], chainId: SOLANA_CHAIN_ID },
-];
+const DEFAULT_FAVORITES: AddressOrEth[] = [ETH_ADDRESS, WBTC_ADDRESS, USDC_ADDRESS];
 
 type Favorites = Record<UniqueId, RainbowToken>;
 
@@ -48,10 +44,10 @@ function initializeFavorites() {
 /**
  * Returns a map of the given `addresses` to their corresponding `RainbowToken` metadata.
  */
-async function fetchMetadata(addresses: SupportedAssetAddress[], chainId: SupportedChainId = ChainId.mainnet) {
+async function fetchMetadata(addresses: SupportedAssetAddress[], chainId = ChainId.mainnet) {
   const favoritesMetadata: Record<UniqueId, RainbowToken> = {};
   const newFavoritesMeta: Record<UniqueId, RainbowToken> = {};
-  const network = chainId === SOLANA_CHAIN_ID ? 'solana' : useBackendNetworksStore.getState().getChainsName()[chainId];
+  const network = useBackendNetworksStore.getState().getChainsName()[chainId];
 
   // Map addresses to an array of promises returned by fetchExternalToken
   const fetchPromises: Promise<void>[] = addresses.map(async address => {
@@ -123,8 +119,8 @@ export async function getFavorites() {
 
   // If favorites haven't ever been set, initialize with defaults
   if (!favorites) {
-    const defaultFavorites = await Promise.all(DEFAULT_FAVORITES.map(({ addresses, chainId }) => fetchMetadata(addresses, chainId)));
-    const initialized = Object.assign({}, ...defaultFavorites, useFavoritesStore.getState().favorites) as Favorites;
+    const defaultFavorites = await fetchMetadata(DEFAULT_FAVORITES, ChainId.mainnet);
+    const initialized = { ...defaultFavorites, ...useFavoritesStore.getState().favorites };
     useFavoritesStore.setState({ favorites: initialized });
     return initialized;
   }
