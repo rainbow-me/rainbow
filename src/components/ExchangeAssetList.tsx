@@ -15,7 +15,6 @@ import { useIsFocused } from '@react-navigation/native';
 import ConditionalWrap from 'conditional-wrap';
 import { triggerHaptics } from 'react-native-turbo-haptics';
 
-import { type AddressOrEth } from '@/__swaps__/types/assets';
 import FastCurrencySelectionRow from '@/components/asset-list/RecyclerAssetList2/FastComponents/FastCurrencySelectionRow';
 import { ContactRow } from '@/components/contacts';
 import contextMenuProps from '@/components/exchangeAssetRowContextMenuProps';
@@ -25,7 +24,6 @@ import { CopyToast, ToastPositionContainer } from '@/components/toasts';
 import { Box, globalColors, Text, useColorMode } from '@/design-system';
 import type { SwappableAsset } from '@/entities/tokens';
 import { formatAddressForDisplay } from '@/features/address/core/formatAddress';
-import { ChainId } from '@/features/network/types/backendNetworks';
 import useAccountSettings from '@/hooks/useAccountSettings';
 import useAndroidScrollViewGestureHandler from '@/hooks/useAndroidScrollViewGestureHandler';
 import usePrevious from '@/hooks/usePrevious';
@@ -231,7 +229,7 @@ const ExchangeAssetList: ForwardRefRenderFunction<SectionList, ExchangeAssetList
             setLocalFavorite(prev => {
               const address = rowData.address;
               const newValue = !prev?.[address];
-              toggleFavorite({ ...rowData, address: rowData.address as AddressOrEth, chainId: rowData.chainId ?? ChainId.mainnet });
+              toggleFavorite(rowData);
               if (newValue) {
                 Platform.OS === 'ios' && onNewEmoji();
                 triggerHaptics('notificationSuccess');

@@ -1,6 +1,8 @@
 import { type Chain } from '@wagmi/chains';
 
+import { type AddressOrEth, type SupportedAssetAddress } from '@/__swaps__/types/assets';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type TokenColors } from '@/graphql/__generated__/metadata';
 
 import { type EthereumAddress } from './wallet';
@@ -98,6 +100,9 @@ export interface ParsedAddressAsset extends Asset, Partial<RainbowTokenOwnFields
 }
 
 export interface SwappableAsset extends ParsedAddressAsset {
+  address: SupportedAssetAddress;
+  chainId: SupportedChainId;
+  mainnetAddress?: AddressOrEth;
   native?: {
     price?: {
       amount?: string;

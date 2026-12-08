@@ -214,7 +214,7 @@ it('does not save or throw when canonical metadata has no token', async () => {
   expect(mocks.store.getState().favorites).toEqual({});
 });
 
-it('saves Base ETH under eth_1 while exposing both ETH deployments', async () => {
+it('shares favorite and unfavorite status across Base ETH and Ethereum ETH', async () => {
   const eth = {
     ...evm,
     address: 'eth' as const,
@@ -232,4 +232,8 @@ it('saves Base ETH under eth_1 while exposing both ETH deployments', async () =>
   expect(getFavoriteAssets(records).map(token => token.uniqueId)).toEqual(['eth_1', 'eth_8453']);
   expect(getFavoriteAssets(records, 8453)[0]).toMatchObject({ address: 'eth', chainId: 8453, isNativeAsset: true });
   expect(getFavoriteAssets(records, SOLANA_CHAIN_ID)).toEqual([]);
+
+  await toggleFavorite({ ...eth, chainId: 8453, mainnetAddress: 'eth' });
+  expect(mocks.store.getState().favorites).toEqual({});
+  expect(getFavoriteAssets(mocks.store.getState().favorites ?? {})).toEqual([]);
 });
