@@ -1,6 +1,7 @@
 import { createQueryStore, createStoreActions } from '@storesjs/stores';
 import isEqual from 'react-fast-compare';
-import { type Chain } from 'viem/chains';
+import type { Address } from 'viem';
+import { arc, type Chain } from 'viem/chains';
 
 import { IS_TEST } from '@/env';
 import { GasSpeed } from '@/features/gas/types/gasSpeed';
@@ -16,6 +17,10 @@ import { filterSupportedNetworks, transformBackendNetworksToChains } from '../ut
 const INITIAL_BACKEND_NETWORKS = buildTimeNetworks.networks as BackendNetwork[];
 const DEFAULT_PRIVATE_MEMPOOL_TIMEOUT = time.minutes(2);
 
+const NATIVE_ASSET_ERC20_ADDRESSES = {
+  [arc.id]: '0x3600000000000000000000000000000000000000',
+} satisfies Partial<Record<ChainId, Address>>;
+
 export interface BackendNetworksState {
   backendChains: Chain[];
   backendNetworks: BackendNetwork[];
@@ -29,6 +34,7 @@ export interface BackendNetworksState {
   getSupportedMainnetChainIds: () => ChainId[];
   getNeedsL1SecurityFeeChains: () => ChainId[];
   getChainsNativeAsset: () => Record<ChainId, BackendNetwork['nativeAsset']>;
+  getNativeAsset: (chainId: ChainId) => BackendNetwork['nativeAsset'];
   getChainsLabel: () => Record<ChainId, string>;
   getChainsPrivateMempoolTimeout: () => Record<ChainId, number>;
   getChainsName: () => Record<ChainId, string>;
@@ -176,15 +182,22 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
         .map((backendNetwork: BackendNetwork) => toChainId(backendNetwork.id))
     ),
 
-    getChainsNativeAsset: createSelector(networks =>
-      networks.reduce(
-        (acc, backendNetwork) => {
-          acc[toChainId(backendNetwork.id)] = backendNetwork.nativeAsset;
-          return acc;
+    getChainsNativeAsset: createSelector(networks => {
+      const addresses: Partial<Record<ChainId, Address>> = NATIVE_ASSET_ERC20_ADDRESSES;
+
+      return networks.reduce(
+        (assets, { id, nativeAsset }) => {
+          const chainId = toChainId(id);
+          const erc20Address = addresses[chainId];
+
+          assets[chainId] = erc20Address && !nativeAsset.erc20Address ? { ...nativeAsset, erc20Address } : nativeAsset;
+          return assets;
         },
         {} as Record<ChainId, BackendNetwork['nativeAsset']>
-      )
-    ),
+      );
+    }),
+
+    getNativeAsset: chainId => get().getChainsNativeAsset()[chainId],
 
     getChainsLabel: createSelector(networks =>
       networks.reduce(
