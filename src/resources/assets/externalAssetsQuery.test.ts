@@ -11,7 +11,9 @@ const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock('@/graphql', () => ({ metadataClient: { externalToken: mocks.fetch } }));
 vi.mock('@/react-query', () => ({ createQueryKey: vi.fn(), queryClient: {} }));
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
-  useBackendNetworksStore: { getState: () => ({ getChainsNativeAsset: () => ({ 1: { address: 'eth' } }) }) },
+  useBackendNetworksStore: {
+    getState: () => ({ getChainsNativeAsset: () => ({ 1: { address: 'eth' }, [SOLANA_CHAIN_ID]: { address: NATIVE_SOL_ADDRESS } }) }),
+  },
 }));
 vi.mock('@/features/currency/utils/nativeDisplay', () => ({
   convertAmountAndPriceToNativeDisplay: () => ({ amount: '1', display: '$1' }),

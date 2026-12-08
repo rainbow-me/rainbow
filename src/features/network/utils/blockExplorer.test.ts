@@ -9,7 +9,10 @@ vi.mock('@/utils/openInBrowser', () => ({ openInBrowser: vi.fn() }));
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
     getState: () => ({
-      getDefaultChains: () => ({ 8453: { blockExplorers: { default: { name: 'Basescan', url: 'https://basescan.org' } } } }),
+      getDefaultChains: () => ({
+        8453: { blockExplorers: { default: { name: 'Basescan', url: 'https://basescan.org' } } },
+        [SOLANA_CHAIN_ID]: { blockExplorers: { default: { name: 'Solscan', url: 'https://solscan.io' } } },
+      }),
     }),
   },
 }));
