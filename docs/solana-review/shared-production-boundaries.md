@@ -12,6 +12,14 @@ Jin explicitly authorized updating existing production code to remove artificial
 | Search (#7984 → #7963)            | Common response section, symbol, scam and high-risk filtering. Protocol parsers retain native/ERC-20 versus native/SPL identity and precision validation.                                                                                                                                                                                                                               |
 | Controllers, activity and icons   | Existing shared input/keypad/navigation/execution hooks, pending watcher, transaction list, network icon and amount guards remain the common paths. Their existing regression suites run with these changes.                                                                                                                                                                            |
 
+## Shared asset types
+
+`RainbowToken` is the input to favorites and CoinRow; `FavoriteAsset` is removed. `Asset`, `Token`, `ParsedAddressAsset` and transaction `ParsedAsset` carry `SupportedAssetAddress` / `SupportedChainId`, so `SwappableAsset` inherits those fields instead of redeclaring them. SDK descriptors convert to `RainbowToken` with the existing address-and-chain `uniqueId`.
+
+`chainId` identifies the network; the legacy string `network` is optional on token metadata. Favorites refresh groups by chain ID. New consumers use `mainnetAddress`; existing persisted `mainnet_address` records still resolve to the same canonical favorite without a migration.
+
+EVM-only search/worklet models, claimables, positions and EVM parsers retain narrow EVM contracts. Raw backend/generated DTOs remain wire types, with address assertions at existing parsing boundaries. Animated color models remain distinct from metadata colors.
+
 ## Retained boundaries and reasons
 
 - Provider/worklet adapters supply animated state to shared keypad, slider, navbar, warning and card renderers. EVM animated input/caret/copy/paste behavior differs from the SDK route screen; collapsing those adapters requires a separate interaction migration, not merely a chain check inside a render function.

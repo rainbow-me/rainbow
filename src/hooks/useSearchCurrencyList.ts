@@ -35,7 +35,7 @@ export const useSearchCurrencyList = () => {
     return getFavoriteAssets(favoriteMap, ChainId.mainnet).map(favToken => ({
       ...favToken,
       favorite: true,
-      mainnetAddress: favToken.networks?.[ChainId.mainnet]?.address || favToken.mainnet_address,
+      mainnetAddress: favToken.networks?.[ChainId.mainnet]?.address || favToken.mainnetAddress,
       uniqueId: getUniqueId(favToken.address, ChainId.mainnet),
     })) as SearchAsset[];
   }, [favoriteMap]);

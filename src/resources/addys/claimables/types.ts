@@ -139,11 +139,11 @@ export interface ConsolidatedClaimablesResponse {
 }
 
 export interface BaseClaimable {
-  assets: ClaimableAsset<ParsedAddressAsset, FormattedAmount>[];
+  assets: ClaimableAsset<ParsedAddressAsset<ChainId>, FormattedAmount>[];
   /**
    * @deprecated - use assets[number].asset instead
    */
-  asset: ParsedAddressAsset;
+  asset: ParsedAddressAsset<ChainId>;
   chainId: ChainId;
   dapp?: DApp;
   name: string;
