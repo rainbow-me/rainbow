@@ -10,7 +10,7 @@ import type { RainbowToken } from '@/entities/tokens';
 import { IS_TEST } from '@/env';
 import { NativeCurrencyKeys } from '@/features/currency/types';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
-import { ChainId, type Network } from '@/features/network/types/backendNetworks';
+import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
@@ -23,14 +23,10 @@ import { externalTokenQueryKey, fetchExternalToken } from './assets/externalAsse
 
 export const favoritesQueryKey = createQueryKey('favorites', {}, { persisterVersion: 4 });
 
-const base_favorites = [DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS];
+const base_favorites: AddressOrEth[] = [DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS];
 // This makes WETH easier to find in e2e tests
-const DEFAULT_FAVORITES = IS_TEST ? [...base_favorites, WETH_ADDRESS] : base_favorites;
+const DEFAULT_FAVORITES: AddressOrEth[] = IS_TEST ? [...base_favorites, WETH_ADDRESS] : base_favorites;
 
-export type FavoriteAsset = Pick<RainbowToken, 'chainId' | 'name' | 'symbol' | 'decimals' | 'icon_url' | 'isVerified' | 'isNativeAsset'> & {
-  address: SupportedAssetAddress;
-  mainnetAddress?: AddressOrEth;
-};
 type Favorites = Record<UniqueId, RainbowToken>;
 
 interface FavoritesState {
@@ -51,7 +47,7 @@ function initializeFavorites() {
 /**
  * Returns a map of the given `addresses` to their corresponding `RainbowToken` metadata.
  */
-async function fetchMetadata(addresses: string[], chainId = ChainId.mainnet) {
+async function fetchMetadata(addresses: SupportedAssetAddress[], chainId = ChainId.mainnet) {
   const favoritesMetadata: Record<UniqueId, RainbowToken> = {};
   const newFavoritesMeta: Record<UniqueId, RainbowToken> = {};
   const network = useBackendNetworksStore.getState().getChainsName()[chainId];
@@ -74,7 +70,7 @@ async function fetchMetadata(addresses: string[], chainId = ChainId.mainnet) {
         network,
         address,
         networks: externalAsset.networks,
-        mainnet_address: externalAsset?.networks[ChainId.mainnet]?.address,
+        mainnetAddress: externalAsset?.networks[ChainId.mainnet]?.address,
         uniqueId,
         isVerified: true,
       };
@@ -97,7 +93,7 @@ async function fetchMetadata(addresses: string[], chainId = ChainId.mainnet) {
         name: 'Ethereum',
         symbol: 'ETH',
         uniqueId,
-        mainnet_address: ETH_ADDRESS,
+        mainnetAddress: ETH_ADDRESS,
         isNativeAsset: true,
         icon_url: 'https://rainbowme-res.cloudinary.com/image/upload/v1668565116/assets/ethereum/eth.png',
         networks: {
@@ -139,24 +135,17 @@ export async function getFavorites() {
   }
 
   // Otherwise, refresh existing favorites
-  const favoritesByNetwork = Object.values(favorites)
-    .filter(token => token.chainId !== SOLANA_CHAIN_ID)
-    .reduce(
-      (favoritesByChain, token) => {
-        favoritesByChain[token.network as Network] ??= [];
-        favoritesByChain[token.network as Network].push(token.address);
-        return favoritesByChain;
-      },
-      {} as Record<Network, string[]>
-    );
-
-  const chainsIdByName = useBackendNetworksStore.getState().getChainsIdByName();
+  const favoritesByChain = new Map<ChainId, SupportedAssetAddress[]>();
+  for (const token of Object.values(favorites)) {
+    if (token.chainId === SOLANA_CHAIN_ID) continue;
+    const addresses = favoritesByChain.get(token.chainId) ?? [];
+    addresses.push(token.address);
+    favoritesByChain.set(token.chainId, addresses);
+  }
 
   try {
     const updatedMetadataByNetwork = await Promise.all(
-      Object.entries(favoritesByNetwork).map(async ([network, networkFavorites]) =>
-        fetchMetadata(networkFavorites, chainsIdByName[network as Network])
-      )
+      Array.from(favoritesByChain, ([chainId, addresses]) => fetchMetadata(addresses, chainId))
     );
 
     // Merge with existing favorites data
@@ -189,10 +178,10 @@ export function determineFavoriteAddressAndChain(
 }
 
 /** Identity, metadata loading and casing are handled here for every favorite caller. */
-export async function toggleFavorite(asset: FavoriteAsset) {
+export async function toggleFavorite(asset: RainbowToken) {
   const { addressToFetch: address, chainToFetchOn: chainId } = determineFavoriteAddressAndChain(
     asset.address,
-    asset.mainnetAddress,
+    asset.mainnetAddress ?? asset.mainnet_address,
     asset.chainId
   );
   const uniqueId = getUniqueId(address, chainId);
@@ -240,8 +229,12 @@ export async function toggleFavorite(asset: FavoriteAsset) {
   useFavoritesStore.setState({ favorites: { ...(useFavoritesStore.getState().favorites ?? favorites), ...metadata } });
 }
 
-export function useIsFavorite(asset: Pick<FavoriteAsset, 'address' | 'mainnetAddress' | 'chainId'>): boolean {
-  const { addressToFetch, chainToFetchOn } = determineFavoriteAddressAndChain(asset.address, asset.mainnetAddress, asset.chainId);
+export function useIsFavorite(asset: Pick<RainbowToken, 'address' | 'mainnetAddress' | 'mainnet_address' | 'chainId'>): boolean {
+  const { addressToFetch, chainToFetchOn } = determineFavoriteAddressAndChain(
+    asset.address,
+    asset.mainnetAddress ?? asset.mainnet_address,
+    asset.chainId
+  );
   return useFavoritesStore(state => !!state.favorites?.[getUniqueId(addressToFetch, chainToFetchOn)]);
 }
 
@@ -252,10 +245,11 @@ export function getFavoriteAssets(favorites: Favorites, chainId?: SupportedChain
     for (const [networkId, deployment] of Object.entries(token.networks ?? {})) {
       const deploymentChainId = Number(networkId) as SupportedChainId;
       if (!deployment || (chainId !== undefined && deploymentChainId !== chainId)) continue;
-      const address = deploymentChainId === SOLANA_CHAIN_ID ? deployment.address : deployment.address.toLowerCase();
+      const address = deploymentChainId === SOLANA_CHAIN_ID ? deployment.address : (deployment.address.toLowerCase() as AddressOrEth);
       assets.push({
         ...token,
-        address,
+        mainnetAddress: token.mainnetAddress ?? token.mainnet_address,
+        address: address as SupportedAssetAddress,
         chainId: deploymentChainId,
         decimals: deployment.decimals,
         uniqueId: getUniqueId(address, deploymentChainId),

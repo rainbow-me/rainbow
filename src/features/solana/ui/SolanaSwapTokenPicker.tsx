@@ -11,7 +11,7 @@ import { getTokenSearchButtonWrapperStyle } from '@/components/token-search/styl
 import { Box, useColorMode, useForegroundColor } from '@/design-system';
 import { type SwapAsset } from '@/features/solana/core/swap';
 import { useSolanaInputSearchQuery } from '@/features/solana/data/solanaTokenSearchStore';
-import { toSwapFavoriteAsset } from '@/features/solana/data/swapAsset';
+import { toRainbowToken } from '@/features/solana/data/swapAsset';
 import * as i18n from '@/languages';
 
 import { appearance } from './SolanaSwapControls';
@@ -79,7 +79,7 @@ export function SolanaSwapTokenPicker({
       {tokens.map(asset => (
         <CoinRow
           key={asset.id}
-          asset={toSwapFavoriteAsset(asset)}
+          asset={toRainbowToken(asset)}
           subtitle={`${!output && balances[asset.id] !== undefined ? `${formatUnits(balances[asset.id] ?? 0n, asset.decimals)} ` : ''}${asset.symbol} · ${asset.network}`}
           explorerType="token"
           output={output}

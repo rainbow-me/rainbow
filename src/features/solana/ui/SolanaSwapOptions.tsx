@@ -3,7 +3,7 @@ import React from 'react';
 import { CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
 import { Box } from '@/design-system';
-import { toEvmSwapAsset, toSwapFavoriteAsset } from '@/features/solana/data/swapAsset';
+import { toEvmSwapAsset, toRainbowToken } from '@/features/solana/data/swapAsset';
 import { selectSolanaSwap } from '@/features/solana/data/swapSelection';
 
 import { useSolanaSwapOptions } from './useSolanaSwapOptions';
@@ -17,7 +17,7 @@ export function SolanaSwapOptions({ output }: { output: boolean }) {
       {options.map(asset => (
         <CoinRow
           key={asset.id}
-          asset={toSwapFavoriteAsset(asset)}
+          asset={toRainbowToken(asset)}
           subtitle={`${asset.symbol} · ${asset.network}`}
           explorerType="token"
           output={output}

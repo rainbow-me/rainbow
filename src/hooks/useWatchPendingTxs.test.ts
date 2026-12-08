@@ -1,3 +1,4 @@
+import { address as solanaAddress } from '@solana/addresses';
 import type { Address } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
@@ -650,7 +651,12 @@ describe('watchPendingTransaction', () => {
       to: TEST_ADDRESS,
       changes: [
         {
-          asset: buildChangedAsset({ address: 'sol', chainId: 1399811149, name: 'Solana', symbol: 'SOL' }),
+          asset: buildChangedAsset({
+            address: solanaAddress('So11111111111111111111111111111111111111111'),
+            chainId: 1399811149,
+            name: 'Solana',
+            symbol: 'SOL',
+          }),
           direction: TransactionDirection.OUT,
         },
         { asset: evmAsset, direction: TransactionDirection.IN },
@@ -795,8 +801,8 @@ function buildChangedAsset({
   name,
   symbol,
 }: {
-  address: string;
-  chainId: number;
+  address: ParsedAddressAsset['address'];
+  chainId: ParsedAddressAsset['chainId'];
   name: string;
   symbol: string;
 }): ParsedAddressAsset {

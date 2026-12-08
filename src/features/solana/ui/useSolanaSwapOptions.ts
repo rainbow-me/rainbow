@@ -51,7 +51,7 @@ export function useSolanaSwapOptions(output: boolean, includeEvm = false) {
           ...token,
           chainId: token.chainId,
           address: token.address as AddressOrEth,
-          mainnetAddress: token.mainnet_address as AddressOrEth | undefined,
+          mainnetAddress: token.mainnetAddress,
         })
       );
     }

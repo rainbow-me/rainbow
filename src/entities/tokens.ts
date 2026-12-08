@@ -1,7 +1,6 @@
 import { type Chain } from '@wagmi/chains';
 
 import { type AddressOrEth, type SupportedAssetAddress } from '@/__swaps__/types/assets';
-import { type ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type TokenColors } from '@/graphql/__generated__/metadata';
 
@@ -14,14 +13,14 @@ export interface ZerionAssetPrice {
 }
 
 export interface Asset {
-  address: EthereumAddress;
+  address: SupportedAssetAddress;
   decimals: number;
   name: string;
   symbol: string;
 }
 
 export interface Token extends Asset {
-  chainId: ChainId;
+  chainId: SupportedChainId;
 }
 
 export interface ZerionAsset {
@@ -57,12 +56,12 @@ type RainbowTokenOwnFields = Omit<RainbowToken, keyof Asset>;
 // `ParsedAddressAsset`. The token metadata is of the type `RainbowToken`, but
 // some fields overlap with the guaranteed `Asset` fields, so the
 // `Partial<RainbowTokenOwnFields>` type is used.
-export interface ParsedAddressAsset extends Asset, Partial<RainbowTokenOwnFields> {
+export interface ParsedAddressAsset<C extends SupportedChainId = SupportedChainId> extends Asset, Partial<RainbowTokenOwnFields> {
   balance?: {
     amount?: string;
     display?: string;
   };
-  chainId: number;
+  chainId: C;
   color?: string;
   colors?: TokenColors;
   icon_url?: string;
@@ -86,7 +85,7 @@ export interface ParsedAddressAsset extends Asset, Partial<RainbowTokenOwnFields
       display?: string;
     };
   };
-  mainnet_address?: EthereumAddress;
+  mainnet_address?: AddressOrEth;
   isNativeAsset?: boolean;
   network: string;
   underlyingStock?: UnderlyingStock;
@@ -100,9 +99,6 @@ export interface ParsedAddressAsset extends Asset, Partial<RainbowTokenOwnFields
 }
 
 export interface SwappableAsset extends ParsedAddressAsset {
-  address: SupportedAssetAddress;
-  chainId: SupportedChainId;
-  mainnetAddress?: AddressOrEth;
   native?: {
     price?: {
       amount?: string;
@@ -147,8 +143,10 @@ export interface RainbowToken<C extends SupportedChainId = SupportedChainId> ext
   shadowColor?: string;
   uniqueId: string;
   type?: string;
-  network: string;
-  mainnet_address?: EthereumAddress;
+  network?: string;
+  mainnetAddress?: AddressOrEth;
+  /** Legacy persisted metadata; new callers use mainnetAddress. */
+  mainnet_address?: AddressOrEth;
   networks?: Partial<Record<SupportedChainId, { address: string; decimals: number }>>;
   isNativeAsset?: boolean;
   icon_url?: string;

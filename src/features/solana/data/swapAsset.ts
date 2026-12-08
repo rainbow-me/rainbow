@@ -2,11 +2,12 @@ import { address } from '@solana/addresses';
 import { getAddress } from 'viem';
 
 import { type SearchAsset } from '@/__swaps__/types/search';
+import { getUniqueId } from '@/entities/assetId';
+import { type RainbowToken } from '@/entities/tokens';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { type EvmSwapAsset, type SwapAsset } from '@/features/solana/core/swap';
 import { ETH_ADDRESS } from '@/references/constants';
-import { type FavoriteAsset } from '@/resources/favorites';
 
 export function toEvmSwapAsset(
   asset: Pick<SearchAsset, 'address' | 'chainId' | 'uniqueId' | 'name' | 'symbol' | 'decimals' | 'icon_url' | 'isNativeAsset'> &
@@ -30,17 +31,20 @@ export function toEvmSwapAsset(
 
 const NATIVE_SOL_ADDRESS = address('So11111111111111111111111111111111111111111');
 
-export function toSwapFavoriteAsset(token: SwapAsset): FavoriteAsset {
+export function toRainbowToken(token: SwapAsset): RainbowToken {
+  const address =
+    token.chain === 'solana'
+      ? token.asset.kind === 'native'
+        ? NATIVE_SOL_ADDRESS
+        : token.asset.address
+      : token.asset.kind === 'native'
+        ? ETH_ADDRESS
+        : token.asset.address;
+  const chainId = token.chain === 'solana' ? SOLANA_CHAIN_ID : token.asset.chainId;
   return {
-    address:
-      token.chain === 'solana'
-        ? token.asset.kind === 'native'
-          ? NATIVE_SOL_ADDRESS
-          : token.asset.address
-        : token.asset.kind === 'native'
-          ? ETH_ADDRESS
-          : token.asset.address,
-    chainId: token.chain === 'solana' ? SOLANA_CHAIN_ID : token.asset.chainId,
+    address,
+    chainId,
+    uniqueId: getUniqueId(address, chainId),
     mainnetAddress: token.chain === 'evm' ? token.mainnetAddress : undefined,
     name: token.name,
     symbol: token.symbol,

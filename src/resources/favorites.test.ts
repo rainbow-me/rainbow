@@ -2,6 +2,7 @@ import { address } from '@solana/addresses';
 import { type BaseStoreOptions, type createBaseStore, type StateCreator } from '@storesjs/stores';
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { type RainbowToken } from '@/entities/tokens';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 
@@ -45,6 +46,7 @@ vi.mock('@/utils/promise', () => ({ default: { PromiseAllWithFails: (promises: P
 const mint = address('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263');
 const input = {
   address: mint,
+  uniqueId: `${mint}_${SOLANA_CHAIN_ID}`,
   chainId: SOLANA_CHAIN_ID,
   name: 'Bonk',
   symbol: 'BONK',
@@ -56,7 +58,7 @@ const solKey = `${mint}_${SOLANA_CHAIN_ID}`;
 const evmAddress = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
 const evmKey = `${evmAddress.toLowerCase()}_1`;
 const evm: RainbowToken = {
-  address: evmAddress.toLowerCase(),
+  address: evmAddress.toLowerCase() as AddressOrEth,
   chainId: 1,
   name: 'USD Coin',
   symbol: 'USDC',
@@ -240,4 +242,26 @@ it('shares favorite and unfavorite status across Base ETH and Ethereum ETH', asy
 
 it('only expands network mappings present on a shared RainbowToken', () => {
   expect(getFavoriteAssets({ [evmKey]: { ...evm, networks: undefined } })).toEqual([]);
+});
+
+it('refreshes EVM metadata by chain ID when the token has no legacy network name', async () => {
+  mocks.store.setState({ favorites: { [evmKey]: { ...evm, network: undefined } } });
+  await getFavorites();
+  expect(mocks.fetch).toHaveBeenCalledWith({ address: evm.address, chainId: evm.chainId, currency: 'USD' });
+});
+
+it('projects and removes a legacy canonical favorite without migrating its saved key', async () => {
+  const legacy: RainbowToken = {
+    ...evm,
+    address: 'eth',
+    uniqueId: 'eth_1',
+    mainnet_address: 'eth',
+    networks: { 1: { address: 'eth', decimals: 18 }, 8453: { address: 'eth', decimals: 18 } },
+  };
+  mocks.store.setState({ favorites: { eth_1: legacy } });
+  const [base] = getFavoriteAssets(mocks.store.getState().favorites ?? {}, 8453);
+  expect(base).toMatchObject({ address: 'eth', chainId: 8453, uniqueId: 'eth_8453', mainnetAddress: 'eth' });
+  await toggleFavorite(base);
+  expect(mocks.store.getState().favorites).toEqual({});
+  expect(mocks.fetch).not.toHaveBeenCalled();
 });
