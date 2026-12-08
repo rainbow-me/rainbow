@@ -44,7 +44,7 @@ vi.mock('./assets/externalAssetsQuery', () => ({ externalTokenQueryKey: () => ['
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
     getState: () => ({
-      getChainsName: () => ({ 1: 'mainnet', 8453: 'base' }),
+      getChainsName: () => ({ 1: 'mainnet', 8453: 'base', [SOLANA_CHAIN_ID]: 'solana' }),
       getChainsIdByName: () => ({ mainnet: 1, base: 8453 }),
     }),
   },

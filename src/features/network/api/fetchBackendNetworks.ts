@@ -1,13 +1,14 @@
 import { METADATA_BASE_URL } from 'react-native-dotenv';
 
 import { type BackendNetwork } from '../types/backendNetworks';
+import { type SupportedChainId } from '../types/supportedChainId';
 import { BACKEND_NETWORKS_QUERY } from './backendNetworksQuery';
 
 // ///////////////////////////////////////////////
 // Query Types
 
 export interface BackendNetworksResponse {
-  networks: BackendNetwork[];
+  networks: BackendNetwork<SupportedChainId>[];
 }
 
 // ///////////////////////////////////////////////
