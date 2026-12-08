@@ -78,7 +78,7 @@ export function useSearchCurrencyLists() {
         isNativeAsset: isNativeAsset(address, toChainId),
         isRainbowCurated: favToken.isRainbowCurated ?? false,
         isVerified: favToken.isVerified ?? false,
-        mainnetAddress: (networks?.[ChainId.mainnet]?.address || favToken.mainnet_address || '') as AddressOrEth,
+        mainnetAddress: (networks?.[ChainId.mainnet]?.address || favToken.mainnetAddress || '') as AddressOrEth,
         networks,
         type: favToken.type ? (favToken.type as AssetType) : undefined,
         uniqueId: getUniqueId(address, toChainId),

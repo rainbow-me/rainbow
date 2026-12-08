@@ -1,3 +1,6 @@
+import { address as solanaAddress } from '@solana/addresses';
+
+import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { rainbowToastsActions } from '@/components/rainbow-toast/useRainbowToastsStore';
 import { buildTransactionTitle, isPendingTransaction, TransactionDirection, TransactionStatus } from '@/entities/transactions/transaction';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
@@ -9,7 +12,7 @@ import { type ParsedAsset } from '@/resources/assets/types';
 import { pendingTransactionsActions, usePendingTransactionsStore } from '@/state/pendingTransactions';
 import { type ExecutionStatus, type RelayExecutionId } from '@rainbow-me/solana-sdk';
 
-const NATIVE_SOL_REFERENCE = 'So11111111111111111111111111111111111111111';
+const NATIVE_SOL_REFERENCE = solanaAddress('So11111111111111111111111111111111111111111');
 
 export function getRelayV2Transaction(address: string, executionId: RelayExecutionId): RelayV2Transaction | undefined {
   return usePendingTransactionsStore
@@ -68,7 +71,7 @@ function toTransactionAsset(asset: SwapAsset): ParsedAsset {
     asset.chain === 'evm'
       ? asset.asset.kind === 'native'
         ? useBackendNetworksStore.getState().getChainsNativeAsset()[asset.asset.chainId].address
-        : asset.asset.address.toLowerCase()
+        : (asset.asset.address.toLowerCase() as AddressOrEth)
       : asset.asset.kind === 'native'
         ? NATIVE_SOL_REFERENCE
         : asset.asset.address;

@@ -10,15 +10,16 @@ import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimati
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import ContextMenuButton from '@/components/native-context-menu/contextMenu';
 import { Box, Column, Columns, HitSlop, Inline, Text } from '@/design-system';
+import { type RainbowToken } from '@/entities/tokens';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { getBlockExplorer, openAddressInBlockExplorer, openTokenInBlockExplorer } from '@/features/network/utils/blockExplorer';
 import { setClipboard } from '@/hooks/useClipboard';
 import * as i18n from '@/languages';
-import { toggleFavorite, useIsFavorite, type FavoriteAsset } from '@/resources/favorites';
+import { toggleFavorite, useIsFavorite } from '@/resources/favorites';
 
 export const COIN_ROW_WITH_PADDING_HEIGHT = 56;
 
-type CoinRowAsset = FavoriteAsset & { colors?: { primary?: string; fallback?: string } };
+type CoinRowAsset = RainbowToken & { colors?: { primary?: string; fallback?: string } };
 
 export function CoinRow<Asset extends CoinRowAsset>({
   asset,

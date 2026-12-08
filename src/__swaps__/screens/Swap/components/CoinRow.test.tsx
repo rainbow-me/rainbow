@@ -49,7 +49,7 @@ beforeEach(() => {
   state.favorite = false;
 });
 
-const asset = { address: 'eth' as const, chainId: 1 as const, name: 'Ethereum', symbol: 'ETH', decimals: 18 };
+const asset = { uniqueId: 'eth_1', address: 'eth' as const, chainId: 1 as const, name: 'Ethereum', symbol: 'ETH', decimals: 18 };
 function actions(props: Partial<Parameters<typeof CoinRow>[0]> = {}) {
   const row = CoinRow({ asset, output: true, onPress: vi.fn(), ...props });
   const column = row.props.children.props.children[1];
@@ -85,7 +85,7 @@ it('omits output actions for input rows and disables a native token contract act
 });
 it('passes the selected deployment to the caller without canonicalizing the swap asset', () => {
   const onPress = vi.fn();
-  const base = { ...asset, chainId: 8453 as const, mainnetAddress: 'eth' as const };
+  const base = { ...asset, uniqueId: 'eth_8453', chainId: 8453 as const, mainnetAddress: 'eth' as const };
   const row = CoinRow({ asset: base, onPress });
   const stopPropagation = vi.fn();
   row.props.children.props.children[0].props.children.props.onPress({ stopPropagation });

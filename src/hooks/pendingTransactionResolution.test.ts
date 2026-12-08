@@ -230,7 +230,7 @@ describe('pendingTransactionResolution', () => {
 
   it('resolves a plain confirmed transaction even before mined metadata arrives', async () => {
     const asset = {
-      address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as const,
       chainId: 8453,
       decimals: 18,
       name: 'Token A',
