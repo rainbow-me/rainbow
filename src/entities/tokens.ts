@@ -136,8 +136,8 @@ export interface TokenSearchToken {
   };
 }
 
-export interface RainbowToken extends Asset {
-  chainId: ChainId;
+export interface RainbowToken<C extends SupportedChainId = SupportedChainId> extends Asset {
+  chainId: C;
   color?: string;
   highLiquidity?: boolean;
   totalLiquidity?: number;
@@ -149,7 +149,7 @@ export interface RainbowToken extends Asset {
   type?: string;
   network: string;
   mainnet_address?: EthereumAddress;
-  networks?: any;
+  networks?: Partial<Record<SupportedChainId, { address: string; decimals: number }>>;
   isNativeAsset?: boolean;
   icon_url?: string;
 }

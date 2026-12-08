@@ -27,15 +27,11 @@ const base_favorites = [DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, WBTC_ADDRESS];
 // This makes WETH easier to find in e2e tests
 const DEFAULT_FAVORITES = IS_TEST ? [...base_favorites, WETH_ADDRESS] : base_favorites;
 
-export type Favorite = Omit<RainbowToken, 'chainId' | 'networks'> & {
-  chainId: SupportedChainId;
-  networks: Partial<Record<SupportedChainId, { address: string; decimals: number }>>;
-};
-export type FavoriteAsset = Pick<Favorite, 'chainId' | 'name' | 'symbol' | 'decimals' | 'icon_url' | 'isVerified' | 'isNativeAsset'> & {
+export type FavoriteAsset = Pick<RainbowToken, 'chainId' | 'name' | 'symbol' | 'decimals' | 'icon_url' | 'isVerified' | 'isNativeAsset'> & {
   address: SupportedAssetAddress;
   mainnetAddress?: AddressOrEth;
 };
-type Favorites = Record<UniqueId, Favorite>;
+type Favorites = Record<UniqueId, RainbowToken>;
 
 interface FavoritesState {
   favorites: Favorites | undefined;
@@ -56,8 +52,8 @@ function initializeFavorites() {
  * Returns a map of the given `addresses` to their corresponding `RainbowToken` metadata.
  */
 async function fetchMetadata(addresses: string[], chainId = ChainId.mainnet) {
-  const favoritesMetadata: Record<UniqueId, Favorite> = {};
-  const newFavoritesMeta: Record<UniqueId, Favorite> = {};
+  const favoritesMetadata: Record<UniqueId, RainbowToken> = {};
+  const newFavoritesMeta: Record<UniqueId, RainbowToken> = {};
   const network = useBackendNetworksStore.getState().getChainsName()[chainId];
 
   // Map addresses to an array of promises returned by fetchExternalToken
@@ -250,10 +246,10 @@ export function useIsFavorite(asset: Pick<FavoriteAsset, 'address' | 'mainnetAdd
 }
 
 /** A stored favorite can have multiple selectable deployments; never replace its canonical record. */
-export function getFavoriteAssets(favorites: Favorites, chainId?: SupportedChainId): Favorite[] {
-  const assets: Favorite[] = [];
+export function getFavoriteAssets(favorites: Favorites, chainId?: SupportedChainId): RainbowToken[] {
+  const assets: RainbowToken[] = [];
   for (const token of Object.values(favorites)) {
-    for (const [networkId, deployment] of Object.entries(token.networks)) {
+    for (const [networkId, deployment] of Object.entries(token.networks ?? {})) {
       const deploymentChainId = Number(networkId) as SupportedChainId;
       if (!deployment || (chainId !== undefined && deploymentChainId !== chainId)) continue;
       const address = deploymentChainId === SOLANA_CHAIN_ID ? deployment.address : deployment.address.toLowerCase();

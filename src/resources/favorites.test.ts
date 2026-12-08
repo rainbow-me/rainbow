@@ -5,9 +5,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { type RainbowToken } from '@/entities/tokens';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 
-import { determineFavoriteAddressAndChain, getFavoriteAssets, getFavorites, toggleFavorite, type Favorite } from './favorites';
+import { determineFavoriteAddressAndChain, getFavoriteAssets, getFavorites, toggleFavorite } from './favorites';
 
-type State = { favorites: Record<string, Favorite> | undefined };
+type State = { favorites: Record<string, RainbowToken> | undefined };
 const mocks = vi.hoisted(() => ({
   store: undefined as unknown as ReturnType<typeof createBaseStore<State>>,
   fetch: vi.fn(),
@@ -55,7 +55,7 @@ const input = {
 const solKey = `${mint}_${SOLANA_CHAIN_ID}`;
 const evmAddress = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
 const evmKey = `${evmAddress.toLowerCase()}_1`;
-const evm: Favorite = {
+const evm: RainbowToken = {
   address: evmAddress.toLowerCase(),
   chainId: 1,
   name: 'USD Coin',
@@ -236,4 +236,8 @@ it('shares favorite and unfavorite status across Base ETH and Ethereum ETH', asy
   await toggleFavorite({ ...eth, chainId: 8453, mainnetAddress: 'eth' });
   expect(mocks.store.getState().favorites).toEqual({});
   expect(getFavoriteAssets(mocks.store.getState().favorites ?? {})).toEqual([]);
+});
+
+it('only expands network mappings present on a shared RainbowToken', () => {
+  expect(getFavoriteAssets({ [evmKey]: { ...evm, networks: undefined } })).toEqual([]);
 });

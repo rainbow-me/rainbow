@@ -5,14 +5,13 @@ import { type RainbowToken } from '@/entities/tokens';
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
-import { type Favorite } from '@/resources/favorites';
 
 import { SolanaSwapOptions } from './SolanaSwapOptions';
 import { useSolanaSwapOptions } from './useSolanaSwapOptions';
 
 const mocks = vi.hoisted(() => ({
   address: 'enabled' as string | null,
-  favorites: [] as Favorite[],
+  favorites: [] as RainbowToken[],
   evmFavorites: {} as Record<string, RainbowToken>,
   outputQuery: '',
   inputQuery: '',
