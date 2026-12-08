@@ -183,17 +183,19 @@ export async function toggleFavorite(asset: RainbowToken) {
     useFavoritesStore.setState({ favorites: omit(favorites, uniqueId) });
     return;
   }
-  const metadata = await fetchMetadata([address], chainId);
-  const favorite = metadata[uniqueId];
-  // The metadata endpoint can return no token; never persist an incomplete favorite.
-  if (!favorite) return;
-  analytics.track(analytics.event.addFavoriteToken, {
-    address,
-    chainId,
-    name: favorite.name,
-    symbol: favorite.symbol,
-  });
-  useFavoritesStore.setState({ favorites: { ...(useFavoritesStore.getState().favorites ?? favorites), ...metadata } });
+  try {
+    const metadata = await fetchMetadata([address], chainId);
+    const favorite = metadata[uniqueId];
+    analytics.track(analytics.event.addFavoriteToken, {
+      address,
+      chainId,
+      name: favorite.name,
+      symbol: favorite.symbol,
+    });
+    useFavoritesStore.setState({ favorites: { ...(useFavoritesStore.getState().favorites ?? favorites), ...metadata } });
+  } catch (error) {
+    logger.error(new RainbowError('Failed to add favorite:', error));
+  }
 }
 
 export function useIsFavorite(asset: Pick<RainbowToken, 'address' | 'mainnetAddress' | 'mainnet_address' | 'chainId'>): boolean {
