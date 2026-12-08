@@ -33,7 +33,7 @@ export type AddysAsset = {
   icon_url?: string;
   name: string;
   network: Network;
-  networks?: Record<string, AddysNetworkDetails>;
+  networks?: Partial<Record<string, AddysNetworkDetails>>;
   price?: AddysAssetPrice;
   symbol: string;
   type?: string;
@@ -63,7 +63,7 @@ export interface ParsedAsset {
   name: string;
   mainnet_address?: string;
   network: string;
-  networks?: Record<string, AddysNetworkDetails>;
+  networks?: Partial<Record<string, AddysNetworkDetails>>;
   price?: {
     changed_at?: number;
     relative_change_24h?: number;
