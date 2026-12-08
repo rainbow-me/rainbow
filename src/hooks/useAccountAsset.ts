@@ -6,8 +6,8 @@ import { useUserAssetsStore } from '@/state/assets/userAssets';
 import useAccountSettings from './useAccountSettings';
 
 // this is meant to be used for assets contained in the current wallet
-export default function useAccountAsset(uniqueId: string, nativeCurrency: NativeCurrencyKey | undefined = undefined) {
-  const accountAsset = useUserAssetsStore(state => state.getLegacyUserAsset(uniqueId));
+export default function useAccountAsset(uniqueId: string | undefined, nativeCurrency: NativeCurrencyKey | undefined = undefined) {
+  const accountAsset = useUserAssetsStore(state => (uniqueId === undefined ? undefined : state.getLegacyUserAsset(uniqueId)));
   const rainbowSuperToken = useSuperTokenStore(state => state.getSuperToken(accountAsset?.address, accountAsset?.chainId));
   // this is temporary for FastBalanceCoinRow to make a tiny bit faster
   // we pass nativeCurrency only in that case
