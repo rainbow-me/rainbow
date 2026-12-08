@@ -62,6 +62,12 @@ const input = {
   icon_url: 'https://example.com/bonk.png',
   isNativeAsset: false,
 } as const;
+const sol: RainbowToken = {
+  ...input,
+  name: 'Bonk metadata',
+  icon_url: 'https://example.com/refreshed-bonk.png',
+  networks: { [SOLANA_CHAIN_ID]: { address: mint, decimals: 5 } },
+};
 const solKey = `${mint}_${SOLANA_CHAIN_ID}`;
 const evmAddress = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
 const evmKey = `${evmAddress.toLowerCase()}_1`;
@@ -84,7 +90,7 @@ beforeEach(() => {
   if (!mocks.store.persist) throw new Error('Missing favorites persistence');
   mocks.store.persist.clearStorage();
   mocks.fetch.mockReset();
-  mocks.fetch.mockResolvedValue(evm);
+  mocks.fetch.mockImplementation(async ({ chainId }) => (chainId === SOLANA_CHAIN_ID ? sol : evm));
 });
 
 it.each([false, true])('adds WETH to initial defaults only when test mode is enabled: %s', async isTest => {
@@ -120,17 +126,18 @@ it('keeps deliberately empty favorites empty in test mode', async () => {
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
 
-it('toggles Solana using search metadata and exact address_chainId keys without an EVM fetch', async () => {
+it('toggles Solana using shared metadata and exact address_chainId keys', async () => {
   await toggleFavorite(input);
   expect(mocks.store.getState().favorites?.[solKey]).toMatchObject({
-    ...input,
+    ...sol,
     uniqueId: solKey,
     favorite: true,
     networks: { [SOLANA_CHAIN_ID]: { address: mint, decimals: 5 } },
   });
-  expect(mocks.fetch).not.toHaveBeenCalled();
+  expect(mocks.fetch).toHaveBeenCalledWith({ address: mint, chainId: SOLANA_CHAIN_ID, currency: 'USD' });
   await toggleFavorite(input);
   expect(mocks.store.getState().favorites).toEqual({});
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
 });
 
 it('keeps legacy EVM keys and metadata while normalizing EVM addresses', async () => {
@@ -141,14 +148,15 @@ it('keeps legacy EVM keys and metadata while normalizing EVM addresses', async (
   expect(mocks.store.getState().favorites).toEqual({});
 });
 
-it('preserves a Solana favorite added during an EVM metadata refresh and never fetches it through EVM', async () => {
+it('preserves a Solana favorite added during refresh and refreshes both chains through shared metadata', async () => {
   mocks.store.setState({ favorites: { [evmKey]: evm } });
   let resolve!: (token: RainbowToken) => void;
-  mocks.fetch.mockImplementation(
-    () =>
-      new Promise<RainbowToken>(done => {
-        resolve = done;
-      })
+  mocks.fetch.mockImplementation(({ chainId }) =>
+    chainId === SOLANA_CHAIN_ID
+      ? Promise.resolve(sol)
+      : new Promise<RainbowToken>(done => {
+          resolve = done;
+        })
   );
   const refresh = getFavorites();
   await toggleFavorite(input);
@@ -156,19 +164,21 @@ it('preserves a Solana favorite added during an EVM metadata refresh and never f
   await refresh;
   expect(Object.keys(mocks.store.getState().favorites ?? {})).toEqual(expect.arrayContaining([evmKey, solKey]));
   mocks.fetch.mockClear();
-  mocks.fetch.mockResolvedValue(evm);
+  mocks.fetch.mockImplementation(async ({ chainId }) => (chainId === SOLANA_CHAIN_ID ? sol : evm));
   await getFavorites();
-  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
   expect(mocks.fetch).toHaveBeenCalledWith({ address: evm.address, chainId: 1, currency: 'USD' });
+  expect(mocks.fetch).toHaveBeenCalledWith({ address: mint, chainId: SOLANA_CHAIN_ID, currency: 'USD' });
 });
 
 it('preserves a Solana favorite added while an EVM favorite is loading', async () => {
   let resolve!: (token: RainbowToken) => void;
-  mocks.fetch.mockImplementation(
-    () =>
-      new Promise<RainbowToken>(done => {
-        resolve = done;
-      })
+  mocks.fetch.mockImplementation(({ chainId }) =>
+    chainId === SOLANA_CHAIN_ID
+      ? Promise.resolve(sol)
+      : new Promise<RainbowToken>(done => {
+          resolve = done;
+        })
   );
   const add = toggleFavorite({ ...evm, address: evmAddress });
   await toggleFavorite(input);
@@ -206,11 +216,12 @@ it('does not restore a Solana favorite removed while an EVM refresh is pending',
   mocks.store.setState({ favorites: { [evmKey]: evm } });
   await toggleFavorite(input);
   let resolve!: (token: RainbowToken) => void;
-  mocks.fetch.mockImplementation(
-    () =>
-      new Promise<RainbowToken>(done => {
-        resolve = done;
-      })
+  mocks.fetch.mockImplementation(({ chainId }) =>
+    chainId === SOLANA_CHAIN_ID
+      ? Promise.resolve(sol)
+      : new Promise<RainbowToken>(done => {
+          resolve = done;
+        })
   );
   const refresh = getFavorites();
   await toggleFavorite(input);
@@ -240,11 +251,12 @@ it('retains a favorited Base deployment under the shared EVM identity across ref
 it('does not resurrect an EVM favorite removed during metadata refresh', async () => {
   mocks.store.setState({ favorites: { [evmKey]: evm } });
   let resolve!: (token: RainbowToken) => void;
-  mocks.fetch.mockImplementation(
-    () =>
-      new Promise<RainbowToken>(done => {
-        resolve = done;
-      })
+  mocks.fetch.mockImplementation(({ chainId }) =>
+    chainId === SOLANA_CHAIN_ID
+      ? Promise.resolve(sol)
+      : new Promise<RainbowToken>(done => {
+          resolve = done;
+        })
   );
   const refresh = getFavorites();
   await toggleFavorite({ ...evm, address: evmAddress });
@@ -252,9 +264,9 @@ it('does not resurrect an EVM favorite removed during metadata refresh', async (
   await refresh;
   expect(mocks.store.getState().favorites).toEqual({});
 });
-it('does not save or throw when canonical metadata has no token', async () => {
+it.each([evm, sol])('does not save or throw when metadata has no token on $chainId', async asset => {
   mocks.fetch.mockResolvedValue(null);
-  await toggleFavorite({ ...evm, address: evmAddress });
+  await toggleFavorite(asset);
   expect(mocks.store.getState().favorites).toEqual({});
 });
 
@@ -306,4 +318,18 @@ it('projects and removes a legacy canonical favorite without migrating its saved
   await toggleFavorite(base);
   expect(mocks.store.getState().favorites).toEqual({});
   expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it('refreshes Solana metadata while preserving case and saved membership', async () => {
+  mocks.store.setState({ favorites: { [solKey]: { ...sol, name: 'Old name', icon_url: 'https://example.com/old.png' } } });
+  const favorites = await getFavorites();
+  expect(Object.keys(favorites)).toEqual([solKey]);
+  expect(favorites[solKey]).toMatchObject({ ...sol, network: 'solana', favorite: true });
+});
+
+it.each([evm, sol])('preserves saved metadata when refresh fails on $chainId', async asset => {
+  mocks.store.setState({ favorites: { [asset.uniqueId]: asset } });
+  mocks.fetch.mockRejectedValue(new Error('Metadata request failed'));
+  expect(await getFavorites()).toEqual({ [asset.uniqueId]: asset });
+  expect(mocks.store.getState().favorites).toEqual({ [asset.uniqueId]: asset });
 });

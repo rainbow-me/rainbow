@@ -29,7 +29,7 @@ EVM-only search/worklet models, claimables, positions and EVM parsers retain nar
 
 ## Behavior and release limits
 
-The existing EVM picker projects a canonical favorite onto its selected chain. The combined picker expands saved favorites into their known supported deployments, so Base ETH and Ethereum ETH can both be selectable without inventing separate persisted favorites. Tapping a row passes that deployment unchanged. Solana retains saved search metadata and does not call the EVM metadata endpoint.
+The existing EVM picker projects a canonical favorite onto its selected chain. The combined picker expands saved favorites into their known supported deployments, so Base ETH and Ethereum ETH can both be selectable without inventing separate persisted favorites. Tapping a row passes that deployment unchanged. EVM and Solana favorites both load and refresh metadata through the shared metadata endpoint, using their chain IDs.
 
 Automated checks cover save/remove, casing, native identities, mixed persistence/rehydration, Base deployment projection, differing per-chain decimals, failed metadata loading, concurrent refresh/removal, shared row selection, wallet editing and inactive lookups, search filtering and the existing controllers/execution. Record the checked SHA in PR validation; these checks do not prove native interactions or funded settlement.
 

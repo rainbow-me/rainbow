@@ -25,7 +25,7 @@ export const favoritesQueryKey = createQueryKey('favorites', {}, { persisterVers
 
 const DEFAULT_FAVORITES: AddressOrEth[] = [ETH_ADDRESS, WBTC_ADDRESS, USDC_ADDRESS];
 // Keep WETH directly selectable in the wrap/unwrap E2E flow.
-const TEST_DEFAULT_FAVORITES = [...DEFAULT_FAVORITES, WETH_ADDRESS];
+const TEST_DEFAULT_FAVORITES: AddressOrEth[] = [...DEFAULT_FAVORITES, WETH_ADDRESS];
 
 type Favorites = Record<UniqueId, RainbowToken>;
 
@@ -47,10 +47,10 @@ function initializeFavorites() {
 /**
  * Returns a map of the given `addresses` to their corresponding `RainbowToken` metadata.
  */
-async function fetchMetadata(addresses: SupportedAssetAddress[], chainId = ChainId.mainnet) {
+async function fetchMetadata(addresses: SupportedAssetAddress[], chainId: SupportedChainId = ChainId.mainnet) {
   const favoritesMetadata: Record<UniqueId, RainbowToken> = {};
   const newFavoritesMeta: Record<UniqueId, RainbowToken> = {};
-  const network = useBackendNetworksStore.getState().getChainsName()[chainId];
+  const network = chainId === SOLANA_CHAIN_ID ? 'solana' : useBackendNetworksStore.getState().getChainsName()[chainId];
 
   // Map addresses to an array of promises returned by fetchExternalToken
   const fetchPromises: Promise<void>[] = addresses.map(async address => {
@@ -129,9 +129,8 @@ export async function getFavorites() {
   }
 
   // Otherwise, refresh existing favorites
-  const favoritesByChain = new Map<ChainId, SupportedAssetAddress[]>();
+  const favoritesByChain = new Map<SupportedChainId, SupportedAssetAddress[]>();
   for (const token of Object.values(favorites)) {
-    if (token.chainId === SOLANA_CHAIN_ID) continue;
     const addresses = favoritesByChain.get(token.chainId) ?? [];
     addresses.push(token.address);
     favoritesByChain.set(token.chainId, addresses);
@@ -184,25 +183,7 @@ export async function toggleFavorite(asset: RainbowToken) {
     useFavoritesStore.setState({ favorites: omit(favorites, uniqueId) });
     return;
   }
-  const metadata: Favorites =
-    chainId === SOLANA_CHAIN_ID
-      ? {
-          [uniqueId]: {
-            address,
-            chainId,
-            uniqueId,
-            favorite: true,
-            network: 'solana',
-            name: asset.name,
-            symbol: asset.symbol,
-            decimals: asset.decimals,
-            icon_url: asset.icon_url,
-            isVerified: asset.isVerified,
-            isNativeAsset: asset.isNativeAsset,
-            networks: { [chainId]: { address, decimals: asset.decimals } },
-          },
-        }
-      : await fetchMetadata([address], chainId);
+  const metadata = await fetchMetadata([address], chainId);
   const favorite = metadata[uniqueId];
   // The metadata endpoint can return no token; never persist an incomplete favorite.
   if (!favorite) return;
