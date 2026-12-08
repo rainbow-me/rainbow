@@ -267,10 +267,12 @@ it('does not resurrect an EVM favorite removed during metadata refresh', async (
   await refresh;
   expect(mocks.store.getState().favorites).toEqual({});
 });
-it.each([evm, sol])('does not save or throw when metadata has no token on $chainId', async asset => {
-  mocks.fetch.mockResolvedValue(null);
+it.each([evm, sol])('preserves existing favorites when adding fails on $chainId', async asset => {
+  const existing = asset.chainId === SOLANA_CHAIN_ID ? evm : sol;
+  mocks.store.setState({ favorites: { [existing.uniqueId]: existing } });
+  mocks.fetch.mockRejectedValue(new Error('Metadata request failed'));
   await toggleFavorite(asset);
-  expect(mocks.store.getState().favorites).toEqual({});
+  expect(mocks.store.getState().favorites).toEqual({ [existing.uniqueId]: existing });
 });
 
 it('shares favorite and unfavorite status across Base ETH and Ethereum ETH', async () => {
