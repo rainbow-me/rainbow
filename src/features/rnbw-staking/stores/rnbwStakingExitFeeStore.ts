@@ -1,17 +1,13 @@
 import { createQueryStore } from '@storesjs/stores';
 import { decodeFunctionResult, encodeFunctionData, type Hex } from 'viem';
 
-import { time } from '@/framework/core/utils/time';
 import { getProvider } from '@/handlers/web3';
 import { logger, RainbowError } from '@/logger';
 
 import { STAKING_ABI, STAKING_CHAIN_ID, STAKING_CONTRACT_ADDRESS } from '../constants';
 import { isRpcTransportFailure } from '../utils/isRpcTransportFailure';
 
-export const useStakingExitFeeStore = createQueryStore<number>(
-  { fetcher: readExitFeePercentage, staleTime: time.days(1) },
-  { storageKey: 'rnbwStakingExitFee' }
-);
+export const useStakingExitFeeStore = createQueryStore<number>({ fetcher: readExitFeePercentage }, { storageKey: 'rnbwStakingExitFee' });
 
 async function readExitFeePercentage(): Promise<number> {
   try {
