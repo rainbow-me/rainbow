@@ -214,7 +214,7 @@ function getUnderlyingStock({ assetClass, underlyingAsset }: Asset): UnderlyingS
 }
 
 // ParsedAddressAsset is a legacy type
-export function parsedSearchAssetToParsedAddressAsset(asset: ParsedSearchAsset): ParsedAddressAsset {
+export function parsedSearchAssetToParsedAddressAsset(asset: ParsedSearchAsset) {
   return {
     address: asset.address,
     balance: {
@@ -259,7 +259,7 @@ export function parsedSearchAssetToParsedAddressAsset(asset: ParsedSearchAsset):
     underlyingStock: asset.underlyingStock,
     type: asset.type,
     uniqueId: asset.uniqueId,
-  };
+  } satisfies ParsedAddressAsset;
 }
 
 /**
