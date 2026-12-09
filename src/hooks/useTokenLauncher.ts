@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { TokenLauncher, type SDKConfig } from '@rainbow-me/token-launcher';
 
 const config: SDKConfig = {
@@ -11,7 +10,7 @@ const config: SDKConfig = {
 TokenLauncher.configure(config);
 
 export function useTokenLauncher() {
-  const launcherSupportedChainIds = useBackendNetworksStore(state => state.getTokenLauncherSupportedChainIds().filter(isEvmChainId));
+  const launcherSupportedChainIds = useBackendNetworksStore(state => state.getTokenLauncherSupportedChainIds());
 
   useEffect(() => {
     TokenLauncher.configure({
