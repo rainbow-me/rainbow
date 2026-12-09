@@ -34,6 +34,7 @@ it('preserves the EVM registry image and visibility rules', () => {
   expect(row?.props.children.props.source.url).toBe('https://example.com/base.png');
   expect(ChainImage({ chainId: 8453, showBadge: false })).toBeNull();
   expect(ChainImage({ chainId: null })).toBeNull();
+  expect(ChainImage({ chainId: 1 })).toBeNull();
 });
 
 it('uses the same badge layout for the bundled Solana icon', () => {
