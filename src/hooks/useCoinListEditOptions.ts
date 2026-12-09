@@ -4,7 +4,7 @@ import { difference } from 'lodash';
 import { useMMKVObject } from 'react-native-mmkv';
 import { atom, useRecoilState, useSetRecoilState } from 'recoil';
 
-import { isSolanaAssetId } from '@/features/solana/core/assetId';
+import { normalizeAssetId } from '@/entities/assetId';
 import { EditAction } from '@/helpers/EditAction';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { useAccountAddress } from '@/state/wallets/walletsStore';
@@ -32,7 +32,7 @@ export default function useCoinListEditOptions() {
       setPinnedCoinsObject((prev: BooleanMap | undefined) => {
         return {
           ...(prev ?? {}),
-          [isSolanaAssetId(uniqueId) ? uniqueId : uniqueId.toLowerCase()]: true,
+          [normalizeAssetId(uniqueId)]: true,
         };
       });
     },
@@ -43,7 +43,7 @@ export default function useCoinListEditOptions() {
     (uniqueId: string) => {
       setPinnedCoinsObject((prev: BooleanMap | undefined) => {
         const newPinnedCoins = { ...(prev ?? {}) };
-        delete newPinnedCoins[isSolanaAssetId(uniqueId) ? uniqueId : uniqueId.toLowerCase()];
+        delete newPinnedCoins[normalizeAssetId(uniqueId)];
         return newPinnedCoins;
       });
     },
