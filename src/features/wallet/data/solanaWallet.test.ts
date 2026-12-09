@@ -3,6 +3,8 @@ import { ed25519 } from '@noble/curves/ed25519';
 import * as bip39 from 'bip39';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuthenticationCancelledError } from '@/features/local-auth/authenticationCancelledError';
+import { ErrorType } from '@/features/local-auth/keychain';
 import { base58Decode, base58Encode } from '@/features/solana/core/address';
 import * as derivation from '@/features/solana/core/derivation';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
@@ -22,6 +24,7 @@ vi.mock('@/env', () => ({ IS_DEV: false, IS_TEST: true, IS_PROD: false, IS_STORE
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, NativeModules: {} }));
 vi.mock('@/state/wallets/walletsStore', () => ({ useWalletsStore: { getState: vi.fn() } }));
 vi.mock('@/features/solana/hooks/useIsSolanaEnabled', () => ({ useIsSolanaEnabled: { getState: vi.fn() } }));
+vi.mock('@/features/local-auth/keychain', () => ({ ErrorType: { UserCanceled: -1 } }));
 vi.mock('./walletKeychain', () => ({ getSeedPhrase: vi.fn() }));
 vi.mock('./solanaKeychain', () => ({ readSolanaKey: vi.fn(), saveSolanaKey: vi.fn() }));
 
@@ -105,8 +108,25 @@ describe('additive Solana wallet lifecycle', () => {
     vi.mocked(saveSolanaKey).mockRejectedValueOnce(new Error('save failed'));
     await expect(enableSolanaAccount()).rejects.toThrow('save failed');
     expect(getSolanaAccount('test', 2)).toBeUndefined();
-    vi.mocked(getSeedPhrase).mockRejectedValueOnce(new Error('cancelled'));
-    await expect(enableSolanaAccount()).rejects.toThrow('cancelled');
+    vi.mocked(getSeedPhrase).mockResolvedValueOnce(ErrorType.UserCanceled);
+    await expect(enableSolanaAccount()).rejects.toBeInstanceOf(AuthenticationCancelledError);
+    expect(getSolanaAccount('test', 2)).toBeUndefined();
+  });
+
+  it('does not derive or persist after cancellation and permits a fresh attempt', async () => {
+    const derive = vi.spyOn(derivation, 'deriveSolanaAccountNode');
+    vi.mocked(getSeedPhrase).mockResolvedValueOnce(ErrorType.UserCanceled);
+    await expect(enableSolanaAccount()).rejects.toBeInstanceOf(AuthenticationCancelledError);
+    expect(derive).not.toHaveBeenCalled();
+    expect(saveSolanaKey).not.toHaveBeenCalled();
+    expect(getSolanaAccount('test', 2)).toBeUndefined();
+    await expect(enableSolanaAccount()).resolves.toEqual(record);
+  });
+
+  it('reports an unavailable recovery phrase as a real failure', async () => {
+    vi.mocked(getSeedPhrase).mockResolvedValueOnce(null);
+    await expect(enableSolanaAccount()).rejects.toThrow('Unable to unlock the recovery phrase.');
+    expect(saveSolanaKey).not.toHaveBeenCalled();
     expect(getSolanaAccount('test', 2)).toBeUndefined();
   });
 

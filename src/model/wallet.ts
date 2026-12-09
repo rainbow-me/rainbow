@@ -766,7 +766,7 @@ export async function generateAccount(id: RainbowWallet['id'], index: number): P
       const seedData = await getSeedPhrase(id, { androidEncryptionPin });
       callbackAfterSeeds?.();
       callbackAfterSeeds = null;
-      seedphrase = seedData?.seedphrase;
+      seedphrase = seedData === kc.ErrorType.UserCanceled ? undefined : seedData?.seedphrase;
     }
 
     callbackAfterSeeds = null;
@@ -826,7 +826,7 @@ export const loadSeedPhraseAndMigrateIfNeeded = async (id: RainbowWallet['id']):
       logger.debug('[wallet]: Getting seed directly', {}, DebugContext.wallet);
       const androidEncryptionPin = await kc.maybeAuthenticateWithPIN();
       const seedData = await getSeedPhrase(id, { androidEncryptionPin });
-      seedPhrase = seedData?.seedphrase ?? null;
+      seedPhrase = seedData === kc.ErrorType.UserCanceled ? null : (seedData?.seedphrase ?? null);
 
       if (seedPhrase) {
         logger.debug('[wallet]: got seed succesfully', {}, DebugContext.wallet);
