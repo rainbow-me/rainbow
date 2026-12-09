@@ -16,7 +16,7 @@ import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { selectSolanaBalance, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { formatLiquidityCappedBalance } from '@/features/token/ui/utils/formatLiquidityCappedBalance';
 import { memoizeLast } from '@/framework/core/utils/memoizeLast';
-import { toSignificantDigits } from '@/helpers/utilities';
+import { convertAmountToBalanceDisplay, toSignificantDigits } from '@/helpers/utilities';
 import useAccountAsset from '@/hooks/useAccountAsset';
 import { useCoinListFinishEditingOptions } from '@/hooks/useCoinListEditOptions';
 import Navigation from '@/navigation/Navigation';
@@ -97,7 +97,7 @@ function useBalanceCoinRowAsset(uniqueId: string, nativeCurrency: NativeCurrency
     name: solanaBalance.name,
     symbol: solanaBalance.symbol,
     icon_url: solanaBalance.iconUrl,
-    balance: { amount: solanaBalance.amount, display: `${solanaBalance.amount} ${solanaBalance.symbol || ''}` },
+    balance: { amount: solanaBalance.amount, display: convertAmountToBalanceDisplay(solanaBalance.amount, solanaBalance) },
     native: {
       balance: { display: convertAmountToNativeDisplay(solanaBalance.value ?? '0', nativeCurrency) },
       change: solanaBalance.relativeChange24h?.toString(),
