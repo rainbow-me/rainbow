@@ -5,14 +5,13 @@ import { type ChainId } from '@/features/network/types/backendNetworks';
 /** What the platform gateway links a Hyperliquid market to. Named apart from `PerpMarket`, the market itself */
 export type PerpMarketLinks = {
   market: string;
-  underlyingAsset?: { name: string; ticker: string; iconUrl: string };
+  underlyingAsset?: { name: string; iconUrl: string };
   spotToken?: { address: Address; chainId: ChainId };
 };
 
 type GatewayPerpMarket = {
   market?: unknown;
-  deployer?: { dex?: unknown; name?: unknown; iconUrl?: unknown } | null;
-  underlyingAsset?: { name?: unknown; ticker?: unknown; iconUrl?: unknown } | null;
+  underlyingAsset?: { name?: unknown; iconUrl?: unknown } | null;
   spotToken?: { address?: unknown; chainId?: unknown } | null;
 };
 
@@ -32,7 +31,7 @@ function nonEmptyString(value: unknown): string | undefined {
 function parseUnderlyingAsset(asset: GatewayPerpMarket['underlyingAsset']): PerpMarketLinks['underlyingAsset'] {
   const name = nonEmptyString(asset?.name);
   if (!name) return undefined;
-  return { name, ticker: nonEmptyString(asset?.ticker) ?? '', iconUrl: nonEmptyString(asset?.iconUrl) ?? '' };
+  return { name, iconUrl: nonEmptyString(asset?.iconUrl) ?? '' };
 }
 
 function parseSpotToken(token: GatewayPerpMarket['spotToken']): PerpMarketLinks['spotToken'] {

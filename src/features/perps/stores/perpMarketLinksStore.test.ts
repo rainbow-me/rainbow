@@ -26,13 +26,13 @@ describe('usePerpMarketLinksStore', () => {
     expect(usePerpMarketLinksStore.getState().getLinks('xyz:GOLD')).toBeNull();
   });
 
-  it('treats a rejected market (4xx) as no links', async () => {
+  it('fails on a gateway error instead of caching no links', async () => {
     const { RainbowFetchError } = await import('@/framework/data/http/rainbowFetch');
-    get.mockRejectedValue(new RainbowFetchError({ message: "invalid market 'BTC'", response: new Response(null, { status: 400 }) }));
+    // The gateway reports an upstream outage as a 400
+    get.mockRejectedValue(new RainbowFetchError({ message: 'unexpected error', response: new Response(null, { status: 400 }) }));
     const { usePerpMarketLinksStore } = await import('./perpMarketLinksStore');
 
-    await expect(usePerpMarketLinksStore.getState().fetch({ symbol: 'BTC' }, { throwOnError: true })).resolves.toBeNull();
-    expect(usePerpMarketLinksStore.getState().getLinks('BTC')).toBeNull();
+    await expect(usePerpMarketLinksStore.getState().fetch({ symbol: 'xyz:NVDA' }, { throwOnError: true })).rejects.toThrow();
   });
 
   it('makes no request without a symbol', async () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parsePerpMarketLinks, type GetPerpMarketsResponse } from '@/features/perps/utils/perpMarketLinks';
 
 const NVDA_ADDRESS = '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec';
-const nvidia = { name: 'NVIDIA Corporation', ticker: 'NVDA', iconUrl: 'https://example.com/nvda.png' };
+const nvidia = { name: 'NVIDIA Corporation', iconUrl: 'https://example.com/nvda.png' };
 const deployer = { dex: 'xyz', name: 'trade[XYZ]', iconUrl: 'https://example.com/xyz.png' };
 
 describe('parsePerpMarketLinks', () => {
@@ -16,7 +16,7 @@ describe('parsePerpMarketLinks', () => {
         'xyz:NVDA': {
           market: 'xyz:NVDA',
           deployer,
-          underlyingAsset: nvidia,
+          underlyingAsset: { ...nvidia, ticker: 'NVDA' },
           spotToken: { id: `${NVDA_ADDRESS}:4663`, address: NVDA_ADDRESS, chainId: 4663 },
         },
       },
@@ -39,21 +39,15 @@ describe('parsePerpMarketLinks', () => {
   });
 
   it('keeps a core market (no dex prefix) the gateway returns links for', () => {
-    expect(
-      parsePerpMarketLinks({ result: { BTC: { market: 'BTC', underlyingAsset: { name: 'Bitcoin', ticker: 'BTC', iconUrl: '' } } } })
-    ).toEqual({
-      BTC: { market: 'BTC', underlyingAsset: { name: 'Bitcoin', ticker: 'BTC', iconUrl: '' } },
+    expect(parsePerpMarketLinks({ result: { BTC: { market: 'BTC', underlyingAsset: { name: 'Bitcoin', iconUrl: '' } } } })).toEqual({
+      BTC: { market: 'BTC', underlyingAsset: { name: 'Bitcoin', iconUrl: '' } },
     });
   });
 
   const spot = { address: NVDA_ADDRESS, chainId: 4663 };
 
   it.each<[string, GetPerpMarketsResponse['result'], { underlying: boolean; spot: boolean }]>([
-    [
-      'an underlying asset without an icon',
-      { m: { underlyingAsset: { name: 'NVIDIA Corporation', ticker: 'NVDA' } } },
-      { underlying: true, spot: false },
-    ],
+    ['an underlying asset without an icon', { m: { underlyingAsset: { name: 'NVIDIA Corporation' } } }, { underlying: true, spot: false }],
     ['an underlying asset with an empty name', { m: { underlyingAsset: { ...nvidia, name: '' } } }, { underlying: false, spot: false }],
     ['an underlying asset with a blank name', { m: { underlyingAsset: { ...nvidia, name: '  ' } } }, { underlying: false, spot: false }],
     [
