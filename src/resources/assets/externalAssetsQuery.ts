@@ -6,6 +6,7 @@ import { convertAmountAndPriceToNativeDisplay } from '@/features/currency/utils/
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type SolanaAddress } from '@/features/solana/core/address';
+import { type SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { metadataClient } from '@/graphql';
 import { type Token } from '@/graphql/__generated__/metadata';
 import { isNativeAsset } from '@/handlers/assets';
@@ -18,7 +19,7 @@ export const EXTERNAL_TOKEN_STALE_TIME = 1000 * 60; // 1 minute
 // Types
 type ExternalToken = Pick<Token, 'decimals' | 'iconUrl' | 'name' | 'networks' | 'symbol' | 'colors' | 'price' | 'transferable' | 'type'>;
 export type FormattedExternalAsset<C extends SupportedChainId = ChainId> = ExternalToken & {
-  address: C extends ChainId ? AddressOrEth : SolanaAddress;
+  address: C extends typeof SOLANA_CHAIN_ID ? SolanaAddress : AddressOrEth;
   chainId: C;
   icon_url?: string;
   isNativeAsset: boolean;
