@@ -2,7 +2,9 @@ import React from 'react';
 import { Platform, ScrollView } from 'react-native';
 
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
+import { LinearTransition } from 'react-native-reanimated';
 
+import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import { PANEL_BOTTOM_OFFSET, PanelSheet } from '@/components/PanelSheet/PanelSheet';
 import { Bleed, Box, Separator, Text } from '@/design-system';
@@ -27,6 +29,10 @@ const CARD_GAP = 12;
 const MAX_PANEL_HEIGHT = DEVICE_HEIGHT - safeAreaInsetValues.top - PANEL_BOTTOM_OFFSET - 24;
 /** Enough to fill the panel, so it opens at full height instead of growing when the listings arrive */
 const SKELETON_CARD_COUNT = Math.ceil(MAX_PANEL_HEIGHT / (SKELETON_HEIGHT + CARD_GAP));
+const PANEL_LAYOUT = LinearTransition.springify()
+  .mass(SPRING_CONFIGS.sheetTransition.mass)
+  .damping(SPRING_CONFIGS.sheetTransition.damping)
+  .stiffness(SPRING_CONFIGS.sheetTransition.stiffness);
 // Android sheets are @gorhom bottom sheets, whose pan gesture swallows a plain ScrollView's
 const SheetScrollView = Platform.OS === 'android' ? BottomSheetScrollView : ScrollView;
 
@@ -106,7 +112,7 @@ export function UnderlyingAssetSheet() {
   const hasListings = !!listings && (listings.issuers.length > 0 || !!perpSymbol);
 
   return (
-    <PanelSheet borderRadius={38} innerBorderWidth={1}>
+    <PanelSheet borderRadius={38} innerBorderWidth={1} layoutAnimation={PANEL_LAYOUT}>
       <SheetScrollView style={{ maxHeight: MAX_PANEL_HEIGHT }}>
         <Box gap={28} paddingHorizontal={{ custom: HORIZONTAL_PADDING }} paddingTop={{ custom: 36 }} paddingBottom={{ custom: 32 }}>
           <Box gap={24}>
