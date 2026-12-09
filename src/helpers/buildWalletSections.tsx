@@ -17,6 +17,7 @@ import { type ClaimablesStore } from '@/state/claimables/claimables';
 import { type Collection, type CollectionId } from '@/state/nfts/types';
 
 import { buildBriefCoinsList, buildBriefUniqueTokenList, type CoinListAsset } from './assets';
+import { compareAssetsByNativeBalance } from './compareAssetsByNativeBalance';
 
 const CONTENT_PLACEHOLDER: CellTypes[] = [
   { type: CellType.LOADING_ASSETS, uid: 'loadings-asset-1' },
@@ -447,7 +448,7 @@ const withBriefBalanceSection = (
             native: { balance: { amount: balance.value ?? '0' } },
           })),
         ]
-          .sort((a, b) => (Number(b.native?.balance?.amount) || 0) - (Number(a.native?.balance?.amount) || 0))
+          .sort(compareAssetsByNativeBalance)
           .map(asset => [asset.uniqueId, asset])
       )
     : sortedAssets;
