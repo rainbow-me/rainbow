@@ -7,13 +7,13 @@ type IssuerStats = { priceUSD: number; volume24hUSD: number; marketCapUSD: numbe
 
 export type IssuerFigures = { price: string; holders: string; tvl: string; volume: string };
 
-/** Three significant digits at most, so a card's figures fit one row */
+/** Whole numbers from 10 up, so a card's figures fit one row on a 402pt-wide phone */
 function roundCompact(value: number): number {
-  return Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
+  return Math.abs(value) >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
 }
 
 /**
- * At most one decimal and three significant digits: 1_234_567 → "1.2M", 200_502 → "201K".
+ * One decimal only below 10: 1_234_567 → "1.2M", 18_563_037 → "19M", 200_502 → "201K".
  * Rounds before picking the suffix, so 999_950 reads "1M" rather than "1000K".
  */
 export function formatCompact(value: number): string {

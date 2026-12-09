@@ -6,12 +6,14 @@ describe('formatCompact', () => {
   it.each([
     [0, '0'],
     [127, '127'],
-    [99.94, '99.9'],
+    [9.94, '9.9'],
+    [9.96, '10'],
+    [99.94, '100'],
     [999.4, '999'],
     [999.5, '1K'],
     [1_000, '1K'],
     [9_999, '10K'],
-    [43_110, '43.1K'],
+    [43_110, '43K'],
     [431_100, '431K'],
     [783_000, '783K'],
     [999_950, '1M'],
@@ -27,7 +29,7 @@ describe('formatIssuerFigures', () => {
   const stats = { priceUSD: 128.954981061, holders: 200_502, marketCapUSD: 18_563_037, volume24hUSD: 16_001_215 };
 
   it('formats price, holders, TVL from the fully diluted value, and 24h volume', () => {
-    expect(formatIssuerFigures(stats)).toEqual({ price: '$128.95', holders: '201K', tvl: '$18.6M', volume: '$16M' });
+    expect(formatIssuerFigures(stats)).toEqual({ price: '$128.95', holders: '201K', tvl: '$19M', volume: '$16M' });
   });
 
   it('shows a dash for every figure when there are no stats', () => {
