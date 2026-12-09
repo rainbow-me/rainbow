@@ -11,13 +11,15 @@ export type PerpMarketLinks = {
 
 type GatewayPerpMarket = {
   market?: unknown;
+  deployer?: { dex?: unknown; name?: unknown; iconUrl?: unknown } | null;
   underlyingAsset?: { name?: unknown; ticker?: unknown; iconUrl?: unknown } | null;
   spotToken?: { address?: unknown; chainId?: unknown } | null;
 };
 
 /**
  * `GET /tokens/GetPerpMarkets` body. A batch with a failed market reports `success: false` and still returns the others in
- * `result`; failed markets are listed in `errors` (messages) and unknown ones in `notFound`, so both just have no entry.
+ * `result`; failed markets are listed in `errors` (messages) and unknown ones in a not-found list, so both just have no entry.
+ * `underlyingAsset` and `spotToken` are omitted when the market has none.
  */
 export type GetPerpMarketsResponse = {
   result?: Record<string, GatewayPerpMarket | null> | null;

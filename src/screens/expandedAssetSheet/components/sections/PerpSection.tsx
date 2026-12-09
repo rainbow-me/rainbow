@@ -16,6 +16,7 @@ import { usePerpAnnotationsStore } from '@/features/perps/stores/perpAnnotations
 import { type PerpMarket } from '@/features/perps/types';
 import { convertStoredPerpPriceChangeToPercent, getHyperliquidTokenId } from '@/features/perps/utils';
 import { formatPerpAssetPrice } from '@/features/perps/utils/formatPerpsAssetPrice';
+import { hasDisplayablePrice } from '@/features/perps/utils/hasDisplayablePrice';
 import * as i18n from '@/languages';
 import { CollapsibleSection, LAYOUT_ANIMATION } from '@/screens/expandedAssetSheet/components/shared/CollapsibleSection';
 import { SheetSeparator } from '@/screens/expandedAssetSheet/components/shared/Separator';
@@ -61,6 +62,7 @@ const PerpCard = memo(function PerpCard({ market }: { market: PerpMarket }) {
     usePerpAnnotationsStore.getState().fetch({ symbol: market.symbol });
   }, [market.symbol]);
   const name = displayName || market.baseSymbol;
+  const price = market.midPrice ?? market.price;
 
   const onPress = useCallback(() => {
     analytics.track(analytics.event.linkedMarketCardPressed, {
@@ -79,13 +81,19 @@ const PerpCard = memo(function PerpCard({ market }: { market: PerpMarket }) {
       accessibilityLabel={`${i18n.t(i18n.l.expanded_state.sections.perp.title)}, ${name}`}
       backgroundColor={accentColors.surfaceSecondary}
       borderColor={accentColors.borderSecondary}
-      change={{ fallback: formatChange(market.priceChange['24h']), format: formatChange }}
       chevronColor={accentColors.opacity24}
       icon={<PerpIcon market={market} />}
       name={name}
       onPress={onPress}
-      price={{ fallback: formatPerpAssetPrice(market.midPrice ?? market.price), format: formatPerpAssetPrice, selector: selectMidPrice }}
-      tokenId={getHyperliquidTokenId(market.symbol)}
+      quote={
+        hasDisplayablePrice(price)
+          ? {
+              tokenId: getHyperliquidTokenId(market.symbol),
+              price: { fallback: formatPerpAssetPrice(price), format: formatPerpAssetPrice, selector: selectMidPrice },
+              change: { fallback: formatChange(market.priceChange['24h']), format: formatChange },
+            }
+          : undefined
+      }
     />
   );
 });

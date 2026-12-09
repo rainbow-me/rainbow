@@ -12,6 +12,7 @@ import { useBackendNetworksStore } from '@/features/network/stores/backendNetwor
 import { LinkedMarketCard } from '@/features/perps/components/LinkedMarketCard';
 import { usePerpMarketLinksStore } from '@/features/perps/stores/perpMarketLinksStore';
 import { type PerpMarket } from '@/features/perps/types';
+import { hasDisplayablePrice } from '@/features/perps/utils/hasDisplayablePrice';
 import { type PerpMarketLinks } from '@/features/perps/utils/perpMarketLinks';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
@@ -56,7 +57,6 @@ const SpotTokenCard = memo(function SpotTokenCard({
       accessibilityLabel={`${i18n.t(i18n.l.perps.spot_trade.title)}, ${name}`}
       backgroundColor={isDarkMode ? CARD_BG_DARK : CARD_BG_LIGHT}
       borderColor={borderColor}
-      change={{ fallback: String(token.price?.relativeChange24h ?? 0) }}
       chevronColor={chevronColor}
       icon={
         <RainbowCoinIcon
@@ -70,8 +70,15 @@ const SpotTokenCard = memo(function SpotTokenCard({
       }
       name={name}
       onPress={onPress}
-      price={{ fallback: formatPrice(String(token.price?.value ?? 0)), format: formatPrice }}
-      tokenId={getUniqueId(token.address, token.chainId)}
+      quote={
+        hasDisplayablePrice(token.price?.value)
+          ? {
+              tokenId: getUniqueId(token.address, token.chainId),
+              price: { fallback: formatPrice(String(token.price?.value)), format: formatPrice },
+              change: { fallback: String(token.price?.relativeChange24h ?? 0) },
+            }
+          : undefined
+      }
     />
   );
 });
