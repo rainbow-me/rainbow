@@ -57,6 +57,7 @@ const flags = useIsSolanaEnabled as unknown as ReturnType<typeof createBaseStore
 const holding: SolanaBalance = {
   assetId: 'sol',
   uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
+  decimals: 9,
   amount: '0.0125',
   value: '1.25',
 };
@@ -154,7 +155,15 @@ describe('isolated Solana balances lifecycle', () => {
   });
   it.each([true, false])('treats a cached snapshot as available during initial refresh (funded: %s)', async funded => {
     const balances: SolanaBalance[] = funded
-      ? [{ assetId: 'sol', uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId, amount: '1', value: '100' }]
+      ? [
+          {
+            assetId: 'sol',
+            uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
+            decimals: 9,
+            amount: '1',
+            value: '100',
+          },
+        ]
       : [];
     const snapshot = {
       ...data,
@@ -221,6 +230,7 @@ describe('isolated Solana balances lifecycle', () => {
       uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
       name: 'Solana',
       symbol: 'SOL',
+      decimals: 9,
       amount: '1',
       value: '100',
     };
@@ -295,6 +305,7 @@ it('isolates rows and updates list placement only for IDs or values', async () =
     uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
     name: 'Solana',
     symbol: 'SOL',
+    decimals: 9,
     amount: '1',
     value: '100',
   };
@@ -303,6 +314,7 @@ it('isolates rows and updates list placement only for IDs or values', async () =
     uniqueId: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263_1399811149' as SolanaAssetId,
     name: 'Bonk',
     symbol: 'BONK',
+    decimals: 5,
     amount: '1000',
     value: '1',
   };
@@ -379,6 +391,7 @@ describe('Solana balance persistence', () => {
       uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
       name: 'Solana',
       symbol: 'SOL',
+      decimals: 9,
       amount: '1',
       value: '100',
     };
