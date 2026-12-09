@@ -56,6 +56,8 @@ it('uses capability flags across both ecosystems while EVM boundaries exclude So
   expect(state.getSupportedAssetsChainIds()).toContain(SOLANA_CHAIN_ID);
   expect(state.filterChainIdsByService(services => services.tokenSearch.enabled)).toContain(SOLANA_CHAIN_ID);
   expect(state.getTransactionsSupportedChainIds()).not.toContain(SOLANA_CHAIN_ID);
+  expect(state.getSupportedPositionsChainIds()).not.toContain(SOLANA_CHAIN_ID);
+  expect(state.getTokenLauncherSupportedChainIds()).not.toContain(SOLANA_CHAIN_ID);
   expect(state.getMeteorologySupportedChainIds()).not.toContain(SOLANA_CHAIN_ID);
   expect(state.getSponsorshipEligibleChainIds()).not.toContain(SOLANA_CHAIN_ID);
   expect(state.getSupportedChainIds().filter(isEvmChainId)).toEqual([ChainId.mainnet]);
