@@ -5,7 +5,6 @@ import { Bleed, Box, Inline, Text } from '@/design-system';
 import { ChainImage } from '@/features/network/components/ChainImage';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import * as i18n from '@/languages';
 import { useNavigation } from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
@@ -27,7 +26,7 @@ export function NetworkField() {
   const networkLabel = useBackendNetworksStore.getState().getChainsLabel()[chainId];
   const navigation = useNavigation();
   const chainNativeAsset = useUserAssetsStore(state => state.getNativeAssetForChain(chainId));
-  const allowedNetworks = useBackendNetworksStore.getState().getTokenLauncherSupportedChainIds().filter(isEvmChainId);
+  const allowedNetworks = useBackendNetworksStore.getState().getTokenLauncherSupportedChainIds();
 
   const onChainSelected = (chainId: ChainId | undefined) => {
     if (chainId) {
