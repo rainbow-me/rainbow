@@ -112,14 +112,7 @@ export function AssetInfoItem({
                 scaleTo={0.9}
                 style={{ flexShrink: truncateValue ? 1 : undefined }}
               >
-                <Box
-                  accessible
-                  accessibilityRole="button"
-                  flexDirection="row"
-                  flexShrink={truncateValue ? 1 : undefined}
-                  alignItems="center"
-                  gap={4}
-                >
+                <Box flexDirection="row" flexShrink={truncateValue ? 1 : undefined} alignItems="center" gap={4}>
                   {valueContent}
                 </Box>
               </GestureHandlerButton>
