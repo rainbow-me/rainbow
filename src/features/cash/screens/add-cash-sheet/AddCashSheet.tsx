@@ -1,191 +1,62 @@
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import React, { memo, useCallback } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { destroyStore, shallowEqual, useStableValue } from '@storesjs/stores';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { ScreenCornerRadius } from 'react-native-screen-corner-radius';
 
 import { analytics } from '@/analytics';
 import { toAnalyticsAmount } from '@/analytics/utils';
-import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
-import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
-import { HoldToActivateButton } from '@/components/hold-to-activate-button/HoldToActivateButton';
 import { NumberPad } from '@/components/number-pad/NumberPad';
-import { DEFAULT_HANDLE_COLOR_DARK, DEFAULT_HANDLE_COLOR_LIGHT, PanelSheet } from '@/components/PanelSheet/PanelSheet';
-import { Box, globalColors, Inline, Text, useColorMode, useForegroundColor } from '@/design-system';
-import { opacity } from '@/design-system/utils/opacity';
-import { ORDER_FAST_POLL_DURATION_MS, ORDER_FAST_POLL_INTERVAL_MS, ORDER_SLOW_POLL_INTERVAL_MS } from '@/features/cash/constants';
-import { openCashAuthGate } from '@/features/cash/services/cashAuthGateService';
-import { isHandledCashError } from '@/features/cash/services/cashHandledError';
-import { OrderStatus } from '@/features/cash/services/rampClient';
-import { checkWalletLink } from '@/features/cash/services/walletLinkService';
-import { useCashAuthGateStore } from '@/features/cash/stores/cashAuthGateStore';
 import {
-  cashBuyOrderActions,
-  selectCashBuyPhase,
-  useCashBuyOrderStore,
-  useCashBuyPhase,
-  type CashBuyErrorCode,
-  type CashBuyStatus,
-} from '@/features/cash/stores/cashBuyOrderStore';
-import { useCashFundingState, type CashFundingState } from '@/features/cash/stores/cashPaymentMethodStore';
-import { getTelemetryErrorReason } from '@/features/cash/utils/getTelemetryErrorReason';
-import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
-import { ChainId } from '@/features/network/types/backendNetworks';
-import { useTimestampReached } from '@/framework/ui/hooks/useTimestampReached';
-import { useWatcher } from '@/framework/ui/hooks/useWatcher';
-import { WrappedAlert as Alert } from '@/helpers/alert';
-import usePrevious from '@/hooks/usePrevious';
+  DEFAULT_HANDLE_COLOR_DARK,
+  DEFAULT_HANDLE_COLOR_LIGHT,
+  PANEL_BACKGROUND_LIGHT,
+  PanelSheet,
+} from '@/components/PanelSheet/PanelSheet';
+import { Box, globalColors, Inline, Text, useColorMode } from '@/design-system';
+import { opacity } from '@/design-system/utils/opacity';
+import { CASH_GREEN, CashIcon } from '@/features/cash/components/CashIcon';
+import {
+  createAddCashEstimateStore,
+  getAddCashQuoteState,
+  type AddCashQuoteState,
+} from '@/features/cash/stores/createAddCashEstimateStore';
+import { formatUsd } from '@/features/currency/utils/formatUsd';
+import { useCleanup } from '@/hooks/useCleanup';
 import * as i18n from '@/languages';
-import { logger, RainbowError } from '@/logger';
-import { useNavigation } from '@/navigation/Navigation';
-import Routes from '@/navigation/routesNames';
-import { useRouteCleanup } from '@/navigation/useRouteCleanup';
-import { USDC_ADDRESS } from '@/references/constants';
-import { useStoreSharedValue } from '@/state/internal/hooks/useStoreSharedValue';
-import { useAccountAddress } from '@/state/wallets/walletsStore';
+import { getAccountAddress } from '@/state/wallets/walletsStore';
+import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { DEVICE_HEIGHT, DEVICE_WIDTH } from '@/utils/deviceUtils';
-import getUrlForTrustIconFallback from '@/utils/getUrlForTrustIconFallback';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
-import { clamp } from '@/worklets/numbers';
 import { sanitizeAmount } from '@/worklets/strings';
 
 import { AccountAvatar } from './AccountAvatar';
-import { AddCardHint } from './AddCardHint';
-import { AddFromRow } from './AddFromRow';
+import { ADD_CASH_MIN_AMOUNT_USD } from './addCashAmountModel';
 import { AmountDisplay } from './AmountDisplay';
-import { PausedOrderContent } from './PausedOrderContent';
-import { PendingOrderContent, type PendingOrderVariant } from './PendingOrderContent';
-import { ReauthenticateContent } from './ReauthenticateContent';
 import { useAddCashAmount } from './useAddCashAmount';
 
-type AddCashMode = 'presets' | 'keypad';
-type AmountPreset = { amount: number; label: string };
 type AddCashAmount = ReturnType<typeof useAddCashAmount>;
-type AddCashStore = AddCashAmount['useAddCashStore'];
-type BuyOrderAlert = CashBuyErrorCode | 'NOT_PLACED';
-
-function getPendingOrderVariant(step: CashBuyStatus['step'], isRecoveredSubmission: boolean, paymentSettled: boolean): PendingOrderVariant {
-  if (step === 'probing' || (step === 'submitting' && isRecoveredSubmission)) return 'probing';
-  if (step === 'polling' && isRecoveredSubmission && paymentSettled) return 'placed';
-  return 'pending';
-}
+type AddCashEstimateStore = ReturnType<typeof createAddCashEstimateStore>;
 
 const l = i18n.l.cash.add_cash_screen;
 
-const ALERT_BY_ERROR: Record<BuyOrderAlert, { title: string; message: string }> = {
-  GENERIC: { title: l.buy_error_title, message: l.buy_error_generic },
-  PAYMENT_REJECTED: { title: l.buy_error_title, message: l.payment_rejected },
-  NOT_PLACED: { title: l.not_placed_title, message: l.not_placed_description },
-};
+/** The design's 9–17% `CASH_GREEN` tint over black, flattened to the solid color the amount's edge masks need. */
+const BACKGROUND_DARK = '#01190B';
+/** `CASH_GREEN` under a 30% black overlay. */
+const BUTTON_GREEN = '#067E37';
 
-const AMOUNT_PRESETS: AmountPreset[] = [
-  { amount: 10, label: '$10' },
-  { amount: 25, label: '$25' },
-  { amount: 50, label: '$50' },
-  { amount: 100, label: '$100' },
-  { amount: 1000, label: '$1k' },
-];
+const ACTION_BUTTON_HEIGHT = 48;
+const ACTION_BUTTON_INSET = 32;
+const RECEIVE_ROW_HEIGHT = 28;
+const MIN_AMOUNT_LABEL = formatUsd(String(ADD_CASH_MIN_AMOUNT_USD), { decimals: 0 });
+const RETRY_HIT_SLOP = { bottom: 12, left: 12, right: 12, top: 12 };
+const PILL_FADE_IN = FadeIn.duration(150);
 
-const DEFAULT_SELECTED_AMOUNT = 50;
-const USDC_ICON_URL = getUrlForTrustIconFallback(USDC_ADDRESS, ChainId.mainnet) ?? undefined;
-
-const PANEL_LAYOUT = LinearTransition.springify()
-  .mass(SPRING_CONFIGS.sheetTransition.mass)
-  .damping(SPRING_CONFIGS.sheetTransition.damping)
-  .stiffness(SPRING_CONFIGS.sheetTransition.stiffness);
-
-function AddCashHeader({ topPadding }: { topPadding: '8px' | '28px' }) {
-  return (
-    <Box alignItems="center" flexDirection="row" justifyContent="space-between" paddingHorizontal="24px" paddingTop={topPadding}>
-      <AccountAvatar />
-      <Text align="center" color="label" size="22pt" weight="heavy">
-        {i18n.t(i18n.l.cash.add_cash)}
-      </Text>
-      <Box height={{ custom: 36 }} width={{ custom: 36 }} />
-    </Box>
-  );
-}
-
-function AmountChip({
-  isDarkMode,
-  label,
-  selected,
-  onPress,
-  testID,
-}: {
-  isDarkMode: boolean;
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-  testID: string;
-}) {
-  const shadowFar = useForegroundColor('shadowFar');
-  const accent = useForegroundColor('accent');
-  const buttonColor = isDarkMode ? globalColors.blueGrey100 : globalColors.white100;
-
-  return (
-    <ButtonPressAnimation onPress={onPress} scaleTo={0.9} style={styles.chip} testID={testID} wrapperStyle={styles.chip}>
-      <Box
-        alignItems="center"
-        backgroundColor={buttonColor}
-        justifyContent="center"
-        shadow={Platform.OS === 'ios' ? undefined : '12px'}
-        style={[
-          styles.chipInner,
-          {
-            borderColor: selected ? accent : 'transparent',
-            overflow: selected ? 'hidden' : 'visible',
-            shadowColor: selected ? 'transparent' : shadowFar,
-          },
-        ]}
-      >
-        <Text align="center" color="label" size="22pt" weight="heavy">
-          {label}
-        </Text>
-      </Box>
-    </ButtonPressAnimation>
-  );
-}
-
-function AmountPresetGrid({
-  onMore,
-  onSelectPreset,
-  useAddCashStore,
-}: {
-  onMore: () => void;
-  onSelectPreset: (amount: number) => void;
-  useAddCashStore: AddCashStore;
-}) {
-  const { isDarkMode } = useColorMode();
-  const selectedAmount = useAddCashStore(s => s.getSelectedAmountPreset());
-
-  return (
-    <Box
-      as={Animated.View}
-      entering={FadeIn.duration(160)}
-      exiting={FadeOut.duration(160)}
-      flexDirection="row"
-      flexWrap="wrap"
-      paddingBottom="12px"
-      paddingHorizontal="24px"
-      paddingTop="28px"
-      style={styles.presetGrid}
-    >
-      {AMOUNT_PRESETS.map(preset => (
-        <AmountChip
-          key={preset.amount}
-          isDarkMode={isDarkMode}
-          label={preset.label}
-          onPress={() => onSelectPreset(preset.amount)}
-          selected={selectedAmount === preset.amount}
-          testID={`cash-deposit-add-cash-amount-${preset.amount}`}
-        />
-      ))}
-
-      <AmountChip isDarkMode={isDarkMode} label="􀍠" onPress={onMore} selected={false} testID="cash-deposit-add-cash-amount-more" />
-    </Box>
-  );
+function useAddCashQuote(amount: AddCashAmount, estimateStore: AddCashEstimateStore): AddCashQuoteState {
+  const amountInput = amount.useAddCashStore(s => s.amount);
+  return estimateStore(s => getAddCashQuoteState(amountInput, s), shallowEqual);
 }
 
 function KeypadHandle() {
@@ -199,168 +70,190 @@ function KeypadHandle() {
   );
 }
 
-function KeypadFundingCaption() {
+function AddCashHeader() {
   return (
-    <Box alignItems="center" as={Animated.View} entering={FadeIn.duration(160)}>
-      <Inline alignVertical="center" space="4px">
-        <Text align="center" color="labelQuaternary" size="13pt" weight="semibold">
-          {i18n.t(i18n.l.cash.add_cash_screen.money_is_added_in)}
-        </Text>
-
-        <RainbowCoinIcon chainId={ChainId.mainnet} icon={USDC_ICON_URL} showBadge={false} size={12} symbol="USDC" />
-        <Text align="center" color="labelTertiary" size="13pt" weight="semibold">
-          {i18n.t(i18n.l.cash.add_cash_screen.usdc)}
+    <Box alignItems="center" flexDirection="row" justifyContent="space-between" paddingHorizontal="24px" paddingTop="4px">
+      <Inline alignVertical="center" space="12px">
+        <CashIcon size={44} />
+        <Text color="label" size="22pt" weight="heavy">
+          {i18n.t(i18n.l.cash.add_cash)}
         </Text>
       </Inline>
+      <AccountAvatar />
     </Box>
   );
 }
 
-function getActionButtonLabel(canSubmitAmount: boolean): string {
-  return canSubmitAmount ? `􀎽  ${i18n.t(i18n.l.cash.add_cash_screen.hold_to_add)}` : i18n.t(i18n.l.cash.add_cash_screen.enter_amount);
-}
-
-const PANEL_HORIZONTAL_INSET = 8;
-const PANEL_TOP_BORDER_RADIUS = 44;
-const PANEL_BOTTOM_BORDER_RADIUS = Platform.OS === 'ios' ? ScreenCornerRadius - PANEL_HORIZONTAL_INSET : PANEL_TOP_BORDER_RADIUS;
-
-const ACTION_BUTTON_HEIGHT = 48;
-const MIN_ACTION_BUTTON_INSET = 24;
-const MAX_ACTION_BUTTON_INSET = 34;
-const ACTION_BUTTON_INSET = clamp(PANEL_BOTTOM_BORDER_RADIUS - ACTION_BUTTON_HEIGHT / 2, MIN_ACTION_BUTTON_INSET, MAX_ACTION_BUTTON_INSET);
-
-function AddCashActionButton({
-  funding,
-  isKeypad,
-  isProcessing,
-  onAddCard,
-  onHoldToAdd,
-  useAddCashStore,
-}: {
-  funding: CashFundingState;
-  isKeypad: boolean;
-  isProcessing: boolean;
-  onAddCard: () => void;
-  onHoldToAdd: () => void;
-  useAddCashStore: AddCashStore;
-}) {
-  const { isDarkMode } = useColorMode();
-  const accent = useForegroundColor('accent');
-  const canSubmitAmount = useAddCashStore(s => s.canSubmit());
-
+function Pill({ children }: { children: React.ReactNode }) {
   return (
     <Box
-      paddingHorizontal={{ custom: ACTION_BUTTON_INSET }}
-      paddingBottom={isKeypad ? undefined : { custom: ACTION_BUTTON_INSET }}
-      paddingTop={isKeypad ? undefined : '24px'}
+      alignItems="center"
+      as={Animated.View}
+      background="fillQuaternary"
+      borderColor="separatorTertiary"
+      borderRadius={RECEIVE_ROW_HEIGHT / 2}
+      borderWidth={THICK_BORDER_WIDTH}
+      entering={PILL_FADE_IN}
+      flexDirection="row"
+      height={{ custom: RECEIVE_ROW_HEIGHT }}
+      justifyContent="center"
+      paddingHorizontal="10px"
     >
-      {funding.kind !== 'none' ? (
-        <HoldToActivateButton
-          backgroundColor="accent"
-          color={canSubmitAmount ? 'label' : 'labelTertiary'}
-          disabled={!canSubmitAmount || isProcessing || funding.kind === 'loading'}
-          disabledBackgroundColor={isDarkMode ? opacity(accent, 0.1) : 'fillTertiary'}
-          height={ACTION_BUTTON_HEIGHT}
-          isProcessing={isProcessing}
-          label={getActionButtonLabel(canSubmitAmount)}
-          onLongPress={onHoldToAdd}
-          processingLabel={i18n.t(i18n.l.cash.add_cash_screen.adding_cash)}
-          showBiometryIcon={false}
-          size="22pt"
-          testID="cash-deposit-add-cash-hold-to-add"
-          weight="heavy"
-        />
-      ) : (
-        <ButtonPressAnimation onPress={onAddCard} scaleTo={0.97} testID="cash-deposit-add-cash-add-card">
-          <Box
-            alignItems="center"
-            borderRadius={24}
-            height={{ custom: ACTION_BUTTON_HEIGHT }}
-            justifyContent="center"
-            background="blue"
-            width="full"
-          >
-            <Text align="center" color="label" size="22pt" weight="heavy">
-              {i18n.t(i18n.l.cash.add_cash_screen.add_debit_card)}
-            </Text>
-          </Box>
-        </ButtonPressAnimation>
+      {children}
+    </Box>
+  );
+}
+
+function PillContent({ children }: { children: React.ReactNode }) {
+  return <Animated.View entering={PILL_FADE_IN}>{children}</Animated.View>;
+}
+
+function ReceiveContent({ isUpdating, receive }: { isUpdating: boolean; receive: string }) {
+  const amount = formatUsd(receive);
+  return (
+    <View
+      accessibilityHint={isUpdating ? i18n.t(l.updating) : undefined}
+      accessibilityLabel={i18n.t(l.receive_about, { amount })}
+      accessible
+      style={isUpdating ? styles.updating : undefined}
+      testID="add-cash-receive"
+    >
+      <Inline alignVertical="center" space="4px">
+        <Text color="labelTertiary" size="15pt" weight="bold">
+          {i18n.t(l.receive)}
+        </Text>
+        <Text color="labelSecondary" numberOfLines={1} size="15pt" weight="bold">
+          {`~${amount}`}
+        </Text>
+      </Inline>
+    </View>
+  );
+}
+
+function ReceiveRow({ amount, estimateStore }: { amount: AddCashAmount; estimateStore: AddCashEstimateStore }) {
+  const quote = useAddCashQuote(amount, estimateStore);
+  const receive = quote.reason === 'ready' ? quote.receive : quote.reason === 'loading' ? quote.previousReceive : null;
+
+  const retry = useCallback(() => {
+    void estimateStore.getState().fetch(undefined, { force: true });
+  }, [estimateStore]);
+
+  return (
+    <Box alignItems="center" height={{ custom: RECEIVE_ROW_HEIGHT }} justifyContent="center" paddingHorizontal="24px">
+      {quote.reason !== 'empty' && (
+        <Pill>
+          {quote.reason === 'belowMin' && (
+            <PillContent>
+              <Text color="labelTertiary" size="15pt" testID="add-cash-minimum" weight="bold">
+                {i18n.t(l.minimum, { amount: MIN_AMOUNT_LABEL })}
+              </Text>
+            </PillContent>
+          )}
+          {quote.reason === 'loading' && receive === null && (
+            <PillContent>
+              <Inline alignVertical="center" space="4px">
+                <Text color="labelQuaternary" size="15pt" weight="bold">
+                  {i18n.t(l.receive)}
+                </Text>
+                <Box background="fillSecondary" borderRadius={5} height={{ custom: 10 }} width={{ custom: 56 }} />
+              </Inline>
+            </PillContent>
+          )}
+          {receive !== null && (
+            <PillContent>
+              <ReceiveContent isUpdating={quote.reason === 'loading'} receive={receive} />
+            </PillContent>
+          )}
+          {quote.reason === 'error' && (
+            <PillContent>
+              <Inline alignVertical="center" space="6px">
+                <Text color="labelTertiary" numberOfLines={1} size="15pt" weight="bold">
+                  {i18n.t(l.estimate_error)}
+                </Text>
+                <View accessibilityLabel={i18n.t(l.retry)} accessibilityRole="button" accessible testID="add-cash-estimate-retry">
+                  <ButtonPressAnimation hitSlop={RETRY_HIT_SLOP} onPress={retry} scaleTo={0.9}>
+                    <Text color="blue" size="15pt" weight="heavy">
+                      {i18n.t(l.retry)}
+                    </Text>
+                  </ButtonPressAnimation>
+                </View>
+              </Inline>
+            </PillContent>
+          )}
+        </Pill>
       )}
     </Box>
   );
 }
 
-function PresetAmountContent({
-  amount,
-  funding,
-  isProcessing,
-  onAddCard,
-  onAddFrom,
-  onHoldToAdd,
-  onMore,
-  onSelectPreset,
-}: {
-  amount: AddCashAmount;
-  funding: CashFundingState;
-  isProcessing: boolean;
-  onAddCard: () => void;
-  onAddFrom: () => void;
-  onHoldToAdd: () => void;
-  onMore: () => void;
-  onSelectPreset: (amount: number) => void;
-}) {
-  const selectedAmount = useStoreSharedValue(amount.useAddCashStore, s => s.amount);
+function AddWithApplePayButton({ amount, estimateStore }: { amount: AddCashAmount; estimateStore: AddCashEstimateStore }) {
+  const { isDarkMode } = useColorMode();
+  const isEnabled = useAddCashQuote(amount, estimateStore).reason === 'ready';
+
+  const handlePress = useCallback(() => {
+    analytics.track(analytics.event.cashAmountEntered, {
+      amount: toAnalyticsAmount(amount.useAddCashStore.getState().amount),
+      entryMode: 'keypad',
+    });
+  }, [amount.useAddCashStore]);
 
   return (
-    <>
-      <AddCashHeader topPadding="28px" />
-      <AmountPresetGrid onMore={onMore} onSelectPreset={onSelectPreset} useAddCashStore={amount.useAddCashStore} />
-      {funding.kind === 'none' ? (
-        <AddCardHint paddingBottom="4px" paddingTop="16px" />
-      ) : (
-        <AddFromRow amount={selectedAmount} funding={funding} onPress={onAddFrom} paddingHorizontal={{ custom: ACTION_BUTTON_INSET }} />
-      )}
-      <AddCashActionButton
-        funding={funding}
-        isKeypad={false}
-        isProcessing={isProcessing}
-        onAddCard={onAddCard}
-        onHoldToAdd={onHoldToAdd}
-        useAddCashStore={amount.useAddCashStore}
-      />
-    </>
+    <View
+      accessibilityLabel={i18n.t(l.add_with, { payment_method: 'Apple Pay' })}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !isEnabled }}
+      accessible
+      testID="add-cash-apple-pay-button"
+    >
+      <ButtonPressAnimation disabled={!isEnabled} onPress={handlePress} scaleTo={0.96}>
+        <Box
+          alignItems="center"
+          background={!isEnabled && !isDarkMode ? 'fillTertiary' : undefined}
+          borderRadius={ACTION_BUTTON_HEIGHT / 2}
+          height={{ custom: ACTION_BUTTON_HEIGHT }}
+          justifyContent="center"
+          style={isEnabled ? styles.buttonEnabled : isDarkMode ? styles.buttonDisabledDark : undefined}
+        >
+          <Text align="center" color={isEnabled ? { custom: globalColors.white100 } : 'labelTertiary'} size="20pt" weight="heavy">
+            {i18n.t(l.add_with, { payment_method: '􀣺Pay' })}
+          </Text>
+        </Box>
+      </ButtonPressAnimation>
+    </View>
   );
 }
 
-function KeypadAmountContent({
-  amount,
-  funding,
-  isProcessing,
-  onAddCard,
-  onAddFrom,
-  onHoldToAdd,
-  useAddCashStore,
-}: {
-  amount: AddCashAmount;
-  funding: CashFundingState;
-  isProcessing: boolean;
-  onAddCard: () => void;
-  onAddFrom: () => void;
-  onHoldToAdd: () => void;
-  useAddCashStore: AddCashStore;
-}) {
-  return (
-    <>
-      <KeypadHandle />
-      <AddCashHeader topPadding="8px" />
+export const AddCashSheet = memo(function AddCashSheet() {
+  const { isDarkMode } = useColorMode();
+  const amount = useAddCashAmount();
+  const estimateStore = useStableValue(() => createAddCashEstimateStore(amount.useAddCashStore, getAccountAddress()));
 
-      <Box as={Animated.View} entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={styles.amountArea}>
-        <AmountDisplay displayedAmount={amount.displayedAmount} shakeOffset={amount.shakeOffset} />
+  useCleanup(() => {
+    destroyStore(estimateStore, { clearQueryCache: true });
+  }, [estimateStore]);
+
+  const backgroundColor = isDarkMode ? BACKGROUND_DARK : PANEL_BACKGROUND_LIGHT;
+
+  return (
+    <PanelSheet
+      borderBottomRadius={ScreenCornerRadius}
+      borderTopRadius={ScreenCornerRadius}
+      bottomOffset={0}
+      height={DEVICE_HEIGHT}
+      innerBorderWidth={0}
+      panelStyle={[styles.panel, { backgroundColor }]}
+      showHandle={false}
+    >
+      <KeypadHandle />
+      <AddCashHeader />
+
+      <Box style={styles.amountArea}>
+        <AmountDisplay backgroundColor={backgroundColor} displayedAmount={amount.displayedAmount} shakeOffset={amount.shakeOffset} />
       </Box>
 
-      {funding.kind === 'none' ? <AddCardHint /> : <AddFromRow amount={amount.displayedAmount} funding={funding} onPress={onAddFrom} />}
+      <ReceiveRow amount={amount} estimateStore={estimateStore} />
 
-      <Box as={Animated.View} entering={FadeIn.duration(160)} paddingBottom="8px" paddingTop="24px">
+      <Box paddingBottom="8px" paddingTop="20px">
         <NumberPad
           activeFieldId={amount.activeFieldId}
           fields={amount.fields}
@@ -371,206 +264,11 @@ function KeypadAmountContent({
         />
       </Box>
 
-      <Box gap={24} paddingBottom={{ custom: safeAreaInsetValues.bottom + (Platform.OS === 'android' ? 12 : 0) }}>
-        <AddCashActionButton
-          funding={funding}
-          isKeypad
-          isProcessing={isProcessing}
-          onAddCard={onAddCard}
-          onHoldToAdd={onHoldToAdd}
-          useAddCashStore={useAddCashStore}
-        />
-        <KeypadFundingCaption />
-      </Box>
-    </>
-  );
-}
-
-export const AddCashSheet = memo(function AddCashSheet() {
-  const funding = useCashFundingState();
-  const openGate = useCashAuthGateStore(state => (state.status.step === 'closed' ? null : state.status));
-  const [mode, setMode] = useState<AddCashMode>('presets');
-  const amount = useAddCashAmount(DEFAULT_SELECTED_AMOUNT);
-  const { resetKeypadAmount } = amount;
-
-  const navigation = useNavigation();
-  const accountAddress = useAccountAddress();
-  const phase = useCashBuyPhase();
-  const previousPhase = usePrevious(phase);
-  const step = useCashBuyOrderStore(state => state.status.step);
-  const paymentSettled = useCashBuyOrderStore(
-    state => state.status.step === 'polling' && state.status.order?.status === OrderStatus.Processing
-  );
-  const alertKey = useCashBuyOrderStore<BuyOrderAlert | null>(state =>
-    state.status.step === 'error' ? state.status.errorCode : state.status.step === 'notPlaced' ? 'NOT_PLACED' : null
-  );
-  const submittedAt = useCashBuyOrderStore(state => ('submittedAt' in state.status ? state.status.submittedAt : null));
-  // An explicit retry can reuse the order ID, but starts a new submission with a new submittedAt.
-  const [submissionAtOpen] = useState(() => {
-    const { status } = useCashBuyOrderStore.getState();
-    return 'submittedAt' in status ? status.submittedAt : null;
-  });
-  const isRecoveredSubmission = submissionAtOpen !== null && submittedAt === submissionAtOpen;
-  const { cash_pending_view_delay_ms: pendingViewDelayMs } = useRemoteConfig('cash_pending_view_delay_ms');
-  const [isCheckingWallet, setIsCheckingWallet] = useState(false);
-  const walletCheckRef = useRef<AbortController | null>(null);
-  const isPending = phase === 'pending';
-  const isPolling = step === 'polling';
-  const isProcessing = isCheckingWallet || isPending;
-
-  // The pending view takes over only once the order has been in flight longer than the configured
-  // delay; until then the hold-to-add button's processing state is the only affordance.
-  const pendingViewAt = submittedAt !== null ? submittedAt + pendingViewDelayMs : null;
-  const showPendingView = useTimestampReached(pendingViewAt);
-
-  useEffect(() => {
-    return () => {
-      walletCheckRef.current?.abort();
-      cashBuyOrderActions.suspendSubmission();
-    };
-  }, []);
-
-  // A fresh order is most likely to settle inside the fast window; polling backs off past it.
-  const slowPollAt = submittedAt !== null ? submittedAt + ORDER_FAST_POLL_DURATION_MS : null;
-  const isSlowPolling = useTimestampReached(slowPollAt);
-
-  // Post-paint on purpose: parking the gate in a layout effect fires before this component's store
-  // subscription attaches, and the store's snapshot cache swallows the missed update — the sheet
-  // then sits on the loading row forever.
-  useEffect(() => {
-    // A settled previous run starts fresh, except an id parked by an access-refusal notice; one still
-    // in flight is picked up by the gate's entry intent.
-    const { status } = useCashBuyOrderStore.getState();
-    if (selectCashBuyPhase({ status }) !== 'pending' && status.step !== 'accessRefused') cashBuyOrderActions.reset();
-    void openCashAuthGate();
-  }, []);
-
-  useRouteCleanup(useCashAuthGateStore.getState().clear);
-
-  useWatcher({
-    enabled: isPolling && openGate === null,
-    interval: isSlowPolling ? ORDER_SLOW_POLL_INTERVAL_MS : ORDER_FAST_POLL_INTERVAL_MS,
-    watchFunction: cashBuyOrderActions.syncActiveOrder,
-  });
-
-  useEffect(() => {
-    if (previousPhase === undefined || previousPhase === phase) return;
-    if (alertKey !== null) {
-      // TODO(cash): replace this Alert with an in-place error state once the design is ready.
-      const alert = ALERT_BY_ERROR[alertKey];
-      Alert.alert(i18n.t(alert.title), i18n.t(alert.message));
-      // The resume path skips the card list; the amount screen this returns to needs it.
-      if (funding.kind === 'loading') void openCashAuthGate();
-    }
-    if (phase === 'success') navigation.goBack();
-  }, [alertKey, funding.kind, navigation, phase, previousPhase]);
-
-  // A deposit can only credit a wallet the Cash account has linked, so resolve that first: the token
-  // it mints also authorizes the order that follows.
-  const handleHoldToAdd = useCallback(async () => {
-    if (funding.kind !== 'card' || walletCheckRef.current) return;
-
-    const depositAmount = amount.useAddCashStore.getState().amount;
-    const controller = new AbortController();
-    walletCheckRef.current = controller;
-    setIsCheckingWallet(true);
-
-    try {
-      analytics.track(analytics.event.cashAmountEntered, {
-        amount: toAnalyticsAmount(depositAmount),
-        entryMode: mode === 'presets' ? 'preset' : 'keypad',
-      });
-      const status = await checkWalletLink(accountAddress, controller);
-      if (controller.signal.aborted) return;
-      if (status === 'needsLink') {
-        navigation.navigate(Routes.CASH_ADD_WALLET_SHEET, {
-          walletAddress: accountAddress,
-          cardId: funding.card.id,
-          depositAmount,
-        });
-        return;
-      }
-      cashBuyOrderActions.submitBuyOrder({ cardId: funding.card.id, depositAmount, walletAddress: accountAddress });
-    } catch (error) {
-      if (controller.signal.aborted || isHandledCashError(error)) return;
-      logger.error(new RainbowError('[AddCashSheet]: Failed to resolve the deposit wallet', error));
-      analytics.track(analytics.event.cashWalletCheckFailed, { reason: getTelemetryErrorReason(error) });
-      Alert.alert(
-        i18n.t(i18n.l.cash.add_cash_screen.wallet_check_error_title),
-        i18n.t(i18n.l.cash.add_cash_screen.wallet_check_error_generic)
-      );
-    } finally {
-      if (walletCheckRef.current === controller) {
-        walletCheckRef.current = null;
-      }
-      setIsCheckingWallet(false);
-    }
-  }, [accountAddress, amount.useAddCashStore, funding, mode, navigation]);
-
-  const handleAddCard = useCallback(() => {
-    navigation.navigate(Routes.CASH_DEPOSIT_SETUP_SCREEN);
-  }, [navigation]);
-
-  const handleAddFrom = useCallback(() => {
-    if (isProcessing) return;
-    navigation.navigate(Routes.CASH_PAYMENT_METHODS_SHEET);
-  }, [isProcessing, navigation]);
-
-  const handleCheckAgain = useCallback(() => {
-    void openCashAuthGate();
-  }, []);
-
-  const handleMore = useCallback(() => {
-    resetKeypadAmount();
-    setMode('keypad');
-  }, [resetKeypadAmount]);
-
-  const view = openGate ? 'reauth' : step === 'paused' ? 'paused' : showPendingView ? 'pending' : mode;
-  const isKeypad = view === 'keypad';
-  const pendingVariant = getPendingOrderVariant(step, isRecoveredSubmission, paymentSettled);
-
-  return (
-    <PanelSheet
-      borderBottomRadius={isKeypad ? (Platform.OS === 'ios' ? ScreenCornerRadius : 0) : PANEL_BOTTOM_BORDER_RADIUS}
-      borderTopRadius={isKeypad ? (Platform.OS === 'ios' ? ScreenCornerRadius : 20) : PANEL_TOP_BORDER_RADIUS}
-      bottomOffset={isKeypad ? 0 : Platform.OS === 'ios' ? PANEL_HORIZONTAL_INSET : undefined}
-      height={isKeypad ? DEVICE_HEIGHT : undefined}
-      horizontalPanelInset={isKeypad ? undefined : PANEL_HORIZONTAL_INSET}
-      innerBorderWidth={isKeypad ? 0 : undefined}
-      layoutAnimation={PANEL_LAYOUT}
-      panelStyle={isKeypad ? styles.fullScreenPanel : undefined}
-      showHandle={!isKeypad}
-      showTapToDismiss={!isProcessing}
-    >
-      <Box style={isKeypad ? styles.fullScreenContent : undefined}>
-        {openGate ? (
-          <ReauthenticateContent status={openGate} />
-        ) : view === 'paused' ? (
-          <PausedOrderContent onCheckAgain={handleCheckAgain} />
-        ) : view === 'pending' ? (
-          <PendingOrderContent variant={pendingVariant} />
-        ) : view === 'keypad' ? (
-          <KeypadAmountContent
-            amount={amount}
-            funding={funding}
-            isProcessing={isProcessing}
-            onAddCard={handleAddCard}
-            onAddFrom={handleAddFrom}
-            onHoldToAdd={handleHoldToAdd}
-            useAddCashStore={amount.useAddCashStore}
-          />
-        ) : (
-          <PresetAmountContent
-            amount={amount}
-            funding={funding}
-            isProcessing={isProcessing}
-            onAddCard={handleAddCard}
-            onAddFrom={handleAddFrom}
-            onHoldToAdd={handleHoldToAdd}
-            onMore={handleMore}
-            onSelectPreset={amount.selectPresetAmount}
-          />
-        )}
+      <Box
+        paddingBottom={{ custom: Math.max(safeAreaInsetValues.bottom, ACTION_BUTTON_INSET) }}
+        paddingHorizontal={{ custom: ACTION_BUTTON_INSET }}
+      >
+        <AddWithApplePayButton amount={amount} estimateStore={estimateStore} />
       </Box>
     </PanelSheet>
   );
@@ -579,41 +277,32 @@ export const AddCashSheet = memo(function AddCashSheet() {
 const styles = StyleSheet.create({
   amountArea: {
     alignItems: 'center',
-    flexGrow: 1,
+    flex: 1,
     justifyContent: 'center',
-    paddingTop: 20,
+    // The design sets the amount 16 pt above the center of the space between the header and the receive row.
+    paddingBottom: 32,
   },
-  chip: {
-    flexBasis: '30%',
-    flexGrow: 1,
-    minWidth: 0,
+  buttonDisabledDark: {
+    backgroundColor: opacity(CASH_GREEN, 0.1),
   },
-  chipInner: {
-    borderCurve: 'continuous',
-    borderRadius: 20,
-    borderWidth: 11 / 3,
-    flex: 1,
-    height: 56,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
-    shadowRadius: 9,
-  },
-  chipUnselected: {
-    borderColor: 'transparent',
-  },
-  fullScreenContent: {
-    flex: 1,
-  },
-  fullScreenPanel: {
-    width: DEVICE_WIDTH,
+  buttonEnabled: {
+    backgroundColor: BUTTON_GREEN,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 2,
+    shadowColor: CASH_GREEN,
+    shadowOffset: { height: 0, width: 0 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
   },
   handle: {
     borderRadius: 3,
     height: 5,
     width: 36,
   },
-  presetGrid: {
-    columnGap: 10,
-    rowGap: 12,
+  panel: {
+    width: DEVICE_WIDTH,
+  },
+  updating: {
+    opacity: 0.5,
   },
 });

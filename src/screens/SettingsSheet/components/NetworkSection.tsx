@@ -7,6 +7,7 @@ import { analytics } from '@/analytics';
 import { Separator, Stack } from '@/design-system';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmNetwork } from '@/features/network/utils/evmNetwork';
 import { isL2Chain } from '@/handlers/web3';
 import useAccountSettings from '@/hooks/useAccountSettings';
 import { settingsUpdateNetwork } from '@/redux/settings';
@@ -35,6 +36,7 @@ export const NetworkSection = ({ inDevSection }: NetworkSectionProps) => {
 
   const renderNetworkList = useCallback(() => {
     return Object.values(useBackendNetworksStore.getState().getDefaultChains())
+      .filter(isEvmNetwork)
       .filter(({ id }) => !isL2Chain({ chainId: id }))
       .map(({ name, id, testnet }) => (
         <MenuItem

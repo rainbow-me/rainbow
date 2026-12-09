@@ -26,7 +26,7 @@ const ACCOUNT = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' satisfies Address;
 const CHECKSUM_ACCOUNT = getAddress(ACCOUNT);
 
 const SELECTED_ASSET = {
-  address: '0x5555555555555555555555555555555555555555',
+  address: '0x5555555555555555555555555555555555555555' as const,
   decimals: 18,
   uniqueId: 'base-eth',
 };
@@ -108,7 +108,7 @@ describe('getSponsoredSendRequestKey', () => {
         ...sharedRequest,
         selected: {
           ...SELECTED_ASSET,
-          address: '0x5555555555555555555555555555555555555555'.toUpperCase(),
+          address: '0x5555555555555555555555555555555555555555',
         },
       })
     ).not.toBe(

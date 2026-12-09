@@ -1,14 +1,10 @@
 import React, { useRef, useState } from 'react';
 
-import { ChainId } from '@/features/network/types/backendNetworks';
-import { checkMvpExecution, useSolanaMvpExecutionStore } from '@/features/solana/data/mvpTrades';
-import { useSolanaBalancesStore } from '@/features/solana/data/solanaBalancesStore';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { enableSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
 import { WrappedAlert as Alert } from '@/helpers/alert';
 import { Menu } from '@/screens/SettingsSheet/components/Menu';
 import { MenuItem } from '@/screens/SettingsSheet/components/MenuItem';
-import { isTerminalStatus } from '@rainbow-me/solana-sdk';
 
 export function SolanaMvpMenu() {
   const enabled = useIsSolanaEnabled();
@@ -16,7 +12,6 @@ export function SolanaMvpMenu() {
 }
 
 function SolanaMvpControls() {
-  const attempt = useSolanaMvpExecutionStore(state => state.attempt);
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
 
@@ -27,11 +22,7 @@ function SolanaMvpControls() {
     try {
       await operation();
     } catch (error) {
-      const pending = useSolanaMvpExecutionStore.getState().attempt;
-      Alert.alert(
-        'Solana test',
-        `${error instanceof Error ? error.message.slice(0, 500) : 'Operation failed.'}${pending && !isTerminalStatus(pending.status) ? '\n\nUse “Check execution” before trying another swap.' : ''}`
-      );
+      Alert.alert('Solana test', error instanceof Error ? error.message.slice(0, 500) : 'Operation failed.');
     } finally {
       // eslint-disable-next-line require-atomic-updates -- only the operation holding this lock reaches finally
       lock.current = false;
@@ -50,32 +41,6 @@ function SolanaMvpControls() {
           run(async () => {
             const account = await enableSolanaAccount();
             Alert.alert('Solana enabled', `Subaccount ${account.index}\n\n${account.address}\n\nThe displayed EVM account stays selected.`);
-          })
-        }
-      />
-      <MenuItem
-        disabled={busy || !attempt}
-        size={60}
-        testID="solana-mvp-status"
-        titleComponent={<MenuItem.Title text="Check execution" />}
-        labelComponent={<MenuItem.Label text={busy ? 'Working…' : (attempt?.status ?? 'No test execution')} />}
-        onPress={() =>
-          run(async () => {
-            const result = await checkMvpExecution();
-            if (result.status === 'CONFIRMED')
-              void useSolanaBalancesStore
-                .getState()
-                .fetch(undefined, { staleTime: 0 })
-                .catch(() => undefined);
-            const source = result.onchain?.source;
-            const baseTransactions =
-              source?.kind === 'evm' && source.chainId === ChainId.base
-                ? `\n\nBase transactions:\n${source.hashes.map(hash => `https://basescan.org/tx/${hash}`).join('\n')}`
-                : '';
-            Alert.alert(
-              'Execution status',
-              `${result.status}\n\nExecution ID: ${result.executionId}${baseTransactions}\n\nSource: ${attempt?.account.sourceEvmAddress}\nSolana: ${attempt?.account.address}${result.error ? `\n\n${result.error.message ?? result.error.code}` : ''}`
-            );
           })
         }
       />

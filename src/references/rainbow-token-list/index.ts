@@ -3,6 +3,7 @@ import { EventEmitter } from 'events';
 import { keyBy } from 'lodash';
 import { createMMKV } from 'react-native-mmkv';
 
+import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { type RainbowToken } from '@/entities/tokens';
 import { ChainId, Network } from '@/features/network/types/backendNetworks';
 import { logger, RainbowError } from '@/logger';
@@ -38,7 +39,7 @@ const ethWithAddress: RainbowToken = {
 function generateDerivedData(tokenListData: TokenListData) {
   const tokenList: RainbowToken[] = tokenListData.tokens.map(token => {
     const { address: rawAddress, decimals, name, symbol, extensions } = token;
-    const address = rawAddress.toLowerCase();
+    const address = rawAddress.toLowerCase() as AddressOrEth;
     return {
       address,
       decimals,

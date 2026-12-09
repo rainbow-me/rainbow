@@ -57,15 +57,6 @@ export function GasFeeRow({ sponsored = false, children }: PropsWithChildren<{ s
   );
 }
 
-export function GasButtonView({ selectedGas, estimatedFee }: { selectedGas: ReactNode; estimatedFee: ReactNode }) {
-  return (
-    <Box gap={12}>
-      {selectedGas}
-      {estimatedFee}
-    </Box>
-  );
-}
-
 function EstimatedGasFee({ sponsored }: { sponsored: boolean }) {
   return (
     <GasFeeRow sponsored={sponsored}>
@@ -273,10 +264,10 @@ export const GasButton = () => {
   const isSponsoredSwap = useIsSponsoredSwap();
   return (
     <GasMenu disabled={isSponsoredSwap}>
-      <GasButtonView
-        selectedGas={<SelectedGas sponsored={isSponsoredSwap} />}
-        estimatedFee={<EstimatedGasFee sponsored={isSponsoredSwap} />}
-      />
+      <Box gap={12}>
+        <SelectedGas sponsored={isSponsoredSwap} />
+        <EstimatedGasFee sponsored={isSponsoredSwap} />
+      </Box>
     </GasMenu>
   );
 };

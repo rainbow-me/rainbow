@@ -16,6 +16,8 @@ import { isValidAddressOrDomain } from '@/features/address/data/resolveAddress';
 import { useEnsNameStore } from '@/features/ens/data/useEnsNameStore';
 import { GasSpeed } from '@/features/gas/types/gasSpeed';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
+import { getEvmChainIdByName } from '@/features/network/utils/evmNetwork';
 import { startSendFromEthereumUrl } from '@/features/transfer/utils/startSendFromEthereumUrl';
 import { pair as pairWalletConnect, setHasPendingDeeplinkPendingRedirect } from '@/features/wallet-connect/services/pair';
 import { logger } from '@/logger';
@@ -108,8 +110,8 @@ export default async function handleDeeplink({ url, initialRoute, handleRequestU
         } else if (networkLabel === 'zksync') {
           networkLabel = 'zksync-era';
         }
-        const chainId = useBackendNetworksStore.getState().getChainsIdByName()[networkLabel];
-        const uniqueId = getUniqueId(address, chainId);
+        const chainId = getEvmChainIdByName(networkLabel);
+        const uniqueId = chainId ? getUniqueId(address, chainId) : undefined;
 
         if (address && chainId && uniqueId) {
           const currency = store.getState().settings.nativeCurrency;
@@ -342,7 +344,7 @@ const querySwapAsset = async (uniqueId: string | undefined): Promise<ParsedSearc
   if (!uniqueId) return undefined;
 
   const { address, chainId } = getAddressAndChainIdFromUniqueId(uniqueId);
-  const supportedSwapChainIds = useBackendNetworksStore.getState().getSwapSupportedChainIds();
+  const supportedSwapChainIds = useBackendNetworksStore.getState().getSwapSupportedChainIds().filter(isEvmChainId);
   if (!supportedSwapChainIds.includes(parseInt(chainId.toString(), 10))) return undefined;
   if (address !== 'eth' && address.length !== 42) return undefined;
 

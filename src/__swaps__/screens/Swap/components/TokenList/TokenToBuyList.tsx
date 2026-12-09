@@ -20,6 +20,7 @@ import { palettes } from '@/design-system/color/palettes';
 import { getUniqueId } from '@/entities/assetId';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import { SolanaSwapOptions } from '@/features/solana/ui/SolanaSwapOptions';
 import { equalWorklet } from '@/framework/core/safeMath';
@@ -127,9 +128,7 @@ const getFormattedTestId = (name: string, chainId: ChainId) => {
   return `token-to-buy-${name}-${chainId}`.toLowerCase().replace(/\s+/g, '-');
 };
 
-const MemoizedCoinRow = memo(CoinRow, (prevProps, nextProps) => {
-  return prevProps.uniqueId === nextProps.uniqueId && prevProps.isFavorite === nextProps.isFavorite;
-});
+const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
 
 export const TokenToBuyList = () => {
   const solanaAddress = useSolanaBalancesAddress();
@@ -140,7 +139,7 @@ export const TokenToBuyList = () => {
     useBackendNetworksStore
       .getState()
       .getSupportedChainIds()
-      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<ChainId, boolean>)
+      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<SupportedChainId, boolean>)
   );
 
   const handleSelectToken = useCallback(
@@ -200,21 +199,12 @@ export const TokenToBuyList = () => {
       }
       return (
         <MemoizedCoinRow
-          address={item.address}
-          chainId={item.chainId}
-          colors={item.colors}
+          asset={item}
           hideFavoriteButton={item.sectionId === 'other_networks'}
-          icon_url={item.icon_url}
-          isFavorite={item.favorite ?? false}
           isSupportedChain={supportedChainsBooleanMap[item.chainId] ?? false}
-          isVerified={item.isNativeAsset || item.isVerified}
-          mainnetAddress={item.mainnetAddress}
-          name={item.name}
-          onPress={() => handleSelectToken(item)}
+          onPress={handleSelectToken}
           output
-          symbol={item.symbol}
           testID={getFormattedTestId(item.name, item.chainId)}
-          uniqueId={item.uniqueId}
         />
       );
     },

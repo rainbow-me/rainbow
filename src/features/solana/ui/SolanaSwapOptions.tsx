@@ -1,32 +1,33 @@
 import React from 'react';
 
+import { CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
 import { Box } from '@/design-system';
-import { ChainId } from '@/features/network/types/backendNetworks';
-import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
+import { toEvmSwapAsset, toRainbowToken } from '@/features/solana/data/swapAsset';
 import { selectSolanaSwap } from '@/features/solana/data/swapSelection';
-import { SolanaSwapTokenRow } from '@/features/solana/ui/SolanaSwapTokenRow';
 
 import { useSolanaSwapOptions } from './useSolanaSwapOptions';
 
 export function SolanaSwapOptions({ output }: { output: boolean }) {
   const { options } = useSolanaSwapOptions(output);
-  const { internalSelectedInputAsset, SwapInputController } = useSwapContext();
+  const { internalSelectedInputAsset, internalSelectedOutputAsset, SwapInputController } = useSwapContext();
   if (!options.length) return null;
   return (
     <Box paddingVertical="10px">
       {options.map(asset => (
-        <SolanaSwapTokenRow
+        <CoinRow
           key={asset.id}
-          token={asset}
+          asset={toRainbowToken(asset)}
+          subtitle={`${asset.symbol} · ${asset.network}`}
+          explorerType="token"
           output={output}
           onPress={() => {
             const input = internalSelectedInputAsset.value;
-            const isBaseEth = input?.chainId === ChainId.base && input.isNativeAsset;
+            const selectedOutput = internalSelectedOutputAsset.value;
             selectSolanaSwap({
-              inputAsset: output ? (isBaseEth ? SWAP_ASSETS['base-eth'] : null) : asset,
-              outputAsset: output ? asset : asset.asset.kind === 'native' ? SWAP_ASSETS.usdc : SWAP_ASSETS.sol,
-              amount: output && isBaseEth ? String(SwapInputController.inputValues.value.inputAmount || '0') : '0',
+              inputAsset: output ? (input ? toEvmSwapAsset(input) : null) : asset,
+              outputAsset: output ? asset : selectedOutput ? toEvmSwapAsset(selectedOutput) : null,
+              amount: output && input ? String(SwapInputController.inputValues.value.inputAmount || '0') : '0',
             });
           }}
         />

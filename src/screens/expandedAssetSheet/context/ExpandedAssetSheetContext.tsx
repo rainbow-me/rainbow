@@ -3,7 +3,7 @@ import React, { createContext, useContext, useMemo } from 'react';
 import chroma from 'chroma-js';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 
-import { type UniqueId } from '@/__swaps__/types/assets';
+import { type AddressOrEth, type UniqueId } from '@/__swaps__/types/assets';
 import { extractColorValueForColors } from '@/__swaps__/utils/swaps';
 import { type EnrichedExchangeAsset } from '@/components/ExchangeAssetList';
 import { useColorMode } from '@/design-system';
@@ -75,7 +75,7 @@ export type BasicAsset = Pick<
   Token,
   'decimals' | 'iconUrl' | 'name' | 'networks' | 'symbol' | 'colors' | 'price' | 'transferable' | 'creationDate'
 > & {
-  address: string;
+  address: AddressOrEth;
   chainId: ChainId;
   uniqueId: UniqueId;
   network: string;
@@ -160,7 +160,7 @@ export function ExpandedAssetSheetContextProvider({
 
     const base: BasicAsset = {
       chainId,
-      address,
+      address: address as AddressOrEth,
       uniqueId: assetUniqueId,
       network: chainName,
       name: asset.name,

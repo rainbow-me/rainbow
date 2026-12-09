@@ -1,6 +1,6 @@
 import { createBaseStore } from '@storesjs/stores';
 
-import { type SolanaSwapAsset, type SwapAsset } from '@/features/solana/core/swap';
+import { type SwapAsset } from '@/features/solana/core/swap';
 import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
 
@@ -8,7 +8,7 @@ export type SolanaSwapSelection = {
   address: string;
   accountKey: string;
   inputAsset: SwapAsset | null;
-  outputAsset: SolanaSwapAsset;
+  outputAsset: SwapAsset | null;
   amount: string;
 };
 

@@ -2,6 +2,14 @@
 
 Start here when continuing the Solana project. This is the entry point to the current implementation, decisions, review stack and historical proposals; it is not a replacement for checking current code and PR discussions.
 
+## Current direction — December 8, 2026
+
+Jin explicitly loosened the earlier additive-only production-code constraint. Prefer one shared function/component and update EVM callers when needed; handle actual chain differences inside narrow data/domain functions. Preserve production data and EVM behavior, but do not keep duplicate components or overloads just to avoid production changes. This supersedes older isolation guidance below.
+
+The current stack is #7960 → #7984 → #7985 → #7961 → #7963; wallet #7959 is merged. Shared favorites use one asset-object API and existing persistence. One CoinRow renders EVM and Solana; wallet balance rows share data selection and rendering. Token-search filtering is shared. SDK signing, EVM RAP execution, and provider/worklet adapters remain separate where their contracts differ. See [the boundary audit](docs/solana-review/shared-production-boundaries.md) for what changed and why retained boundaries exist.
+
+Older notes about SOL/USDC/BONK defaults, CoinRowView, SolanaSwapTokenRow and separate favorite overloads are superseded. Default placeholders and the native SOL custom image branch were removed. The shared Notion transaction matrix still records funded cases as Not run; refactor/unit checks do not establish release readiness.
+
 ## Working checkout
 
 The full stack is in `/Users/jin/rainbow_studio/frontend/rainbow-worktrees/solana-review-stack`, on `jin/solana-review-5-swap-flow`. The December 1, 2026 context check observed code revision `71c5eb954199b294c598aec3ff2a635eeaebe464`; this is an orientation snapshot, not a claim that new tests were run at that revision. Verify current HEAD and remote PR heads before working.
@@ -61,3 +69,9 @@ Execution-layer commit `03a24adc8d` upgrades the SDK; the presentation and swap-
 ## Execution/UI split cleanup
 
 PR3 now owns the final token-descriptor execution API and its lifecycle tests. Fixed test routes (`prepareMvpTrade`, `mvpRoutes.ts`) are removed; test assets live under `core/__fixtures__`. PR4 remains shared presentation only. PR5 adds search, `core/defaultSwapAssets.ts` and UI wiring without rewriting execution. The developer “Refresh Solana balances” RPC alert is removed; wallet pull-to-refresh already refreshes the backend balance store. SOL/USDC/BONK remain empty-query swap defaults, not wallet balance fixtures.
+
+## Shared v2 pending queue
+
+The December 3 follow-up replaces the single Solana execution slot with the existing per-account pending queue and shared watcher. V1 records keep the v1 relay client; v2 records carry an explicit marker and use the separate v2 client. `SUBMISSION_UNCERTAIN` behaves like pending and does not block other swaps. Jin chose to keep the shared queue’s existing persistence delay; immediate EVM persistence remains deferred to APP-4241. A force-close before the delayed write can lose the newest record.
+
+Jin confirmed the backend will not support Solana transaction-by-hash or transaction-history endpoints in this milestone. V2 resolution skips those endpoints and retains confirmed local activity with onchain evidence; EVM source-only history must not replace a complete local crosschain swap. Relay status does not include actual received amounts. See the execution guide for the implementation boundary and the swap-flow guide for submission behavior.
