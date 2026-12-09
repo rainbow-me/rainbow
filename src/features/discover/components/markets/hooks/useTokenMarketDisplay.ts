@@ -44,8 +44,7 @@ export function useTokenMarketDisplay({
   const { asset } = item;
   const accentColor = useColorForAsset({
     address: asset.address,
-    name: asset.name,
-    symbol: asset.symbol,
+    chainId: asset.chainId,
   });
 
   const formatPrice = useCallback((price: string) => formatCurrency(price, { currency: nativeCurrency }), [nativeCurrency]);
