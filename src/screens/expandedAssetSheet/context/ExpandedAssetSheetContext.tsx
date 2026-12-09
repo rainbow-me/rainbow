@@ -213,7 +213,6 @@ export function ExpandedAssetSheetContextProvider({
     } satisfies ExpandedSheetAsset;
   }, [externalAsset, basicAsset, rainbowSuperToken]);
 
-  // @ts-expect-error: the field with a type difference is not used & irrelevant to the hook (price)
   const assetColor = useColorForAsset(fullAsset);
 
   const { data: metadata, isLoading: isLoadingMetadata } = useAdditionalAssetData({
