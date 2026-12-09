@@ -113,6 +113,7 @@ export function replace<RouteName extends Route>(...args: NavigateArgs<RouteName
 
 /**
  * Closes the current screen and replaces the screen beneath it in one transition, so back skips both.
+ * Acts on the focused navigator, so the screen beneath must be in the same navigator as the current one.
  */
 export function replaceBeneath<RouteName extends Route>(...args: NavigateArgs<RouteName>): void {
   const [routeName, params] = args;
