@@ -25,13 +25,17 @@ vi.mock('@/features/delegation/utils/willDelegate', () => ({
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   backendNetworksActions: {
     getChainDefaultRpc: () => 'http://127.0.0.1:8545',
-    getDefaultChains: () => ({
-      8453: {
-        id: 8453,
-        name: 'Base',
-        nativeCurrency: { decimals: 18, name: 'Ether', symbol: 'ETH' },
-        rpcUrls: { default: { http: ['http://127.0.0.1:8545'] } },
-      },
+  },
+  useBackendNetworksStore: {
+    getState: () => ({
+      getDefaultChains: () => ({
+        8453: {
+          id: 8453,
+          name: 'Base',
+          nativeCurrency: { decimals: 18, name: 'Ether', symbol: 'ETH' },
+          rpcUrls: { default: { http: ['http://127.0.0.1:8545'] } },
+        },
+      }),
     }),
   },
 }));
