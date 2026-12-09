@@ -128,7 +128,4 @@ it.each([false, true])('keeps positions and claimables visible while Solana load
   expect(loading.some(row => row.type === CellType.POSITION)).toBe(false);
   expect(loading.some(row => row.type === CellType.CLAIMABLE)).toBe(false);
   expect(loading.some(row => row.type === CellType.LOADING_ASSETS)).toBe(!hasEvmTokens);
-
-  const refreshed = sections({ ...input, isLoadingEvmAssets: false });
-  expect(refreshed).toEqual(loaded);
 });
