@@ -1,8 +1,6 @@
 import { HDNode, isValidMnemonic } from '@ethersproject/hdnode';
 import { mnemonicToSeed } from 'bip39';
 
-import { AuthenticationCancelledError } from '@/features/local-auth/authenticationCancelledError';
-import { ErrorType } from '@/features/local-auth/keychain';
 import { deriveSolanaAccountNode } from '@/features/solana/core/derivation';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { getHdPath, WalletLibraryType } from '@/features/wallet/core/walletLibrary';
@@ -53,7 +51,6 @@ export async function enableSolanaAccount(): Promise<EnabledSolanaAccount> {
   let seed: Uint8Array | undefined;
   try {
     const data = await getSeedPhrase(source.walletId);
-    if (data === ErrorType.UserCanceled) throw new AuthenticationCancelledError();
     if (!data || data.id !== source.walletId || !isValidMnemonic(data.seedphrase)) throw new Error('Unable to unlock the recovery phrase.');
     seed = await mnemonicToSeed(data.seedphrase);
     const evmAddress = HDNode.fromSeed(seed).derivePath(getHdPath({ type: WalletLibraryType.bip39, index: source.index })).address;
