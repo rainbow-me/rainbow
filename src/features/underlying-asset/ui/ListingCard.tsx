@@ -10,7 +10,7 @@ export const LISTING_ICON_SIZE = 40;
 const CARD_BORDER_RADIUS = 24;
 const CARD_PADDING = 16;
 const CARD_ROW_GAP = 12;
-const SKELETON_HEIGHT = CARD_PADDING * 2 + LISTING_ICON_SIZE;
+export const SKELETON_HEIGHT = CARD_PADDING * 2 + LISTING_ICON_SIZE;
 
 export function ListingCard({ children, icon, onPress }: { children: ReactNode; icon: ReactNode; onPress: () => void }) {
   return (

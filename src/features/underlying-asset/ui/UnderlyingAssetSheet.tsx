@@ -18,13 +18,15 @@ import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
 import { createUnderlyingAssetStore, type UnderlyingAssetListings } from '../data/underlyingAssetStore';
 import { IssuerCard } from './IssuerCard';
-import { ListingCardSkeleton } from './ListingCard';
+import { ListingCardSkeleton, SKELETON_HEIGHT } from './ListingCard';
 import { UnderlyingPerpCard } from './UnderlyingPerpCard';
 
 const HORIZONTAL_PADDING = 32;
-const SKELETON_CARD_COUNT = 3;
+const CARD_GAP = 12;
 /** Leaves the status bar and the sheet handle uncovered */
 const MAX_PANEL_HEIGHT = DEVICE_HEIGHT - safeAreaInsetValues.top - PANEL_BOTTOM_OFFSET - 24;
+/** Enough to fill the panel, so it opens at full height instead of growing when the listings arrive */
+const SKELETON_CARD_COUNT = Math.ceil(MAX_PANEL_HEIGHT / (SKELETON_HEIGHT + CARD_GAP));
 // Android sheets are @gorhom bottom sheets, whose pan gesture swallows a plain ScrollView's
 const SheetScrollView = Platform.OS === 'android' ? BottomSheetScrollView : ScrollView;
 
@@ -41,7 +43,7 @@ function Section({ children, title }: { children: React.ReactNode; title?: strin
         </Text>
       )}
       <Bleed horizontal="12px">
-        <Box gap={12}>{children}</Box>
+        <Box gap={CARD_GAP}>{children}</Box>
       </Bleed>
     </Box>
   );
