@@ -23,10 +23,10 @@ The reviewed snapshot is `d0118d9c2b96f44b14662f3d416fad67b55211fc`, based on de
 
 ## Follow-up layers — December 1, 2026
 
-| Order | PR / branch | Base | Scope |
-| --- | --- | --- | --- |
-| 6 | [#7975](https://github.com/rainbow-me/rainbow/pull/7975), `jin/solana-review-6-wallet-switcher` | `jin/solana-review-5-swap-flow` | Cached Solana balances in the wallet switcher |
-| 7 | `jin/solana-review-7-metadata` | `jin/solana-review-6-wallet-switcher` | [Metadata and expanded asset sheet](07-metadata.md) |
+| Order | PR / branch                                                                                     | Base                                  | Scope                                               |
+| ----- | ----------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------- |
+| 6     | [#7975](https://github.com/rainbow-me/rainbow/pull/7975), `jin/solana-review-6-wallet-switcher` | `jin/solana-review-5-swap-flow`       | Cached Solana balances in the wallet switcher       |
+| 7     | `jin/solana-review-7-metadata`                                                                  | `jin/solana-review-6-wallet-switcher` | [Metadata and expanded asset sheet](07-metadata.md) |
 
 ## Review and merge procedure
 
