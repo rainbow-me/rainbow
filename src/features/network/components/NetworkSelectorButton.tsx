@@ -10,7 +10,7 @@ import Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
 
 import { useBackendNetworksStore } from '../stores/backendNetworksStore';
-import { type ChainId } from '../types/backendNetworks';
+import { type SupportedChainId } from '../types/supportedChainId';
 import { ChainImage } from './ChainImage';
 
 interface DefaultButtonOptions {
@@ -28,8 +28,8 @@ type NetworkSelectorButtonProps = {
   bleed?: boolean;
   disabled?: boolean;
   defaultButtonOptions?: DefaultButtonOptions;
-  onSelectChain: (chainId: ChainId | undefined) => void;
-  selectedChainId: ChainId | undefined;
+  onSelectChain: (chainId: SupportedChainId | undefined) => void;
+  selectedChainId: SupportedChainId | undefined;
 } & NetworkSelectorProps;
 
 export const NetworkSelectorButton = ({
@@ -56,7 +56,7 @@ export const NetworkSelectorButton = ({
   } = defaultButtonOptions;
 
   const handleSelectChain = useCallback(
-    (chainId: ChainId | undefined) => {
+    (chainId: SupportedChainId | undefined) => {
       onSelectChain(chainId);
     },
     [onSelectChain]
