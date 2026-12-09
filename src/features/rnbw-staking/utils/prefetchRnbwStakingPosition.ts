@@ -8,10 +8,7 @@ import { useStakingPositionStore } from '../stores/rnbwStakingPositionStore';
 export async function prefetchRnbwStakingPosition() {
   if (!isRnbwMembershipEnabled()) return;
 
-  await Promise.all([
-    useStakingPositionStore.getState().fetch(undefined, { force: true }),
-    useStakingExitFeeStore.getState().fetch(undefined, { force: true }),
-  ]);
+  await Promise.all([useStakingPositionStore.getState().fetch(undefined, { force: true }), useStakingExitFeeStore.getState().fetch()]);
 }
 
 function isRnbwMembershipEnabled(): boolean {
