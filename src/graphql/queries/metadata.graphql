@@ -336,6 +336,9 @@ query tokenMetadata($address: String!, $chainId: Int!, $currency: String) {
         name
         iconUrl
       }
+      perpMarket {
+        market
+      }
       underlyingAsset {
         name
         ticker
