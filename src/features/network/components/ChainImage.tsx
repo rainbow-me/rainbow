@@ -39,28 +39,25 @@ export const ChainImage = memo(function ChainImage({
 
   if (!chainId || !showBadge) return null;
 
-  const badgeSource = chainId === SOLANA_CHAIN_ID ? SOLANA_NETWORK_BADGE : undefined;
+  let badge;
+  if (chainId === SOLANA_CHAIN_ID) {
+    badge = <Image source={SOLANA_NETWORK_BADGE} style={iconStyle} />;
+  } else {
+    const badgeUrl = useBackendNetworksStore.getState().getChainsBadge()[chainId];
+    if (!badgeUrl) return null;
+    badge = (
+      <FasterImageView
+        source={{
+          ...DEFAULT_FASTER_IMAGE_CONFIG,
+          base64Placeholder: TRANSPARENT_PIXEL_BASE64,
+          url: badgeUrl,
+        }}
+        style={iconStyle}
+      />
+    );
+  }
 
-  const badgeUrl =
-    (chainId && chainId !== SOLANA_CHAIN_ID ? useBackendNetworksStore.getState().getChainsBadge()[chainId] : undefined) ?? '';
-  if (!badgeUrl && !badgeSource) return null;
-
-  return (
-    <View style={[style, containerStyle]}>
-      {badgeSource ? (
-        <Image source={badgeSource} style={iconStyle} />
-      ) : (
-        <FasterImageView
-          source={{
-            ...DEFAULT_FASTER_IMAGE_CONFIG,
-            base64Placeholder: TRANSPARENT_PIXEL_BASE64,
-            url: badgeUrl,
-          }}
-          style={iconStyle}
-        />
-      )}
-    </View>
-  );
+  return <View style={[style, containerStyle]}>{badge}</View>;
 });
 
 type IconLayout = {
