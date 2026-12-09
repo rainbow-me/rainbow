@@ -105,9 +105,10 @@ export function AssetInfoItem({
           </Text>
           <Box flexDirection="row" flexShrink={truncateValue ? 1 : undefined} alignItems="center" gap={4}>
             {onValuePress ? (
-              <ButtonPressAnimation
+              // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long value would overflow the row
+              <GestureHandlerButton
                 hitSlop={INFO_HIT_SLOP}
-                onPress={onValuePress}
+                onPressJS={onValuePress}
                 scaleTo={0.9}
                 style={{ flexShrink: truncateValue ? 1 : undefined }}
               >
@@ -121,7 +122,7 @@ export function AssetInfoItem({
                 >
                   {valueContent}
                 </Box>
-              </ButtonPressAnimation>
+              </GestureHandlerButton>
             ) : (
               valueContent
             )}

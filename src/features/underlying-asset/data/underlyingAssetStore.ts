@@ -13,7 +13,7 @@ export type IssuerListing = Omit<IssuerTokenResult, 'token'> & {
 
 export type UnderlyingAssetListings = {
   perpSymbol: string | null;
-  /** In the backend's order: each issuer's most liquid token, by 24h volume */
+  /** Backend order: issuers with stats first, then by 24h volume */
   issuers: IssuerListing[];
 };
 

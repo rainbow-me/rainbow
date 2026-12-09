@@ -7,8 +7,8 @@ import * as i18n from '@/languages';
 
 import { formatIssuerFigures } from '../core/marketFigures';
 import { type IssuerListing } from '../data/underlyingAssetStore';
-import { openIssuerToken } from '../navigation/openIssuerToken';
 import { LISTING_ICON_SIZE, ListingCard, ListingFigure, ListingFigureSeparator } from './ListingCard';
+import { openIssuerToken } from './openIssuerToken';
 
 const ISSUER_ICON_RADIUS = 10;
 
@@ -62,7 +62,7 @@ export function IssuerCard({ listing, viewedToken }: { listing: IssuerListing; v
           {figures.price}
         </Text>
       </Box>
-      <Box flexDirection="row" alignItems="center" justifyContent="space-between">
+      <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={4}>
         <Box flexDirection="row" alignItems="center" gap={4}>
           <TextIcon color="labelQuaternary" containerSize={16} size="icon 11px" weight="heavy">
             {'􀝋'}

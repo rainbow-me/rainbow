@@ -47,11 +47,21 @@ function Section({ children, title }: { children: React.ReactNode; title?: strin
   );
 }
 
-function PerpsSection({ symbol }: { symbol: string }) {
+function NoListings() {
+  return (
+    <Section>
+      <Text align="center" color="labelQuaternary" size="17pt" weight="heavy">
+        {i18n.t(i18n.l.expanded_state.asset.no_data_available)}
+      </Text>
+    </Section>
+  );
+}
+
+function PerpsSection({ isOnlyListing, symbol }: { isOnlyListing: boolean; symbol: string }) {
   const market = useHyperliquidMarketsStore(state => state.getMarket(symbol));
   const isMarketsSettled = useHyperliquidMarketsStore(state => state.getStatus('isSuccess') || state.getStatus('isError'));
 
-  if (!market && isMarketsSettled) return null;
+  if (!market && isMarketsSettled) return isOnlyListing ? <NoListings /> : null;
   return (
     <Section title={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.perps)}>
       {market ? <UnderlyingPerpCard market={market} /> : <ListingCardSkeleton />}
@@ -59,13 +69,18 @@ function PerpsSection({ symbol }: { symbol: string }) {
   );
 }
 
-function Listings({ listings, viewedToken }: { listings: UnderlyingAssetListings; viewedToken: { address: string; chainId: ChainId } }) {
-  const perpsEnabled = useRemoteConfig('perps_enabled').perps_enabled;
-  const { perpSymbol, issuers } = listings;
-
+function Listings({
+  issuers,
+  perpSymbol,
+  viewedToken,
+}: {
+  issuers: UnderlyingAssetListings['issuers'];
+  perpSymbol: string | null;
+  viewedToken: { address: string; chainId: ChainId };
+}) {
   return (
     <>
-      {perpsEnabled && perpSymbol && <PerpsSection symbol={perpSymbol} />}
+      {perpSymbol && <PerpsSection isOnlyListing={issuers.length === 0} symbol={perpSymbol} />}
       {issuers.length > 0 && (
         <Section title={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.top_issuers)}>
           {issuers.map(listing => (
@@ -84,7 +99,9 @@ export function UnderlyingAssetSheet() {
   const listingsStore = useStableValue(() => createUnderlyingAssetStore({ address, chainId }));
   const listings = listingsStore(state => state.getData());
   const isSettled = listingsStore(state => state.getStatus('isSuccess') || state.getStatus('isError'));
-  const hasListings = !!listings && (listings.issuers.length > 0 || !!listings.perpSymbol);
+  const perpsEnabled = useRemoteConfig('perps_enabled').perps_enabled;
+  const perpSymbol = perpsEnabled ? (listings?.perpSymbol ?? null) : null;
+  const hasListings = !!listings && (listings.issuers.length > 0 || !!perpSymbol);
 
   return (
     <PanelSheet borderRadius={38} innerBorderWidth={1}>
@@ -99,7 +116,7 @@ export function UnderlyingAssetSheet() {
               {i18n.t(i18n.l.expanded_state.underlying_asset_sheet.description, { underlying: name })}
             </Text>
           </Box>
-          {hasListings && listings && <Listings listings={listings} viewedToken={{ address, chainId }} />}
+          {hasListings && listings && <Listings issuers={listings.issuers} perpSymbol={perpSymbol} viewedToken={{ address, chainId }} />}
           {!hasListings && !isSettled && (
             <Section>
               {Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
@@ -107,13 +124,7 @@ export function UnderlyingAssetSheet() {
               ))}
             </Section>
           )}
-          {!hasListings && isSettled && (
-            <Section>
-              <Text align="center" color="labelQuaternary" size="17pt" weight="heavy">
-                {i18n.t(i18n.l.expanded_state.asset.no_data_available)}
-              </Text>
-            </Section>
-          )}
+          {!hasListings && isSettled && <NoListings />}
         </Box>
       </SheetScrollView>
     </PanelSheet>

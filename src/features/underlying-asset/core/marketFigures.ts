@@ -7,22 +7,23 @@ type IssuerStats = { priceUSD: number; volume24hUSD: number; marketCapUSD: numbe
 
 export type IssuerFigures = { price: string; holders: string; tvl: string; volume: string };
 
-function roundToTenth(value: number): number {
-  return Math.round(value * 10) / 10;
+/** Three significant digits at most, so a card's figures fit one row */
+function roundCompact(value: number): number {
+  return Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
 }
 
 /**
- * One decimal, dropped when it is zero: 783_000 → "783K", 1_234_567 → "1.2M".
+ * At most one decimal and three significant digits: 1_234_567 → "1.2M", 200_502 → "201K".
  * Rounds before picking the suffix, so 999_950 reads "1M" rather than "1000K".
  */
 export function formatCompact(value: number): string {
   let scaled = value;
   let order = 0;
-  while (order < ORDER_SUFFIXES.length - 1 && Math.abs(roundToTenth(scaled)) >= 1000) {
+  while (order < ORDER_SUFFIXES.length - 1 && Math.abs(roundCompact(scaled)) >= 1000) {
     scaled /= 1000;
     order += 1;
   }
-  return `${roundToTenth(scaled)}${ORDER_SUFFIXES[order]}`;
+  return `${roundCompact(scaled)}${ORDER_SUFFIXES[order]}`;
 }
 
 function formatCompactUsd(value: number): string {
