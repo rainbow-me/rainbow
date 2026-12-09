@@ -447,6 +447,7 @@ it.each(['USD', 'EUR'])('uses SOL pricing only when balances match the selected 
           uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
           symbol: 'SOL',
           name: 'Solana',
+          decimals: 9,
           amount: '0.1',
           value: '20',
         },
