@@ -33,6 +33,7 @@ export type SolanaBalancesData = Omit<SolanaBalances, 'balances'> & {
 
 type SolanaBalancesState = {
   balancesByAddressAndCurrency: Record<string, SolanaBalancesData>;
+  lastSuccessfulCurrencyByAddress: Record<string, SupportedCurrencyKey>;
 };
 
 export const useSolanaBalancesStore = createQueryStore<
@@ -59,18 +60,22 @@ export const useSolanaBalancesStore = createQueryStore<
         balances: new Map(data.balances.map(balance => [balance.uniqueId, balance])),
       };
     },
-    setData: ({ data, set }) => {
+    setData: ({ data, params, set }) => {
       if (data)
         set(state => ({
           balancesByAddressAndCurrency: { ...state.balancesByAddressAndCurrency, [`${data.address}-${data.currency}`]: data },
+          lastSuccessfulCurrencyByAddress: { ...state.lastSuccessfulCurrencyByAddress, [data.address]: params.currency },
         }));
     },
     keepPreviousData: true,
     staleTime: time.minutes(1),
   },
-  () => ({ balancesByAddressAndCurrency: {} }),
+  () => ({ balancesByAddressAndCurrency: {}, lastSuccessfulCurrencyByAddress: {} }),
   {
-    partialize: state => ({ balancesByAddressAndCurrency: state.balancesByAddressAndCurrency }),
+    partialize: state => ({
+      balancesByAddressAndCurrency: state.balancesByAddressAndCurrency,
+      lastSuccessfulCurrencyByAddress: state.lastSuccessfulCurrencyByAddress,
+    }),
     storageKey: 'solanaBalances',
     version: 1,
   }

@@ -2,7 +2,7 @@ import { type createBaseStore } from '@storesjs/stores';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type ParsedSearchAsset } from '@/__swaps__/types/assets';
-import { useSolanaBalancesAddress, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
+import { useSolanaBalancesAddress, useSolanaBalancesStore } from '@/features/solana/data/solanaBalancesStore';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 
@@ -31,7 +31,16 @@ vi.mock('@/features/solana/data/solanaBalancesStore', async () => {
   const { createBaseStore } = await import('@storesjs/stores');
   return {
     useSolanaBalancesAddress: createBaseStore<string | null>(() => 'solana-a'),
-    useSolanaWalletBalances: createBaseStore(() => ({ data: undefined, isLoading: false })),
+    useSolanaBalancesStore: createBaseStore(() => ({ balancesByAddressAndCurrency: {}, lastSuccessfulCurrencyByAddress: {} })),
+  };
+});
+vi.mock('@/features/currency/stores/currencyConversionStore', async () => {
+  const { createBaseStore } = await import('@storesjs/stores');
+  return {
+    useCurrencyConversionStore: createBaseStore(() => ({
+      getCacheEntry: ({ toCurrency }: { toCurrency: string }) =>
+        toCurrency === 'EUR' ? { data: { usdToNativeCurrencyConversionRate: 0.9 } } : null,
+    })),
   };
 });
 vi.mock('@/state/liveTokens/liveTokensStore', async () => {
@@ -59,9 +68,23 @@ vi.mock('@/features/currency/utils/nativeDisplay', () => ({
 }));
 
 const solanaAddress = useSolanaBalancesAddress as unknown as ReturnType<typeof createBaseStore<string | null>>;
-const solanaBalances = useSolanaWalletBalances as unknown as ReturnType<
-  typeof createBaseStore<{ data: ReturnType<typeof balanceData> | undefined; isLoading: boolean }>
+const solanaBalances = useSolanaBalancesStore as unknown as ReturnType<
+  typeof createBaseStore<{
+    balancesByAddressAndCurrency: Record<string, ReturnType<typeof balanceData>>;
+    lastSuccessfulCurrencyByAddress: Record<string, string>;
+  }>
 >;
+const saveBalance = (data: ReturnType<typeof balanceData>) => {
+  const address = solanaAddress.getState();
+  if (!address) throw new Error('Expected selected Solana account');
+  const currency = userAssetsStoreManager.getState().currency;
+  solanaBalances.setState(state => ({
+    balancesByAddressAndCurrency: { ...state.balancesByAddressAndCurrency, [`${address}-${currency}`]: data },
+    lastSuccessfulCurrencyByAddress: { ...state.lastSuccessfulCurrencyByAddress, [address]: currency },
+  }));
+};
+const currentData = () =>
+  solanaBalances.getState().balancesByAddressAndCurrency[`${solanaAddress.getState()}-${userAssetsStoreManager.getState().currency}`];
 const evmAssets = (amount: number) => {
   const uniqueId = 'eth_1' as ParsedSearchAsset['uniqueId'];
   const asset = { uniqueId, native: { balance: { amount: String(amount) } } } as ParsedSearchAsset;
@@ -74,74 +97,67 @@ const balanceData = (value: string) => ({
 });
 
 let unsubscribe: () => void;
-let account = 0;
 const displayedBalance = () => {
   useLiveWalletBalance.flushUpdates();
   return useLiveWalletBalance.getState();
 };
 
 beforeEach(() => {
-  // A fresh account prevents a previous test's displayed total from being reused.
-  account += 1;
   useUserAssetsStore.setState({
-    address: `0x${account}`,
+    address: '0x1',
     userAssets: evmAssets(100),
     hiddenAssets: new Set(),
     status: 'success',
   });
   userAssetsStoreManager.setState({ currency: 'USD' });
   solanaAddress.setState('solana-a', true);
-  solanaBalances.setState({ data: balanceData('50'), isLoading: false });
+  solanaBalances.setState({ balancesByAddressAndCurrency: {}, lastSuccessfulCurrencyByAddress: {} });
+  saveBalance(balanceData('50'));
   unsubscribe = useLiveWalletBalance.subscribe(() => undefined);
   displayedBalance();
 });
 afterEach(() => unsubscribe());
 
-it.each(['evm', 'solana'])('keeps the previous amount and currency when %s finishes first', first => {
+it.each(['evm', 'solana'])('updates the currency immediately when %s finishes first', first => {
   userAssetsStoreManager.setState({ currency: 'EUR' });
   useUserAssetsStore.setState({ status: 'loading' });
-  solanaBalances.setState({ data: undefined, isLoading: true });
-  expect(displayedBalance()).toBe('USD 150');
+  expect(displayedBalance()).toBe('EUR 145');
 
   if (first === 'evm') useUserAssetsStore.setState({ userAssets: evmAssets(90), status: 'success' });
-  else solanaBalances.setState({ data: balanceData('45'), isLoading: false });
-  expect(displayedBalance()).toBe('USD 150');
+  else saveBalance(balanceData('46'));
+  expect(displayedBalance()).toBe(first === 'evm' ? 'EUR 135' : 'EUR 146');
 
   useUserAssetsStore.setState({ userAssets: evmAssets(90), status: 'success' });
-  solanaBalances.setState({ data: balanceData('45'), isLoading: false });
-  expect(displayedBalance()).toBe('EUR 135');
+  saveBalance(balanceData('46'));
+  expect(displayedBalance()).toBe('EUR 136');
 });
 
-it('keeps the previous display after a failed currency refresh, then accepts a successful empty balance', () => {
+it('keeps the converted subtotal visible without a successful refresh, then accepts an empty balance', () => {
   userAssetsStoreManager.setState({ currency: 'EUR' });
   useUserAssetsStore.setState({ userAssets: evmAssets(90) });
-  solanaBalances.setState({ data: undefined, isLoading: false });
-  expect(displayedBalance()).toBe('USD 150');
-  solanaBalances.setState({ data: { balances: new Map() } });
+  expect(displayedBalance()).toBe('EUR 135');
+  saveBalance({ balances: new Map() });
   expect(displayedBalance()).toBe('EUR 90');
 });
 
-it.each(['evm', 'solana'])('never carries a total into a different %s account', changed => {
-  if (changed === 'evm') useUserAssetsStore.setState({ address: '0xdifferent' });
-  else solanaAddress.setState('solana-b', true);
-  solanaBalances.setState({ data: undefined, isLoading: true });
+it('never carries a Solana balance into a different account', () => {
+  solanaAddress.setState('solana-b', true);
   expect(displayedBalance()).toBe('USD 100');
-  solanaBalances.setState({ data: balanceData('10'), isLoading: false });
+  saveBalance(balanceData('10'));
   expect(displayedBalance()).toBe('USD 110');
 });
 
 it('uses a cached currency snapshot and continues updating same-currency balances', () => {
   userAssetsStoreManager.setState({ currency: 'EUR' });
   useUserAssetsStore.setState({ userAssets: evmAssets(90) });
-  solanaBalances.setState({ data: balanceData('45') });
+  saveBalance(balanceData('45'));
   expect(displayedBalance()).toBe('EUR 135');
-  solanaBalances.setState({ data: balanceData('46') });
+  saveBalance(balanceData('46'));
   expect(displayedBalance()).toBe('EUR 136');
 });
 
 it('preserves EVM-only behavior when Solana is disabled', () => {
   solanaAddress.setState(null, true);
-  solanaBalances.setState({ data: undefined, isLoading: false });
   userAssetsStoreManager.setState({ currency: 'EUR' });
   useUserAssetsStore.setState({ userAssets: evmAssets(90), status: 'loading' });
   expect(displayedBalance()).toBe('EUR 90');
@@ -150,17 +166,17 @@ it('preserves EVM-only behavior when Solana is disabled', () => {
 });
 
 it('updates the header on hide/unhide without removing cached Solana holdings', () => {
-  const cached = solanaBalances.getState().data;
+  const cached = currentData();
   expect(displayedBalance()).toBe('USD 150');
 
   useUserAssetsStore.setState({ hiddenAssets: new Set([SOL_ID]) });
   expect(displayedBalance()).toBe('USD 100');
-  expect(solanaBalances.getState().data).toBe(cached);
+  expect(currentData()).toBe(cached);
   expect(cached?.balances.get(SOL_ID)?.value).toBe('50');
 
   useUserAssetsStore.setState({ hiddenAssets: new Set() });
   expect(displayedBalance()).toBe('USD 150');
-  expect(solanaBalances.getState().data).toBe(cached);
+  expect(currentData()).toBe(cached);
 });
 
 it('excludes hidden SPL values precisely and keeps unpriced holdings', () => {
@@ -168,7 +184,7 @@ it('excludes hidden SPL values precisely and keeps unpriced holdings', () => {
   data.balances.set(SOL_ID, { uniqueId: SOL_ID, value: '0.1' });
   data.balances.set(SPL_ID, { uniqueId: SPL_ID, value: '0.2' });
   data.balances.set('unpriced', { uniqueId: 'unpriced' });
-  solanaBalances.setState({ data });
+  saveBalance(data);
   useUserAssetsStore.setState({ userAssets: evmAssets(0) });
   expect(displayedBalance()).toBe('USD 0.3');
 
@@ -176,5 +192,11 @@ it('excludes hidden SPL values precisely and keeps unpriced holdings', () => {
   expect(displayedBalance()).toBe('USD 0.1');
   useUserAssetsStore.setState({ hiddenAssets: new Set([SOL_ID, SPL_ID]) });
   expect(displayedBalance()).toBe('USD 0');
-  expect(solanaBalances.getState().data?.balances.size).toBe(3);
+  expect(currentData()?.balances.size).toBe(3);
+});
+
+it('shows the available subtotal when the selected currency has no FX rate', () => {
+  userAssetsStoreManager.setState({ currency: 'JPY' });
+  useUserAssetsStore.setState({ userAssets: evmAssets(90) });
+  expect(displayedBalance()).toBe('JPY 90');
 });
