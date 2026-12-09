@@ -1,6 +1,5 @@
 import { base58 } from '@scure/base';
 
-import { AuthenticationCancelledError } from '@/features/local-auth/authenticationCancelledError';
 import * as keychain from '@/features/local-auth/keychain';
 import { assertIsSolanaAddress, type SolanaAddress } from '@/features/solana/core/address';
 import { decodeSolanaKey } from '@/features/wallet/core/solanaAccount';
@@ -12,12 +11,18 @@ const keyForAddress = (address: string) => {
   return `${address}_rainbowSolanaPrivateKey`;
 };
 
+export class SolanaAuthenticationCancelled extends Error {
+  constructor() {
+    super('Solana authentication was cancelled.');
+  }
+}
+
 export async function readSolanaKey(address: string): Promise<Uint8Array> {
   const result = await keychain.getObject<AccountPrivateKeyData>(keyForAddress(address), { authenticationPrompt }).catch(() => {
     // JSON parser errors can include pieces of the stored secret.
     throw new Error('Unable to read the Solana key record.');
   });
-  if (result.error === keychain.ErrorType.UserCanceled) throw new AuthenticationCancelledError();
+  if (result.error === keychain.ErrorType.UserCanceled) throw new SolanaAuthenticationCancelled();
   if (result.error !== undefined) throw new Error('Unable to unlock the Solana key.');
   return decodeSolanaKey(result.value, address);
 }
