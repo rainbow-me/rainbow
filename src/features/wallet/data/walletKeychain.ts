@@ -209,7 +209,7 @@ export async function saveSeedPhrase(
 export async function getSeedPhrase(
   id: RainbowWallet['id'],
   { androidEncryptionPin }: Pick<kc.KeychainOptions<GetOptions>, 'androidEncryptionPin'> = {}
-): Promise<SeedPhraseData | null> {
+): Promise<SeedPhraseData | null | kc.ErrorType.UserCanceled> {
   try {
     const key = `${id}_${seedPhraseKey}`;
     const { value, error } = await kc.getObject<SeedPhraseData>(key, {
@@ -217,7 +217,7 @@ export async function getSeedPhrase(
       androidEncryptionPin,
     });
 
-    if (error === kc.ErrorType.UserCanceled) return null;
+    if (error === kc.ErrorType.UserCanceled) return error;
     if (!value) {
       Navigation.handleAction(Routes.WALLET_ERROR_SHEET);
       return null;
