@@ -29,10 +29,17 @@ describe('usePerpMarketLinksStore', () => {
   it('fails on a gateway error instead of caching no links', async () => {
     const { RainbowFetchError } = await import('@/framework/data/http/rainbowFetch');
     // The gateway reports an upstream outage as a 400
-    get.mockRejectedValue(new RainbowFetchError({ message: 'unexpected error', response: new Response(null, { status: 400 }) }));
+    get.mockRejectedValueOnce(new RainbowFetchError({ message: 'unexpected error', response: new Response(null, { status: 400 }) }));
+    get.mockResolvedValueOnce({
+      data: { result: { 'xyz:NVDA': { market: 'xyz:NVDA', underlyingAsset: { name: 'NVIDIA Corporation' } } } },
+    });
     const { usePerpMarketLinksStore } = await import('./perpMarketLinksStore');
 
     await expect(usePerpMarketLinksStore.getState().fetch({ symbol: 'xyz:NVDA' }, { throwOnError: true })).rejects.toThrow();
+    await usePerpMarketLinksStore.getState().fetch({ symbol: 'xyz:NVDA' });
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(usePerpMarketLinksStore.getState().getLinks('xyz:NVDA')?.underlyingAsset?.name).toBe('NVIDIA Corporation');
   });
 
   it('makes no request without a symbol', async () => {
