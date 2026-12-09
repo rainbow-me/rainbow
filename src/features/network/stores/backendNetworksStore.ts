@@ -312,7 +312,7 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
     ),
 
     getTransactionsSupportedChainIds: createSelector(networks =>
-      networks.filter(network => network.enabledServices.addys.transactions).map(network => toChainId(network.id))
+      networks.filter(network => !network.testnet && network.enabledServices.addys.transactions).map(network => toChainId(network.id))
     ),
 
     getSupportedAssetsChainIds: createSelector(networks =>

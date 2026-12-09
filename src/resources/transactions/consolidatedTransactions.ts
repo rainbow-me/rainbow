@@ -4,7 +4,6 @@ import { type RainbowTransaction } from '@/entities/transactions';
 import { IS_TEST } from '@/env';
 import { type NativeCurrencyKey } from '@/features/currency/types';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { type ListTransactionsResponse, type Transaction } from '@/features/positions/types/generated/transaction/transaction';
 import { logger, RainbowError } from '@/logger';
 import { parseTransaction } from '@/parsers/transactions';
@@ -149,7 +148,7 @@ export function useConsolidatedTransactions(
   { address, currency }: Pick<ConsolidatedTransactionsArgs, 'address' | 'currency'>,
   config: InfiniteQueryConfig<ConsolidatedTransactionsResult, Error, ConsolidatedTransactionsResult> = {}
 ) {
-  const chainIds = backendNetworksActions.getSupportedMainnetChainIds().filter(isEvmChainId);
+  const chainIds = backendNetworksActions.getTransactionsSupportedChainIds();
 
   return useInfiniteQuery(
     consolidatedTransactionsQueryKey({

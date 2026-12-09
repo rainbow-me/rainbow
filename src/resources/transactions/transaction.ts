@@ -7,7 +7,6 @@ import { getMockCashTransactionByHash } from '@/features/cash/utils/mockCashTran
 import { type NativeCurrencyKey } from '@/features/currency/types';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { type GetTransactionByHashResponse } from '@/features/positions/types/generated/transaction/transaction';
 import { RainbowFetchError } from '@/framework/data/http/rainbowFetch';
 import { ensureError, logger, RainbowError } from '@/logger';
@@ -180,7 +179,7 @@ export function useBackendTransaction({ hash, chainId }: BackendTransactionArgs)
   const paginatedTransactionsKey = consolidatedTransactionsQueryKey({
     address: accountAddress,
     currency: nativeCurrency,
-    chainIds: backendNetworksActions.getSupportedMainnetChainIds().filter(isEvmChainId),
+    chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
   });
 
   const params: TransactionArgs = {
