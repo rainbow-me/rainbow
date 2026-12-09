@@ -406,11 +406,7 @@ const withTokensHeaderSection = ({
 }): CellTypes[] => {
   // Only show tokens header if we have token content (not empty wallet state)
   const hasTokenContent = contentSection.some(
-    item =>
-      item.type === CellType.COIN ||
-      item.type === CellType.SOLANA_COIN ||
-      item.type === CellType.COIN_DIVIDER ||
-      item.type === CellType.LOADING_ASSETS
+    item => item.type === CellType.COIN || item.type === CellType.COIN_DIVIDER || item.type === CellType.LOADING_ASSETS
   );
   const hasPerpsContent = perpsSection[0]?.type !== CellType.EMPTY_ROW;
 
@@ -449,7 +445,6 @@ const withBriefBalanceSection = (
           ...solanaBalances.map(balance => ({
             uniqueId: balance.uniqueId,
             native: { balance: { amount: balance.value ?? '0' } },
-            cellType: CellType.SOLANA_COIN as const,
           })),
         ]
           .sort((a, b) => (Number(b.native?.balance?.amount) || 0) - (Number(a.native?.balance?.amount) || 0))

@@ -19,10 +19,10 @@ vi.mock('@/state/nfts/openCollectionsStore', () => ({ useOpenCollectionsStore: (
 vi.mock('@/state/wallets/smallBalancesStore', () => ({ useOpenSmallBalances: () => ({ isSmallBalancesOpen: state.open }) }));
 
 const rows: CellTypes[] = [
-  { type: CellType.SOLANA_COIN, uid: 'sol', uniqueId: 'sol' },
+  { type: CellType.COIN, uid: 'sol', uniqueId: 'sol' },
   { type: CellType.COIN_DIVIDER, uid: 'divider', value: 0.75, defaultToEditButton: false },
   { type: CellType.COIN, uid: 'eth', uniqueId: 'eth' },
-  { type: CellType.SOLANA_COIN, uid: 'bonk', uniqueId: 'bonk' },
+  { type: CellType.COIN, uid: 'bonk', uniqueId: 'bonk' },
 ];
 beforeEach(() => {
   state.open = false;
@@ -41,7 +41,7 @@ it('expands both networks while retaining their IDs for row subscriptions', () =
   expect(result.additionalData.bonk).toEqual(rows[3]);
 });
 
-it('hides both row types normally and restores them for editing', () => {
+it('hides both networks normally and restores them for editing', () => {
   state.open = true;
   state.hidden = new Set(['eth', 'bonk']);
   expect(useMemoBriefSectionData({ type: 'wallet', briefSectionsData: rows }).memoizedResult.map(row => row.uid)).toEqual([

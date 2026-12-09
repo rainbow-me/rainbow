@@ -57,7 +57,6 @@ import {
   type PolymarketPositionExtraData,
   type PositionExtraData,
   type PositionHeaderExtraData,
-  type SolanaCoinExtraData,
 } from './ViewTypes';
 
 function rowRenderer(type: CellType, { uid }: { uid: string }, _: unknown, extendedState: ExtendedState) {
@@ -131,8 +130,6 @@ function rowRenderer(type: CellType, { uid }: { uid: string }, _: unknown, exten
     }
     case CellType.PROFILE_STICKY_HEADER:
       return <ProfileStickyHeader />;
-    case CellType.SOLANA_COIN:
-      return <FastBalanceCoinRow isSolana extendedState={extendedState} uniqueId={(data as SolanaCoinExtraData).uniqueId} />;
     case CellType.COIN:
       return <FastBalanceCoinRow extendedState={extendedState} uniqueId={(data as CoinExtraData).uniqueId} />;
     case CellType.PROFILE_ACTION_BUTTONS_ROW:
