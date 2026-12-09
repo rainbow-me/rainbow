@@ -11,6 +11,7 @@ import { Centered } from '@/components/layout';
 import TokenFamilyHeader from '@/components/token-family/TokenFamilyHeader';
 import styled from '@/framework/ui/styled-thing';
 import { buildCoinsList } from '@/helpers/assets';
+import { parsedSearchAssetToParsedAddressAsset } from '@/state/assets/utils';
 import { deviceUtils } from '@/utils/deviceUtils';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
@@ -47,7 +48,13 @@ export class SendAssetList extends React.Component {
 
     const { hiddenCoins, nativeCurrency, pinnedCoins, sortedAssets, uniqueTokens } = props;
 
-    const { assets } = buildCoinsList(sortedAssets, nativeCurrency, false, pinnedCoins, hiddenCoins);
+    const { assets } = buildCoinsList(
+      new Map(Array.from(sortedAssets, ([id, asset]) => [id, parsedSearchAssetToParsedAddressAsset(asset)])),
+      nativeCurrency,
+      false,
+      pinnedCoins,
+      hiddenCoins
+    );
 
     let smallBalances = [];
     let shitcoins = [];
