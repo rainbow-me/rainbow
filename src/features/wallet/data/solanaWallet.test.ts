@@ -187,5 +187,4 @@ describe('additive Solana wallet lifecycle', () => {
     await expect(enableSolanaAccount()).rejects.toThrow('does not match');
     expect(saveSolanaKey).not.toHaveBeenCalled();
   });
-
 });
