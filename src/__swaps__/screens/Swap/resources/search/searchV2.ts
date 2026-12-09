@@ -10,7 +10,6 @@ import { getUniqueId } from '@/entities/assetId';
 import { useDiscoverSearchQueryStore } from '@/features/discover/stores/discoverSearchQueryStore';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import {
   needsCrosschainSwapSearch,
   SWAP_MAX_UNVERIFIED_RESULTS,
@@ -172,7 +171,7 @@ export const useDiscoverSearchStore = createQueryStore<DiscoverSearchResults, Di
     keepPreviousData: true,
     params: {
       query: $ => $(useDiscoverSearchQueryStore, state => (state.searchQuery.trim().length ? state.searchQuery.trim() : '')),
-      chainIds: $ => $(useBackendNetworksStore, state => state.getTokenSearchSupportedChainIds().filter(isEvmChainId).join(',')),
+      chainIds: $ => $(useBackendNetworksStore, state => state.getTokenSearchSupportedChainIds().join(',')),
       tokenSearchV2: $ => $(useTokenSearchV2EnabledStore),
     },
     staleTime: time.minutes(2),

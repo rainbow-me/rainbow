@@ -44,7 +44,7 @@ export const SOLANA_NETWORK: BackendNetwork<typeof SOLANA_CHAIN_ID> = {
     notifications: { enabled: false },
     swap: { enabled: true, swap: true, swapExactOutput: false, bridge: true, bridgeExactOutput: false },
     addys: { approvals: false, transactions: false, assets: true, positions: false, interactionsWith: false },
-    tokenSearch: { enabled: true },
+    tokenSearch: { enabled: false },
     nftProxy: { enabled: false },
     sponsorship: { enabled: false },
     simulation: { enabled: false, bulk: false },
