@@ -108,7 +108,8 @@ vi.mock('@/features/network/stores/backendNetworksStore', () => {
   const chainIds = [1, 10, 8453];
   const state = {
     getSupportedChainIds: () => chainIds,
-    getSupportedMainnetChainIds: () => chainIds,
+    getSupportedMainnetChainIds: () => [...chainIds, 137],
+    getTransactionsSupportedChainIds: () => chainIds,
     getSupportedPositionsChainIds: () => chainIds,
   };
 
@@ -255,7 +256,7 @@ describe('watchPendingTransaction', () => {
         'consolidatedTransactions',
         {
           address: TEST_ADDRESS,
-          chainIds: backendNetworksActions.getSupportedMainnetChainIds(),
+          chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
           currency: TEST_CURRENCY,
         },
       ],
@@ -382,7 +383,7 @@ describe('watchPendingTransaction', () => {
           'consolidatedTransactions',
           {
             address: TEST_ADDRESS,
-            chainIds: backendNetworksActions.getSupportedMainnetChainIds(),
+            chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
             currency: TEST_CURRENCY,
           },
         ],
@@ -695,7 +696,7 @@ describe('watchPendingTransaction', () => {
     queryClient.setQueryData(
       [
         'consolidatedTransactions',
-        { address: TEST_ADDRESS, currency: TEST_CURRENCY, chainIds: backendNetworksActions.getSupportedMainnetChainIds() },
+        { address: TEST_ADDRESS, currency: TEST_CURRENCY, chainIds: backendNetworksActions.getTransactionsSupportedChainIds() },
       ],
       { pages: [{ transactions: [{ ...localV2, relayV2: undefined }, confirmedV1] }] }
     );
