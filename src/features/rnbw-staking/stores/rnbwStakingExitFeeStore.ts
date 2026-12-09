@@ -5,6 +5,7 @@ import { getProvider } from '@/handlers/web3';
 import { logger, RainbowError } from '@/logger';
 
 import { STAKING_ABI, STAKING_CHAIN_ID, STAKING_CONTRACT_ADDRESS } from '../constants';
+import { isRpcTransportFailure } from '../utils/isRpcTransportFailure';
 
 export const useStakingExitFeeStore = createQueryStore<number>({ fetcher: readExitFeePercentage }, { storageKey: 'rnbwStakingExitFee' });
 
@@ -16,7 +17,11 @@ async function readExitFeePercentage(): Promise<number> {
     const exitFeeBps = decodeFunctionResult({ abi: STAKING_ABI, functionName: 'exitFeeBps', data: result as Hex });
     return Number(exitFeeBps) / 100;
   } catch (e) {
-    logger.error(new RainbowError('[readExitFeePercentage]: Failed to read exit fee percentage', e));
+    if (isRpcTransportFailure(e)) {
+      logger.info('[readExitFeePercentage]: Exit fee RPC request got no response');
+    } else {
+      logger.error(new RainbowError('[readExitFeePercentage]: Failed to read exit fee percentage', e));
+    }
     throw e;
   }
 }
