@@ -41,8 +41,8 @@ describe('balances v2 boundary', () => {
       'USD'
     );
     expect(data.balances).toEqual([
-      expect.objectContaining({ name: label, symbol: label, amount: '0.003676013', value: '0' }),
-      expect.objectContaining({ name: label, symbol: label, amount: '0.179207', value: '0' }),
+      expect.objectContaining({ name: label, symbol: label, amount: '0.003676013', decimals: 9, value: '0' }),
+      expect.objectContaining({ name: label, symbol: label, amount: '0.179207', decimals: 6, value: '0' }),
     ]);
   });
   it('uses backend metadata, direct token icons and priced balances', () => {

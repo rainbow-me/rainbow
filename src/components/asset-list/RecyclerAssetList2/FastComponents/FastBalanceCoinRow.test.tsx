@@ -43,7 +43,10 @@ vi.mock('@/styles', () => ({
   colors: {},
   shadow: { buildAsObject: () => ({}) },
 }));
-vi.mock('@/helpers/utilities', () => ({ toSignificantDigits: ({ value }: { value: number }) => Number(value).toFixed(2) }));
+vi.mock('@/helpers/utilities', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/helpers/utilities')>()),
+  toSignificantDigits: ({ value }: { value: number }) => Number(value).toFixed(2),
+}));
 vi.mock('@/features/currency/utils/nativeDisplay', () => ({
   convertAmountToNativeDisplay: (value: string, currency: string) => `${currency} ${value}`,
 }));
@@ -63,6 +66,7 @@ const balance: SolanaBalance = {
   name: 'USD Coin',
   symbol: 'USDC',
   amount: '2',
+  decimals: 6,
   value: '2',
   iconUrl: 'https://example.com/usdc.png',
   relativeChange24h: 0,
@@ -87,14 +91,14 @@ it('renders Solana through the shared row with numeric chain ID and balance fall
   const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
   expect(row.find(item => item.type === 'Icon')?.props).toMatchObject({ chainId: SOLANA_CHAIN_ID, symbol: 'USDC', icon: balance.iconUrl });
   expect(row.filter(item => item.type === 'LiveText').map(item => item.props.fallback)).toEqual(['USD 2', '0.00%']);
-  expect(row.some(item => item.type === 'Text' && item.props.children === '2 USDC')).toBe(true);
+  expect(row.some(item => item.type === 'Text' && item.props.children === '2.00 USDC')).toBe(true);
   expect(state.evmReads).toHaveBeenCalledWith(undefined, 'USD');
 });
 it('renders a missing Solana symbol as empty text, like EVM balance formatting', () => {
   state.balances = [{ ...balance, name: undefined, symbol: undefined }];
   const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
   expect(row.find(item => item.type === 'Icon')?.props.symbol).toBe('');
-  expect(row.some(item => item.type === 'Text' && item.props.children === '2 ')).toBe(true);
+  expect(row.some(item => item.type === 'Text' && item.props.children === '2.00 ')).toBe(true);
 });
 it('selects Solana by its case-sensitive ID through both the checkbox and row', () => {
   const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState(true) }));
@@ -121,6 +125,16 @@ it('preserves EVM lookup, normal navigation and edit selection', () => {
   expect(state.toggle).toHaveBeenCalledWith('0x1_1');
   expect(state.navigate).not.toHaveBeenCalled();
 });
+it.each([
+  ['1234.123456789', '1,234.123 SOL'],
+  ['0.000001234567', '0.00000123 SOL'],
+])('formats Solana balance %s with the shared EVM formatter', (amount, display) => {
+  state.balances = [{ ...balance, amount, decimals: 9, symbol: 'SOL' }];
+  const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
+  expect(row.some(item => item.type === 'Text' && item.props.children === display)).toBe(true);
+  expect(state.balances[0].amount).toBe(amount);
+});
+
 it('renders the balance for the current Solana asset ID', () => {
   state.balances.push({ ...balance, assetId: 'other', uniqueId: 'other' as SolanaAssetId, name: 'Other', symbol: 'OTHER' });
   const row = elements(FastBalanceCoinRow({ uniqueId: 'other', isSolana: true, extendedState: extendedState() }));
