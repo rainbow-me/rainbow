@@ -10,38 +10,25 @@ import {
   ADD_CASH_AMOUNT_FIELD_ID,
   ADD_CASH_DEFAULT_VALUE,
   createCashAmountField,
-  isSubmittableCashAmount,
   isValidCashAmountChange,
   type CashFieldId,
 } from './addCashAmountModel';
 
 export type AddCashStoreState = {
   amount: string;
-  canSubmit: () => boolean;
-  getSelectedAmountPreset: () => number;
   setAmount: (amount: string) => void;
 };
 
-/** Owns the Add Cash amount, submit eligibility, and keypad rejection feedback. */
-export function useAddCashAmount(defaultPresetAmount: number) {
-  const defaultPresetValue = String(defaultPresetAmount);
+/** Owns the Add Cash amount and keypad rejection feedback. */
+export function useAddCashAmount() {
   const [shakeOffset, shake] = useShakeAnimation(10);
 
   const fields = useSharedValue(createCashAmountField());
   const activeFieldId = useSharedValue<CashFieldId>(ADD_CASH_AMOUNT_FIELD_ID);
-  const displayedAmount = useSharedValue(defaultPresetValue);
+  const displayedAmount = useSharedValue(ADD_CASH_DEFAULT_VALUE);
 
-  const addCashStore = useStableValue(() => createAddCashStore(defaultPresetAmount));
+  const addCashStore = useStableValue(createAddCashStore);
   const { setAmount } = addCashStore.getState();
-
-  const selectPresetAmount = useCallback(
-    (presetAmount: number) => {
-      const nextAmount = String(presetAmount);
-      setAmount(nextAmount);
-      displayedAmount.value = nextAmount;
-    },
-    [displayedAmount, setAmount]
-  );
 
   const onValueChange = useCallback(
     (_fieldId: CashFieldId, newValue: string | number) => {
@@ -66,16 +53,6 @@ export function useAddCashAmount(defaultPresetAmount: number) {
     shake('notificationWarning');
   }, [shake]);
 
-  const resetKeypadAmount = useCallback(() => {
-    setAmount(ADD_CASH_DEFAULT_VALUE);
-    displayedAmount.value = ADD_CASH_DEFAULT_VALUE;
-    fields.modify(current => {
-      'worklet';
-      current[ADD_CASH_AMOUNT_FIELD_ID].value = ADD_CASH_DEFAULT_VALUE;
-      return current;
-    });
-  }, [displayedAmount, fields, setAmount]);
-
   return {
     activeFieldId,
     displayedAmount,
@@ -83,18 +60,14 @@ export function useAddCashAmount(defaultPresetAmount: number) {
     onBeforeChange,
     onInputRejected,
     onValueChange,
-    resetKeypadAmount,
-    selectPresetAmount,
     shakeOffset,
     useAddCashStore: addCashStore,
   };
 }
 
-function createAddCashStore(defaultPresetAmount: number): Store<AddCashStoreState> {
-  return createBaseStore((set, get) => ({
-    amount: String(defaultPresetAmount),
-    canSubmit: () => isSubmittableCashAmount(get().amount),
-    getSelectedAmountPreset: () => Number(get().amount),
+function createAddCashStore(): Store<AddCashStoreState> {
+  return createBaseStore(set => ({
+    amount: ADD_CASH_DEFAULT_VALUE,
     setAmount: amount => set(state => (state.amount === amount ? state : { amount })),
   }));
 }

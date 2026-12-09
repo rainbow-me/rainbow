@@ -1,22 +1,18 @@
 import { useCallback } from 'react';
 
 import { enableActionsOnReadOnlyWallet } from '@/config/debug';
-import { useCashDepositSetupStatusStore } from '@/features/cash/stores/cashDepositSetupStore';
-import { selectIsPhoneVerified, useCashSetupSessionStore } from '@/features/cash/stores/cashSetupSessionStore';
 import { watchingAlert } from '@/features/wallet/utils/watchingAlert';
 import Navigation from '@/navigation/Navigation';
+import Routes from '@/navigation/routesNames';
 import { getIsReadOnlyWallet } from '@/state/wallets/walletsStore';
 
 import { useIsCashEnabled } from '../hooks/useIsCashEnabled';
-import { getAddCashRoute } from './getAddCashRoute';
 
-type AddCashRoute = ReturnType<typeof getAddCashRoute>;
+type AddCashRoute = typeof Routes.ADD_CASH_SHEET | typeof Routes.FIAT_ON_RAMP_SHEET;
 
 export function useAddCashRoute() {
   const isCashEnabled = useIsCashEnabled();
-  const setupStatus = useCashDepositSetupStatusStore();
-  const isPhoneVerified = useCashSetupSessionStore(selectIsPhoneVerified);
-  const route = getAddCashRoute(isCashEnabled, setupStatus, isPhoneVerified);
+  const route: AddCashRoute = isCashEnabled ? Routes.ADD_CASH_SHEET : Routes.FIAT_ON_RAMP_SHEET;
   const navigateToAddCash = useCallback(
     (navigate: (route: AddCashRoute) => void = route => Navigation.handleAction(route)) => {
       if (getIsReadOnlyWallet() && !enableActionsOnReadOnlyWallet) {
