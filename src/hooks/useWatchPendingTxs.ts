@@ -10,7 +10,6 @@ import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrenci
 import { areDestinationTxHashesEqual } from '@/features/delegation/utils/managedExecutionStatus';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import type { ChainId } from '@/features/network/types/backendNetworks';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { useSolanaBalancesAddress, useSolanaBalancesStore } from '@/features/solana/data/solanaBalancesStore';
 import { logger, RainbowError } from '@/logger';
@@ -162,7 +161,7 @@ async function reconcileTransactionHistory({
       queryKey: consolidatedTransactionsQueryKey({
         address,
         currency,
-        chainIds: backendNetworksActions.getSupportedMainnetChainIds().filter(isEvmChainId),
+        chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
       }),
       type: 'all',
     });
@@ -243,7 +242,7 @@ function readHistoryPages(address: Address, currency: SupportedCurrencyKey): Tra
     consolidatedTransactionsQueryKey({
       address,
       currency,
-      chainIds: backendNetworksActions.getSupportedMainnetChainIds().filter(isEvmChainId),
+      chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
     })
   );
 
