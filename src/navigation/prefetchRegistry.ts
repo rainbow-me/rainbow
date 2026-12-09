@@ -1,6 +1,7 @@
 import { polymarketChartsActions } from '@/features/charts/polymarket/stores/polymarketStore';
 import { prefetchCandlestickData } from '@/features/charts/stores/candlestickStore';
 import { usePerpAnnotationsStore } from '@/features/perps/stores/perpAnnotationsStore';
+import { usePerpMarketLinksStore } from '@/features/perps/stores/perpMarketLinksStore';
 import { prefetchPolymarketEvent } from '@/features/polymarket/stores/polymarketEventIdStore';
 import { usePolymarketOrderStore } from '@/features/polymarket/stores/polymarketOrderStore';
 import Routes, { type Route } from '@/navigation/routesNames';
@@ -18,6 +19,7 @@ const prefetchRegistry: PrefetchRegistry = {
   [Routes.PERPS_DETAIL_SCREEN]: ({ market }) => {
     prefetchCandlestickData(market.symbol);
     usePerpAnnotationsStore.getState().setSymbol(market.symbol);
+    usePerpMarketLinksStore.getState().setSymbol(market.symbol);
   },
 
   [Routes.POLYMARKET_EVENT_SCREEN]: params => {
