@@ -19,12 +19,6 @@ export const ORDER_REQUEST_TTL_MS = time.minutes(1);
 /** Allowance for drift between the gateway stamping the `Date` header and the service enforcing the expiry. */
 export const ORDER_SERVER_CLOCK_MARGIN_MS = time.seconds(2);
 
-/** Default rate applied when adding cash (3% flat fee). */
-export const DEFAULT_ADD_CASH_RATE = '0.97';
-
-/** Rate applied when adding cash for Rainbow Black users (no fee). */
-export const BLACK_TIER_ADD_CASH_RATE = '1';
-
 /** Each platform admits exactly one destination: production `usdc/base`, staging `usdc/arbitrum_testnet`. */
 export const CASH_BUY_DESTINATION_ASSET: RampAsset = {
   asset: RampCryptoAsset.USDC,
