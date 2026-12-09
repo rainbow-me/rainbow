@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo } from 'react';
+import React, { memo, useCallback, useEffect, useMemo } from 'react';
 
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -57,6 +57,9 @@ const PerpIcon = memo(function PerpIcon({ market }: { market: PerpMarket }) {
 const PerpCard = memo(function PerpCard({ market }: { market: PerpMarket }) {
   const { accentColors, basicAsset } = useExpandedAssetSheetContext();
   const displayName = usePerpAnnotationsStore(state => state.getData({ symbol: market.symbol })?.displayName);
+  useEffect(() => {
+    usePerpAnnotationsStore.getState().fetch({ symbol: market.symbol });
+  }, [market.symbol]);
   const name = displayName || market.baseSymbol;
 
   const onPress = useCallback(() => {
