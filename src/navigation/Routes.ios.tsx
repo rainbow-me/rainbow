@@ -66,6 +66,7 @@ import { SpotPnlExcludedTokensSheet } from '@/features/spot-pnl/ui/SpotPnlExclud
 import { SpotPnlSheet } from '@/features/spot-pnl/ui/SpotPnlSheet';
 import { SendFlowNavigator } from '@/features/transfer/navigation/SendFlowNavigator';
 import { SendConfirmationSheet } from '@/features/transfer/screens/SendConfirmationSheet';
+import { UnderlyingAssetSheet } from '@/features/underlying-asset/ui/UnderlyingAssetSheet';
 import ConnectedDappsSheet from '@/features/wallet-connect/screens/ConnectedDappsSheet';
 import createNativeStackCoolModalNavigator from '@/react-native-cool-modals/createNativeStackNavigator';
 import { Portal as CMPortal } from '@/react-native-cool-modals/Portal';
@@ -352,6 +353,7 @@ function NativeStackNavigator() {
       <NativeStack.Screen component={SpotPnlSheet} name={Routes.SPOT_PNL_SHEET} {...panelConfig} />
       <NativeStack.Screen component={SpotPnlExcludedTokensSheet} name={Routes.SPOT_PNL_EXCLUDED_TOKENS_SHEET} {...panelConfig} />
       <NativeStack.Screen component={AssetTypeInfoSheet} name={Routes.ASSET_TYPE_INFO_SHEET} {...panelConfig} />
+      <NativeStack.Screen component={UnderlyingAssetSheet} name={Routes.UNDERLYING_ASSET_SHEET} {...panelConfig} />
     </NativeStack.Navigator>
   );
 }

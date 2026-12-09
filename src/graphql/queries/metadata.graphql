@@ -383,6 +383,32 @@ query tokenMetadata($address: String!, $chainId: Int!, $currency: String) {
   }
 }
 
+query underlyingAsset($chainId: Int!, $address: String!) {
+  underlyingAsset(token: { chainID: $chainId, address: $address }) {
+    perpMarket {
+      market
+    }
+    issuerTokens {
+      issuer {
+        slug
+        name
+        iconUrl
+      }
+      token {
+        chainId
+        address
+        symbol
+      }
+      stats {
+        priceUSD
+        volume24hUSD
+        marketCapUSD
+        holders
+      }
+    }
+  }
+}
+
 query priceChart(
   $chainId: Int!
   $address: String!

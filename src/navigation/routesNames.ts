@@ -161,6 +161,7 @@ const Routes = {
   SPOT_PNL_SHEET: 'SpotPnlSheet',
   SPOT_PNL_EXCLUDED_TOKENS_SHEET: 'SpotPnlExcludedTokensSheet',
   ASSET_TYPE_INFO_SHEET: 'AssetTypeInfoSheet',
+  UNDERLYING_ASSET_SHEET: 'UnderlyingAssetSheet',
 } as const;
 
 export const NATIVE_ROUTES = new Set<Route>([

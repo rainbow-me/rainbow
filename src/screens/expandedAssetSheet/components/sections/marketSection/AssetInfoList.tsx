@@ -50,6 +50,7 @@ export function AssetInfoItem({
   highlighted,
   valueIcon,
   info,
+  onValuePress,
   truncateValue = false,
 }: {
   accentColor: string;
@@ -59,10 +60,32 @@ export function AssetInfoItem({
   highlighted: boolean;
   valueIcon?: React.ReactNode;
   info?: { onPress: () => void; accessibilityLabel: string };
+  onValuePress?: () => void;
   /** Keep the title whole and cut the value instead */
   truncateValue?: boolean;
 }) {
   const { isDarkMode } = useColorMode();
+  const isTappable = !!info || !!onValuePress;
+  const valueContent = (
+    <>
+      {valueIcon}
+      <Box flexShrink={truncateValue ? 1 : undefined}>
+        <TextShadow blur={12} disabled={!isTappable} shadowOpacity={0.24}>
+          <Text
+            align="right"
+            // Only tappable values take the accent
+            color={isTappable ? { custom: accentColor } : 'label'}
+            ellipsizeMode="tail"
+            numberOfLines={truncateValue ? 1 : undefined}
+            weight="semibold"
+            size="17pt"
+          >
+            {value}
+          </Text>
+        </TextShadow>
+      </Box>
+    </>
+  );
   return (
     <Row highlighted={highlighted}>
       <Box width="full">
@@ -81,22 +104,27 @@ export function AssetInfoItem({
             {title}
           </Text>
           <Box flexDirection="row" flexShrink={truncateValue ? 1 : undefined} alignItems="center" gap={4}>
-            {valueIcon}
-            <Box flexShrink={truncateValue ? 1 : undefined}>
-              <TextShadow blur={12} disabled={!info} shadowOpacity={0.24}>
-                <Text
-                  align="right"
-                  // Only tappable values take the accent
-                  color={info ? { custom: accentColor } : 'label'}
-                  ellipsizeMode="tail"
-                  numberOfLines={truncateValue ? 1 : undefined}
-                  weight="semibold"
-                  size="17pt"
+            {onValuePress ? (
+              <ButtonPressAnimation
+                hitSlop={INFO_HIT_SLOP}
+                onPress={onValuePress}
+                scaleTo={0.9}
+                style={{ flexShrink: truncateValue ? 1 : undefined }}
+              >
+                <Box
+                  accessible
+                  accessibilityRole="button"
+                  flexDirection="row"
+                  flexShrink={truncateValue ? 1 : undefined}
+                  alignItems="center"
+                  gap={4}
                 >
-                  {value}
-                </Text>
-              </TextShadow>
-            </Box>
+                  {valueContent}
+                </Box>
+              </ButtonPressAnimation>
+            ) : (
+              valueContent
+            )}
             {info && (
               <ButtonPressAnimation onPress={info.onPress} hitSlop={INFO_HIT_SLOP} scaleTo={0.8}>
                 <Box accessible accessibilityRole="button" accessibilityLabel={info.accessibilityLabel} paddingLeft="2px">
