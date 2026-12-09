@@ -4,7 +4,6 @@ import { useSwapsSearchStore } from '@/__swaps__/screens/Swap/resources/search/s
 import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { getUniqueId } from '@/entities/assetId';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { SOL, solanaToken, type SwapAsset } from '@/features/solana/core/swap';
 import { useSolanaBalancesAddress, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
@@ -32,7 +31,7 @@ export function useSolanaSwapOptions(output: boolean, includeEvm = false) {
   const { favoritesMetadata } = useFavorites();
   const ownedAssets: SwapAsset[] = [];
   const favoriteAssets: SwapAsset[] = [];
-  const supportedChains = useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId);
+  const supportedChains = useBackendNetworksStore.getState().getSupportedChainIds();
   for (const token of getFavoriteAssets(favoritesMetadata)) {
     if (token.chainId === SOLANA_CHAIN_ID) {
       favoriteAssets.push({

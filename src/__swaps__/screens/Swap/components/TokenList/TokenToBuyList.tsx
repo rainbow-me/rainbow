@@ -20,7 +20,7 @@ import { palettes } from '@/design-system/color/palettes';
 import { getUniqueId } from '@/entities/assetId';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import { SolanaSwapOptions } from '@/features/solana/ui/SolanaSwapOptions';
 import { equalWorklet } from '@/framework/core/safeMath';
@@ -139,8 +139,7 @@ export const TokenToBuyList = () => {
     useBackendNetworksStore
       .getState()
       .getSupportedChainIds()
-      .filter(isEvmChainId)
-      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<ChainId, boolean>)
+      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<SupportedChainId, boolean>)
   );
 
   const handleSelectToken = useCallback(
