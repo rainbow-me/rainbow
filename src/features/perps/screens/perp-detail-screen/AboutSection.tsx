@@ -4,7 +4,7 @@ import { Image } from 'react-native';
 import FastImage from 'react-native-fast-image';
 
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
-import { Box, Text, TextIcon, useColorMode } from '@/design-system';
+import { Box, Text, TextIcon, TextShadow, useColorMode } from '@/design-system';
 import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
 import { opacity } from '@/design-system/utils/opacity';
 import { formatUsd } from '@/features/currency/utils/formatUsd';
@@ -116,13 +116,22 @@ const DescriptionBox = memo(function DescriptionBox({ description }: Description
 
 const INFO_HIT_SLOP = 14;
 
-const AssetTypeValue = memo(function AssetTypeValue({ onInfoPress }: { onInfoPress: (() => void) | undefined }) {
+const AssetTypeValue = memo(function AssetTypeValue({
+  accentColor,
+  onInfoPress,
+}: {
+  accentColor: string;
+  onInfoPress: (() => void) | undefined;
+}) {
+  const { isDarkMode } = useColorMode();
   const assetType = i18n.t(i18n.l.perps.about.perp);
   return (
     <Box flexDirection="row" alignItems="center" gap={4}>
-      <Text color="label" size="17pt" weight="medium">
-        {assetType}
-      </Text>
+      <TextShadow blur={12} disabled={!onInfoPress} shadowOpacity={0.24}>
+        <Text color={onInfoPress ? { custom: accentColor } : 'label'} size="17pt" weight="medium">
+          {assetType}
+        </Text>
+      </TextShadow>
       {onInfoPress && (
         <ButtonPressAnimation onPress={onInfoPress} hitSlop={INFO_HIT_SLOP} scaleTo={0.8}>
           <Box
@@ -131,7 +140,12 @@ const AssetTypeValue = memo(function AssetTypeValue({ onInfoPress }: { onInfoPre
             accessibilityLabel={i18n.t(i18n.l.expanded_state.sections.token_details.about_asset_type, { assetType })}
             paddingLeft="2px"
           >
-            <TextIcon color="labelTertiary" containerSize={16} size="icon 13px" weight="semibold">
+            <TextIcon
+              color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
+              containerSize={16}
+              size="icon 13px"
+              weight="semibold"
+            >
               {'􀅴'}
             </TextIcon>
           </Box>
@@ -177,7 +191,12 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
   }, [accentColors.opacity100, market.symbol, marketColor, perpInfoText, tokenName]);
 
   const rows: AboutRow[] = [
-    { key: 'asset_type', icon: '􀬎', label: i18n.t(i18n.l.perps.about.asset_type), value: <AssetTypeValue onInfoPress={openPerpInfo} /> },
+    {
+      key: 'asset_type',
+      icon: '􀬎',
+      label: i18n.t(i18n.l.perps.about.asset_type),
+      value: <AssetTypeValue accentColor={accentColors.opacity100} onInfoPress={openPerpInfo} />,
+    },
     ...(underlyingAsset
       ? [
           {
