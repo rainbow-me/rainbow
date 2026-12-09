@@ -4,27 +4,6 @@ const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock('@/resources/platform/client', () => ({ getPlatformClient: () => ({ get }) }));
 
-const NVDA_ADDRESS = '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec';
-
-describe('fetchPerpMarketLinks', () => {
-  beforeEach(() => {
-    vi.resetModules();
-    get.mockReset();
-  });
-
-  it('requests the markets as one comma-separated batch', async () => {
-    get.mockResolvedValue({
-      data: { result: { 'xyz:NVDA': { market: 'xyz:NVDA', spotToken: { address: NVDA_ADDRESS, chainId: 4663 } } } },
-    });
-    const { fetchPerpMarketLinks } = await import('./perpMarketLinksStore');
-
-    await expect(fetchPerpMarketLinks(['xyz:NVDA', 'io:NVDA'])).resolves.toEqual({
-      'xyz:NVDA': { market: 'xyz:NVDA', spotToken: { address: NVDA_ADDRESS, chainId: 4663 } },
-    });
-    expect(get).toHaveBeenCalledWith('/tokens/GetPerpMarkets', { params: { markets: 'xyz:NVDA,io:NVDA' } });
-  });
-});
-
 describe('usePerpMarketLinksStore', () => {
   beforeEach(() => {
     vi.resetModules();
@@ -41,6 +20,7 @@ describe('usePerpMarketLinksStore', () => {
     await store.fetch({ symbol: 'xyz:NVDA' });
     await store.fetch({ symbol: 'xyz:TSLA' });
 
+    expect(get).toHaveBeenCalledWith('/tokens/GetPerpMarkets', { params: { markets: 'xyz:NVDA' } });
     expect(usePerpMarketLinksStore.getState().getLinks('xyz:NVDA')?.underlyingAsset?.name).toBe('xyz:NVDA');
     expect(usePerpMarketLinksStore.getState().getLinks('xyz:TSLA')?.underlyingAsset?.name).toBe('xyz:TSLA');
     expect(usePerpMarketLinksStore.getState().getLinks('xyz:GOLD')).toBeNull();

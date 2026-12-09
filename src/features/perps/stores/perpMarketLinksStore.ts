@@ -15,19 +15,12 @@ type PerpMarketLinksState = {
   getLinks: (symbol: string) => PerpMarketLinks | null;
 };
 
-export async function fetchPerpMarketLinks(markets: readonly string[]): Promise<Record<string, PerpMarketLinks>> {
-  const response = await getPlatformClient().get<GetPerpMarketsResponse>('/tokens/GetPerpMarkets', {
-    params: { markets: markets.join(',') },
-  });
-  return parsePerpMarketLinks(response.data);
-}
-
 export const usePerpMarketLinksStore = createQueryStore<PerpMarketLinks | null, PerpMarketLinksParams, PerpMarketLinksState>(
   {
     fetcher: async ({ symbol }) => {
       if (!symbol) return null;
-      const links = await fetchPerpMarketLinks([symbol]);
-      return links[symbol] ?? null;
+      const response = await getPlatformClient().get<GetPerpMarketsResponse>('/tokens/GetPerpMarkets', { params: { markets: symbol } });
+      return parsePerpMarketLinks(response.data)[symbol] ?? null;
     },
     params: { symbol: ($, store) => $(store).currentSymbol },
     staleTime: time.minutes(30),
