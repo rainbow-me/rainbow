@@ -1,24 +1,25 @@
+import { Contract } from '@ethersproject/contracts';
 import { Wallet } from '@ethersproject/wallet';
-import { address, type Address } from '@solana/addresses';
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { createSolanaRpc } from '@solana/rpc';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
-import { createBaseStore } from '@storesjs/stores';
-import { getAddress } from 'viem';
+import { getAddress, parseUnits } from 'viem';
 
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
-import { ChainId } from '@/features/network/types/backendNetworks';
-import { swapInputAmount, validateSwapReview, type SolanaSwapAsset, type SwapAsset } from '@/features/solana/core/swap';
+import { type SolanaAddress } from '@/features/solana/core/address';
+import { isSameRouteAsset, validateSwapReview, type SwapAsset } from '@/features/solana/core/swap';
 import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
+import { getRelayV2Transaction, trackRelayV2Swap, updateRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
+import { readRelayV2Status } from '@/features/solana/data/relayTransaction';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
 import { assertSolanaSource, getEnabledSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
 import { withSolanaSigner } from '@/features/wallet/data/loadSolanaSigner';
 import { loadWallet } from '@/features/wallet/data/loadWallet';
 import { getSolanaAccount, type EnabledSolanaAccount } from '@/features/wallet/data/stores/accountMetadataStore';
 import { getProvider } from '@/handlers/web3';
+import erc20ABI from '@/references/erc20-abi.json';
 import {
   execute,
-  isTerminalStatus,
   ManagedExecutionFailedError,
   RelayExecutionStatus,
   type ExecutionStatus,
@@ -29,30 +30,14 @@ import {
 // shortcut: public mainnet RPC for the internal harness; use Rainbow's Solana RPC before wider rollout.
 const rpc = createSolanaRpc('https://api.mainnet-beta.solana.com');
 
-type Attempt = {
-  executionId: RelayExecutionId;
-  account: EnabledSolanaAccount;
-  status: string;
-  expiresAtMs: number;
-};
-export const useSolanaMvpExecutionStore = createBaseStore<{ attempt: Attempt | null }>(() => ({ attempt: null }), {
-  storageKey: 'solanaMvpExecution',
-  version: 1,
-});
-
 function assertAccount(account: EnabledSolanaAccount): void {
   assertSolanaSource(account);
   if (getSolanaAccount(account.walletId, account.index)?.address !== account.address)
     throw new Error('Enable Solana again for this account.');
 }
 
-function assertNoPendingAttempt(): void {
-  const attempt = useSolanaMvpExecutionStore.getState().attempt;
-  if (attempt && !isTerminalStatus(attempt.status)) throw new Error('Check the previous execution status before starting another swap.');
-}
-
-async function tokenBalance(owner: string, mint: Address): Promise<bigint> {
-  const result = await rpc.getTokenAccountsByOwner(address(owner), { mint }, { encoding: 'jsonParsed', commitment: 'confirmed' }).send();
+async function tokenBalance(owner: SolanaAddress, mint: SolanaAddress): Promise<bigint> {
+  const result = await rpc.getTokenAccountsByOwner(owner, { mint }, { encoding: 'jsonParsed', commitment: 'confirmed' }).send();
   return result.value.reduce((total, item) => {
     const data = item.account.data;
     if (!('parsed' in data)) throw new Error('Unable to read token balance.');
@@ -68,9 +53,9 @@ const submitted = new WeakSet<PreparedRouteExecution>();
 
 export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
   if (executing) throw new Error('A swap is already executing.');
-  if (submitted.has(trade.prepared)) throw new Error('This execution was already submitted. Check its status.');
+  if (submitted.has(trade.prepared) || getRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId))
+    throw new Error('This execution was already submitted. Check its status.');
   assertAccount(trade.account);
-  assertNoPendingAttempt();
   validateSwapReview(trade);
   executing = true;
   const begin = () => {
@@ -78,33 +63,20 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
     validateSwapReview(trade);
     submitted.add(trade.prepared);
   };
-  const stopTrackingSubmission = onSolanaMvpSubmission(trade.prepared.executionId, () => {
-    useSolanaMvpExecutionStore.setState({
-      attempt: {
-        executionId: trade.prepared.executionId,
-        account: trade.account,
-        status: 'SUBMISSION_UNCERTAIN',
-        expiresAtMs: Number(trade.prepared.review.expiresAt) * 1000,
-      },
-    });
-  });
-  const setSubmissionStatus = (status: RelayExecutionStatus) => {
-    useSolanaMvpExecutionStore.setState(state =>
-      state.attempt?.executionId === trade.prepared.executionId && !isTerminalStatus(state.attempt.status)
-        ? { attempt: { ...state.attempt, status } }
-        : state
-    );
-  };
+  const stopTrackingSubmission = onSolanaMvpSubmission(trade.prepared.executionId, () => trackRelayV2Swap(trade));
+  const setSubmissionStatus = (status: RelayExecutionStatus) =>
+    updateRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId, { status });
   try {
     if (trade.sourceChain === 'evm') {
-      const provider = getProvider({ chainId: ChainId.base });
+      const chainId = trade.inputAsset.asset.chainId;
+      const provider = getProvider({ chainId });
       const signer = await loadWallet({ address: trade.account.sourceEvmAddress, provider });
       if (!(signer instanceof Wallet) || signer.address.toLowerCase() !== trade.account.sourceEvmAddress.toLowerCase()) {
         throw new Error('Unable to unlock the selected EVM account.');
       }
       await assertSwapFunds(trade.account, trade.inputAsset, trade.input);
       begin();
-      await execute.route(trade.prepared, { signer, provider, chainId: ChainId.base });
+      await execute.route(trade.prepared, { signer, provider, chainId });
     } else {
       await withSolanaSigner(trade.account, async signer => {
         begin();
@@ -119,7 +91,7 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
                 const message = getBase64Decoder().decode(request.messageBytes) as TransactionMessageBytesBase64;
                 const [fee, balance] = await Promise.all([
                   rpc.getFeeForMessage(message, { commitment: 'confirmed' }).send(),
-                  rpc.getBalance(address(trade.account.address), { commitment: 'confirmed' }).send(),
+                  rpc.getBalance(trade.account.address, { commitment: 'confirmed' }).send(),
                 ]);
                 if (fee.value === null) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
                 if (balance.value < fee.value + (trade.inputAsset.asset.kind === 'native' ? trade.input : 0n))
@@ -142,34 +114,17 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
     throw error;
   } finally {
     stopTrackingSubmission();
-    // Keep the execution ID after ambiguous failures; a new quote could spend twice.
+    // The shared queue retains each execution after an ambiguous submission.
     // eslint-disable-next-line require-atomic-updates -- only the operation holding this lock reaches finally
     executing = false;
   }
 }
 
-export async function checkMvpExecution(): Promise<ExecutionStatus> {
-  const relay = configureSolanaMvpSdk();
-  const attempt = useSolanaMvpExecutionStore.getState().attempt;
-  if (!attempt) throw new Error('No test execution to check.');
-  let status: ExecutionStatus;
-  try {
-    status = await execute.status({ executionId: attempt.executionId });
-  } catch (error) {
-    const now = Date.now();
-    // The reference relay deletes expired, unaccepted preparations and retains accepted executions.
-    if (!(attempt.expiresAtMs <= now && relay.isExecutionNotFoundError(error))) throw error;
-    status = {
-      executionId: attempt.executionId,
-      status: RelayExecutionStatus.Failed,
-      updatedAtMs: now,
-      error: { code: 'EXECUTION_NOT_FOUND', message: 'The swap expired before it was submitted.' },
-    };
-  }
-  if (status.executionId !== attempt.executionId) throw new Error('Execution status identity mismatch.');
-  if (useSolanaMvpExecutionStore.getState().attempt?.executionId === attempt.executionId) {
-    useSolanaMvpExecutionStore.setState({ attempt: { ...attempt, status: status.status } });
-  }
+export async function checkMvpExecution(address: string, executionId: RelayExecutionId): Promise<ExecutionStatus> {
+  const transaction = getRelayV2Transaction(address, executionId);
+  if (!transaction) throw new Error('No execution to check.');
+  const status = await readRelayV2Status(transaction);
+  updateRelayV2Transaction(address, executionId, status);
   return status;
 }
 
@@ -178,12 +133,7 @@ export async function getSwapBalances(account: EnabledSolanaAccount, assets: rea
   const uniqueAssets = [...new Map(assets.map(asset => [asset.id, asset])).values()];
   const balances = await Promise.all(
     uniqueAssets.map(async asset => {
-      const balance =
-        asset.chain === 'evm'
-          ? BigInt((await getProvider({ chainId: ChainId.base }).getBalance(account.sourceEvmAddress)).toString())
-          : asset.asset.kind === 'native'
-            ? (await rpc.getBalance(address(account.address), { commitment: 'confirmed' }).send()).value
-            : await tokenBalance(account.address, asset.asset.address);
+      const balance = await swapAssetBalance(account, asset);
       return [asset.id, balance] as const;
     })
   );
@@ -191,32 +141,41 @@ export async function getSwapBalances(account: EnabledSolanaAccount, assets: rea
   return Object.fromEntries(balances);
 }
 
+async function swapAssetBalance(account: EnabledSolanaAccount, asset: SwapAsset): Promise<bigint> {
+  if (asset.chain === 'evm') {
+    const provider = getProvider({ chainId: asset.asset.chainId });
+    const balance =
+      asset.asset.kind === 'native'
+        ? await provider.getBalance(account.sourceEvmAddress)
+        : await new Contract(asset.asset.address, erc20ABI, provider).balanceOf(account.sourceEvmAddress);
+    return BigInt(balance.toString());
+  }
+  return asset.asset.kind === 'native'
+    ? (await rpc.getBalance(account.address, { commitment: 'confirmed' }).send()).value
+    : tokenBalance(account.address, asset.asset.address);
+}
+
 async function assertSwapFunds(account: EnabledSolanaAccount, asset: SwapAsset, amount: bigint): Promise<void> {
   assertAccount(account);
-  if (asset.chain === 'evm') {
-    const balance = await getProvider({ chainId: ChainId.base }).getBalance(account.sourceEvmAddress);
-    if (BigInt(balance.toString()) < amount) throw new Error('Insufficient Base ETH for this swap.');
-  } else {
-    const sol = (await rpc.getBalance(address(account.address), { commitment: 'confirmed' }).send()).value;
-    const balance = asset.asset.kind === 'native' ? sol : await tokenBalance(account.address, asset.asset.address);
-    if (balance < amount) throw new Error(`Insufficient ${asset.symbol} for this swap.`);
-  }
+  if ((await swapAssetBalance(account, asset)) < amount) throw new Error(`Insufficient ${asset.symbol} for this swap.`);
   assertAccount(account);
 }
 
-export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: SolanaSwapAsset, amount: string): Promise<PreparedSwap> {
+export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: SwapAsset, amount: string): Promise<PreparedSwap> {
   const account = getEnabledSolanaAccount();
-  if (inputAsset.id === outputAsset.id) throw new Error('Select two different tokens.');
-  const input = swapInputAmount(amount, inputAsset);
-  assertNoPendingAttempt();
+  if (isSameRouteAsset(inputAsset.asset, outputAsset.asset)) throw new Error('Select two different tokens.');
+  const input = parseUnits(amount, inputAsset.decimals);
   configureSolanaMvpSdk();
   await assertSwapFunds(account, inputAsset, input);
-  const destination = { asset: outputAsset.asset, recipient: address(account.address) };
+  const destination =
+    outputAsset.chain === 'evm'
+      ? { asset: outputAsset.asset, recipient: getAddress(account.sourceEvmAddress) }
+      : { asset: outputAsset.asset, recipient: account.address };
   let trade: PreparedSwap;
   if (inputAsset.chain === 'evm') {
     const prepared = await execute.prepare.route({
       account: getAddress(account.sourceEvmAddress),
-      publicClient: createDelegationPublicClient(ChainId.base),
+      publicClient: createDelegationPublicClient(inputAsset.asset.chainId),
       source: { asset: inputAsset.asset, amount: { kind: 'exact-input', input } },
       destination,
       gasless: true,
@@ -225,7 +184,7 @@ export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: Solan
     trade = { sourceChain: 'evm', account, inputAsset, outputAsset, input, prepared, networkFeeLamports: 0n };
   } else {
     const prepared = await execute.prepare.route({
-      account: address(account.address),
+      account: account.address,
       source: { asset: inputAsset.asset, amount: { kind: 'exact-input', input } },
       destination,
       sponsorship: 'required',
@@ -240,7 +199,6 @@ export async function prepareSwapTrade(inputAsset: SwapAsset, outputAsset: Solan
     trade = { sourceChain: 'solana', account, inputAsset, outputAsset, input, prepared, networkFeeLamports };
   }
   assertAccount(account);
-  assertNoPendingAttempt();
   validateSwapReview(trade);
   return trade;
 }

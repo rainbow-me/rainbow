@@ -1,12 +1,13 @@
 import { expect, it, vi } from 'vitest';
 
+import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
-import { type SolanaSwapAsset } from '@/features/solana/core/swap';
+import { type SwapAsset } from '@/features/solana/core/swap';
 import { parseSolanaSearchResults } from '@/features/solana/core/tokenSearch';
 
 import { SolanaSwapTokenPicker } from './SolanaSwapTokenPicker';
 
-const mocks = vi.hoisted(() => ({ query: '', options: [] as SolanaSwapAsset[], outputQuery: vi.fn(), inputQuery: vi.fn() }));
+const mocks = vi.hoisted(() => ({ query: '', options: [] as SwapAsset[], outputQuery: vi.fn(), inputQuery: vi.fn() }));
 vi.mock('react', async original => ({ ...(await original<typeof import('react')>()), useEffect: () => undefined }));
 vi.mock('react-native-reanimated', () => ({
   useSharedValue: (value: unknown) => ({ value }),
@@ -15,6 +16,9 @@ vi.mock('react-native-reanimated', () => ({
   useAnimatedRef: () => ({ current: null }),
   runOnJS: (fn: unknown) => fn,
 }));
+vi.mock('@/features/network/stores/backendNetworksStore', () => ({
+  useBackendNetworksStore: { getState: () => ({ getChainsLabel: () => ({ 8453: 'Base' }) }) },
+}));
 vi.mock('@/design-system', () => ({ Box: 'Box', useColorMode: () => ({ isDarkMode: false }), useForegroundColor: () => '#0000FF' }));
 vi.mock('@/components/token-search/styles', () => ({ getTokenSearchButtonWrapperStyle: () => ({}) }));
 vi.mock('@/components/token-search/SearchInput', () => ({ SearchInput: 'SearchInput' }));
@@ -22,7 +26,7 @@ vi.mock('@/__swaps__/screens/Swap/resources/search/searchV2', () => ({ useSwapsS
 vi.mock('@/features/solana/data/solanaTokenSearchStore', () => ({ useSolanaInputSearchQuery: { setState: mocks.inputQuery } }));
 vi.mock('./useSolanaSwapOptions', () => ({ useSolanaSwapOptions: () => ({ query: mocks.query, options: mocks.options }) }));
 vi.mock('./SolanaSwapControls', () => ({ appearance: () => ({ highContrastColor: { dark: '#222222', light: '#222222' } }) }));
-vi.mock('./SolanaSwapTokenRow', () => ({ SolanaSwapTokenRow: 'TokenRow' }));
+vi.mock('@/__swaps__/screens/Swap/components/CoinRow', () => ({ CoinRow: 'TokenRow' }));
 vi.mock('@/languages', () => ({
   t: (key: string) => key,
   l: { swap: { find_a_token_to_buy: 'Find a token', search_your_tokens: 'Search your tokens' } },
@@ -52,9 +56,19 @@ it.each([true, false])('reuses the search field and rows for output=%s, preservi
   expect(querySetter).toHaveBeenLastCalledWith(...(output ? [{ searchQuery: mint }] : [mint, true]));
   const [row] = rows;
   expect(row.type).toBe('TokenRow');
-  expect(row.props.balance).toBe('1.234567');
+  expect(row.props.subtitle).toBe(output ? 'JUP · Solana' : '1.234567 JUP · Solana');
   row.props.onPress();
   expect(onSelect).toHaveBeenCalledWith(token);
   search.props.onCancelOrClosePressWorklet();
   expect(onCancel).toHaveBeenCalled();
+});
+
+it.each([true, false])('offers EVM token results for output=%s', output => {
+  mocks.query = 'USDC';
+  mocks.options = [TEST_SWAP_ASSETS['base-usdc']];
+  const onSelect = vi.fn();
+  const tree = SolanaSwapTokenPicker({ output, selected: null, balances: {}, onSelect, onCancel: vi.fn() });
+  const [, rows] = tree.props.children;
+  rows[0].props.onPress();
+  expect(onSelect).toHaveBeenCalledWith(TEST_SWAP_ASSETS['base-usdc']);
 });

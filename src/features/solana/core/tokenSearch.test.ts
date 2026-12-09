@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
+import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { type TokenSearchItem, type TokenSearchToken } from '@/features/token-search/core/tokenSearch';
 
 import { SOLANA_MAINNET_CHAIN } from './chainId';
-import { SWAP_ASSETS } from './defaultSwapAssets';
-import { SOL, swapInputAmount, validateSwapReview, type SwapReview } from './swap';
+import { SOL, validateSwapReview, type SwapReview } from './swap';
 import { parseSolanaSearchResults } from './tokenSearch';
 
 const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
@@ -38,8 +38,6 @@ describe('Solana search results', () => {
       iconUrl: 'https://example.com/jup.png',
       asset: { kind: 'token', address: mint },
     });
-    expect(swapInputAmount('1.234567', results[0])).toBe(1234567n);
-    expect(() => swapInputAmount('1.2345678', results[0])).toThrow();
   });
   it('keeps native SOL distinct from wrapped SOL and uses the native decimals', () => {
     const results = parse([
@@ -47,14 +45,19 @@ describe('Solana search results', () => {
       token({ instances: [{ assetId: `${SOLANA_MAINNET_CHAIN}/token:So11111111111111111111111111111111111111112`, decimals: 9 }] }),
     ]);
     expect(results).toHaveLength(2);
-    expect(results[0]).toMatchObject({ id: 'sol', decimals: 9, asset: SOL });
+    expect(results[0]).toMatchObject({ id: 'So11111111111111111111111111111111111111111', decimals: 9, asset: SOL });
     expect(results[1].asset.kind).toBe('token');
+  });
+  it.each([TEST_SWAP_ASSETS.usdc, TEST_SWAP_ASSETS.bonk])('keeps the backend identity and metadata for $symbol', fixture => {
+    const mint = fixture.asset.address;
+    const [asset] = parse([
+      token({ symbol: fixture.symbol, instances: [{ assetId: `${SOLANA_MAINNET_CHAIN}/token:${mint}`, decimals: fixture.decimals }] }),
+    ]);
+    expect(asset).toMatchObject({ id: mint, name: 'Jupiter', iconUrl: 'https://example.com/jup.png', decimals: fixture.decimals });
   });
   it('keeps zero-decimal tokens usable', () => {
     const [asset] = parse([token({ instances: [{ assetId: `${SOLANA_MAINNET_CHAIN}/token:${mint}` }] })]);
     expect(asset.decimals).toBe(0);
-    expect(swapInputAmount('3', asset)).toBe(3n);
-    expect(() => swapInputAmount('3.1', asset)).toThrow();
   });
   it('excludes scams, high-risk tokens, wrong networks and invalid identities or precision', () => {
     expect(
@@ -78,7 +81,7 @@ describe('Solana search results', () => {
   it('validates an arbitrary output mint and decimals again before submission', () => {
     const [asset] = parse([token()]);
     const trade = {
-      inputAsset: SWAP_ASSETS['base-eth'],
+      inputAsset: TEST_SWAP_ASSETS['base-eth'],
       outputAsset: asset,
       input: 1n,
       prepared: {
@@ -96,7 +99,7 @@ describe('Solana search results', () => {
       ...trade,
       prepared: {
         ...trade.prepared,
-        review: { ...trade.prepared.review, output: { ...trade.prepared.review.output, asset: SWAP_ASSETS.bonk.asset } },
+        review: { ...trade.prepared.review, output: { ...trade.prepared.review.output, asset: TEST_SWAP_ASSETS.bonk.asset } },
       },
     };
     expect(() => validateSwapReview(changed)).toThrow('expected output');

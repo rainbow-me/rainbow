@@ -1,13 +1,14 @@
 import { type ParsedAddressAsset } from '@/entities/tokens';
 import { type NativeCurrencyKey } from '@/features/currency/types';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
+import { type SolanaAddress } from '@/features/solana/core/address';
 import { type SolanaBalance } from '@/features/solana/core/balances';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { convertAmountToBalanceDisplay } from '@/helpers/utilities';
 
 /** Adapt the canonical holding to the existing sheet without adding another asset store. */
 export function solanaSheetAsset(balance: SolanaBalance, currency: NativeCurrencyKey): ParsedAddressAsset {
-  const address = balance.uniqueId.slice(0, balance.uniqueId.lastIndexOf('_'));
+  const address = balance.uniqueId.slice(0, balance.uniqueId.lastIndexOf('_')) as SolanaAddress;
   return {
     address,
     chainId: SOLANA_CHAIN_ID,

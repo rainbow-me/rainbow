@@ -4,17 +4,17 @@ import { type TextInput } from 'react-native';
 import { runOnJS, useAnimatedRef, useAnimatedStyle, useDerivedValue, useSharedValue } from 'react-native-reanimated';
 import { formatUnits } from 'viem';
 
+import { CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { useSwapsSearchStore } from '@/__swaps__/screens/Swap/resources/search/searchV2';
 import { SearchInput } from '@/components/token-search/SearchInput';
 import { getTokenSearchButtonWrapperStyle } from '@/components/token-search/styles';
 import { Box, useColorMode, useForegroundColor } from '@/design-system';
-import { SWAP_ASSETS } from '@/features/solana/core/defaultSwapAssets';
 import { type SwapAsset } from '@/features/solana/core/swap';
 import { useSolanaInputSearchQuery } from '@/features/solana/data/solanaTokenSearchStore';
+import { toRainbowToken } from '@/features/solana/data/swapAsset';
 import * as i18n from '@/languages';
 
 import { appearance } from './SolanaSwapControls';
-import { SolanaSwapTokenRow } from './SolanaSwapTokenRow';
 import { useSolanaSwapOptions } from './useSolanaSwapOptions';
 
 const setOutputQuery = (text: string) => useSwapsSearchStore.setState({ searchQuery: text });
@@ -33,7 +33,7 @@ export function SolanaSwapTokenPicker({
   onSelect: (asset: SwapAsset) => void;
   onCancel: () => void;
 }) {
-  const { query, options } = useSolanaSwapOptions(output);
+  const { query, options } = useSolanaSwapOptions(output, true);
   const focused = useSharedValue(false);
   const listFocused = useDerivedValue(() => !focused.value);
   const hasSelection = useDerivedValue(() => !!selected);
@@ -53,7 +53,6 @@ export function SolanaSwapTokenPicker({
     return () => changeQuery('');
   }, [changeQuery]);
   const tokens: SwapAsset[] = [...options];
-  if (!output && (!query || /^(eth|ethereum)$/i.test(query))) tokens.unshift(SWAP_ASSETS['base-eth']);
   if (!query && selected && !tokens.some(asset => asset.id === selected.id)) tokens.push(selected);
   return (
     <Box width="full">
@@ -78,11 +77,12 @@ export function SolanaSwapTokenPicker({
         }}
       />
       {tokens.map(asset => (
-        <SolanaSwapTokenRow
+        <CoinRow
           key={asset.id}
-          token={asset}
+          asset={toRainbowToken(asset)}
+          subtitle={`${!output && balances[asset.id] !== undefined ? `${formatUnits(balances[asset.id] ?? 0n, asset.decimals)} ` : ''}${asset.symbol} · ${asset.network}`}
+          explorerType="token"
           output={output}
-          balance={balances[asset.id] === undefined ? undefined : formatUnits(balances[asset.id] ?? 0n, asset.decimals)}
           onPress={() => onSelect(asset)}
         />
       ))}

@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TransactionDirection, TransactionStatus } from '@/entities/transactions';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { type RelayV2Transaction } from '@/features/solana/data/relayTransaction';
 import { logger } from '@/logger';
+import { RelayExecutionStatus as RelayV2Status } from '@rainbow-me/solana-sdk';
 
 import { resolveTrackedTransaction } from './pendingTransactionResolution';
 
@@ -24,6 +27,11 @@ vi.mock('@/features/delegation/utils/relayService', () => ({
   relayService: {
     getStatus: (...args: unknown[]) => mockGetStatus(...args),
   },
+}));
+
+const mockGetV2Status = vi.fn();
+vi.mock('@/features/solana/data/relayService', () => ({
+  getRelayV2Service: () => ({ getStatus: mockGetV2Status, isExecutionNotFoundError: () => false }),
 }));
 
 describe('pendingTransactionResolution', () => {
@@ -222,7 +230,7 @@ describe('pendingTransactionResolution', () => {
 
   it('resolves a plain confirmed transaction even before mined metadata arrives', async () => {
     const asset = {
-      address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' as const,
       chainId: 8453,
       decimals: 18,
       name: 'Token A',
@@ -526,3 +534,79 @@ function buildRelayStatus({ status, txHash }: { status: 'PENDING' | 'FAILED' | '
     },
   };
 }
+
+describe('v2 queue resolution', () => {
+  const id = `0x${'01'.repeat(32)}` as const;
+  function transaction(chainId = SOLANA_CHAIN_ID): RelayV2Transaction {
+    return {
+      ...buildManagedPendingTransaction(),
+      chainId,
+      hash: id,
+      relayExecutionId: id,
+      relayV2: { status: 'SUBMISSION_UNCERTAIN', expiresAtMs: Date.now() + 60000 },
+    };
+  }
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([SOLANA_CHAIN_ID, 8453])('uses v2 for source chain %s and keeps uncertain executions pending', async chainId => {
+    mockGetV2Status.mockResolvedValue({ status: RelayV2Status.Pending, updatedAtMs: 1 });
+    const result = await resolveTrackedTransaction({
+      abortController: null,
+      address: '0x123',
+      currency: 'USD',
+      transaction: transaction(chainId),
+    });
+    expect(result).toMatchObject({
+      kind: 'pending',
+      transaction: { relayExecutionId: id, status: 'pending', relayV2: { status: 'PENDING' } },
+    });
+    expect(mockGetV2Status).toHaveBeenCalledWith(id);
+    expect(mockGetStatus).not.toHaveBeenCalled();
+    expect(mockFetchRawTransaction).not.toHaveBeenCalled();
+  });
+
+  it('preserves Solana signature casing and uses its explorer without an EVM lookup', async () => {
+    const signature = 'AbCdEfGh'.repeat(11);
+    const onchain = { source: { kind: 'solana', cluster: 'mainnet', signatures: [signature] } };
+    mockGetV2Status.mockResolvedValue({ status: RelayV2Status.Confirmed, updatedAtMs: 1, onchain });
+    const result = await resolveTrackedTransaction({
+      abortController: null,
+      address: '0x123',
+      currency: 'USD',
+      transaction: transaction(),
+    });
+    expect(result).toMatchObject({
+      kind: 'settled',
+      transaction: { status: 'confirmed', hash: signature, explorerUrl: `https://solscan.io/tx/${signature}`, relayV2: { onchain } },
+    });
+    expect(mockGetStatus).not.toHaveBeenCalled();
+    expect(mockFetchRawTransaction).not.toHaveBeenCalled();
+  });
+
+  it('retains both EVM source hashes and Solana destination evidence', async () => {
+    const hash = `0x${'ab'.repeat(32)}`;
+    const onchain = {
+      source: { kind: 'evm', chainId: 8453, hashes: [hash] },
+      destination: { kind: 'solana', cluster: 'mainnet', signatures: ['AbCdEfGh'.repeat(11)] },
+    };
+    mockGetV2Status.mockResolvedValue({ status: RelayV2Status.Confirmed, updatedAtMs: 1, onchain });
+    const result = await resolveTrackedTransaction({
+      abortController: null,
+      address: '0x123',
+      currency: 'USD',
+      transaction: transaction(8453),
+    });
+    expect(result).toMatchObject({ kind: 'settled', transaction: { hash, relayV2: { onchain } } });
+  });
+
+  it('propagates unavailable status without converting uncertainty to failure', async () => {
+    const pending = transaction();
+    const error = new Error('offline');
+    mockGetV2Status.mockRejectedValue(error);
+    await expect(
+      resolveTrackedTransaction({ abortController: null, address: '0x123', currency: 'USD', transaction: pending })
+    ).rejects.toBe(error);
+    expect(pending.status).toBe('pending');
+    expect(pending.relayV2.status).toBe('SUBMISSION_UNCERTAIN');
+  });
+});

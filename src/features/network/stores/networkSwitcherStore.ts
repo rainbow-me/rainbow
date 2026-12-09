@@ -5,6 +5,7 @@ import { logger } from '@/logger';
 import { useNonceStore } from '@/state/nonces';
 
 import { ChainId } from '../types/backendNetworks';
+import { type SupportedChainId } from '../types/supportedChainId';
 
 export const defaultPinnedNetworks = [ChainId.base, ChainId.mainnet, ChainId.optimism, ChainId.arbitrum, ChainId.polygon, ChainId.zora];
 
@@ -31,7 +32,7 @@ function getMostUsedChains() {
 }
 
 export const networkSwitcherStore = createBaseStore<{
-  pinnedNetworks: ChainId[];
+  pinnedNetworks: SupportedChainId[];
   searchQuery: string;
 }>(() => ({ pinnedNetworks: getMostUsedChains().slice(0, 5), searchQuery: '' }), {
   storageKey: 'network-switcher',

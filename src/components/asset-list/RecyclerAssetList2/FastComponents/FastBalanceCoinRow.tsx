@@ -10,9 +10,7 @@ import { Text } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { type ParsedAddressAsset } from '@/entities/tokens';
 import type { NativeCurrencyKey } from '@/features/currency/types';
-import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { selectSolanaBalance, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { solanaSheetAsset } from '@/features/solana/ui/solanaSheetAsset';
 import { formatLiquidityCappedBalance } from '@/features/token/ui/utils/formatLiquidityCappedBalance';
@@ -80,6 +78,7 @@ function formatPercentChange(percentChange: string | undefined) {
 
 interface MemoizedBalanceCoinRowProps {
   uniqueId: string;
+  isSolana: boolean;
   nativeCurrency: NativeCurrencyKey;
   theme: any;
   nativeCurrencySymbol: string;
@@ -87,61 +86,32 @@ interface MemoizedBalanceCoinRowProps {
   maybeCallback: React.RefObject<null | (() => void)>;
 }
 
-const MemoizedBalanceCoinRow = React.memo(
-  ({ uniqueId, nativeCurrency, theme, nativeCurrencySymbol, isHidden, maybeCallback }: MemoizedBalanceCoinRowProps) => {
-    const item = useAccountAsset(uniqueId, nativeCurrency);
-    const handlePress = useCallback(() => {
-      if (maybeCallback.current) {
-        maybeCallback.current();
-      } else {
-        if (!item) return;
-        Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset: item, address: item.address, chainId: item.chainId });
-      }
-    }, [item, maybeCallback]);
+function useBalanceCoinRowAsset(uniqueId: string, nativeCurrency: NativeCurrencyKey, isSolana: boolean) {
+  const evmAsset = useAccountAsset(isSolana ? undefined : uniqueId, nativeCurrency);
+  const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), shallowEqual);
+  if (!isSolana) return evmAsset;
+  if (!solanaBalance) return undefined;
+  return {
+    ...solanaSheetAsset(solanaBalance, nativeCurrency),
+    balance: { amount: solanaBalance.amount, display: `${solanaBalance.amount} ${solanaBalance.symbol || ''}` },
+  };
+}
 
-    return (
-      <BalanceCoinRowContent
-        uniqueId={uniqueId}
-        nativeCurrency={nativeCurrency}
-        theme={theme}
-        nativeCurrencySymbol={nativeCurrencySymbol}
-        isHidden={isHidden}
-        item={item}
-        onPress={handlePress}
-      />
-    );
-  }
-);
-
-const MemoizedSolanaBalanceCoinRow = React.memo(function SolanaBalanceCoinRow({
+const MemoizedBalanceCoinRow = React.memo(function BalanceCoinRow({
   uniqueId,
   nativeCurrency,
+  isSolana,
+  maybeCallback,
   theme,
   nativeCurrencySymbol,
   isHidden,
-  maybeCallback,
 }: MemoizedBalanceCoinRowProps) {
-  const balance = useSolanaWalletBalances(state => selectSolanaBalance(state, uniqueId), shallowEqual);
-  const handlePress = useCallback(() => {
-    if (maybeCallback.current) {
-      maybeCallback.current();
-    } else if (balance) {
-      const asset = solanaSheetAsset(balance, nativeCurrency);
-      Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset, address: asset.address, chainId: asset.chainId });
-    }
-  }, [balance, maybeCallback, nativeCurrency]);
-  if (!balance) return null;
-  const item: BalanceCoinRowAsset = {
-    chainId: SOLANA_CHAIN_ID,
-    name: balance.name,
-    symbol: balance.symbol,
-    icon_url: balance.iconUrl,
-    balance: { amount: balance.amount, display: `${balance.amount} ${balance.symbol || ''}` },
-    native: {
-      balance: { display: convertAmountToNativeDisplay(balance.value ?? '0', nativeCurrency) },
-      change: balance.relativeChange24h?.toString(),
-    },
-  };
+  const item = useBalanceCoinRowAsset(uniqueId, nativeCurrency, isSolana);
+  const onPress = useCallback(() => {
+    if (maybeCallback.current) maybeCallback.current();
+    else if (item) Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset: item, address: item.address, chainId: item.chainId });
+  }, [item, maybeCallback]);
+  if (isSolana && !item) return null;
   return (
     <BalanceCoinRowContent
       uniqueId={uniqueId}
@@ -150,7 +120,7 @@ const MemoizedSolanaBalanceCoinRow = React.memo(function SolanaBalanceCoinRow({
       nativeCurrencySymbol={nativeCurrencySymbol}
       isHidden={isHidden}
       item={item}
-      onPress={handlePress}
+      onPress={onPress}
     />
   );
 });
@@ -171,7 +141,7 @@ const BalanceCoinRowContent = React.memo(function BalanceCoinRowContent({
   isHidden,
   item,
   onPress,
-}: Omit<MemoizedBalanceCoinRowProps, 'maybeCallback'> & {
+}: Omit<MemoizedBalanceCoinRowProps, 'maybeCallback' | 'isSolana'> & {
   item: BalanceCoinRowAsset | undefined;
   onPress: () => void;
 }) {
@@ -280,13 +250,12 @@ export default React.memo(function BalanceCoinRow({
   const isHidden = hiddenAssets.has(uniqueId);
   const isPinned = pinnedCoins[uniqueId];
 
-  const Row = isSolana ? MemoizedSolanaBalanceCoinRow : MemoizedBalanceCoinRow;
-
   return (
     <View style={[sx.rootContainer, !isCoinListEdited && sx.nonEditMode]}>
       {isCoinListEdited && <CoinCheckButton isHidden={isHidden} isPinned={isPinned} onPress={onPress} theme={theme} uniqueId={uniqueId} />}
 
-      <Row
+      <MemoizedBalanceCoinRow
+        isSolana={isSolana}
         isHidden={isHidden}
         maybeCallback={maybeCallback}
         nativeCurrency={nativeCurrency}

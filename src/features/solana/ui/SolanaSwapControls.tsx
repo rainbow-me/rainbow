@@ -1,9 +1,7 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
-import { Image } from 'react-native';
+import React from 'react';
 
 import MaskedView from '@react-native-masked-view/masked-view';
-import { runOnJS, useDerivedValue, useSharedValue } from 'react-native-reanimated';
-import { parseUnits } from 'viem';
+import { useDerivedValue, useSharedValue } from 'react-native-reanimated';
 
 import { BalanceBadge } from '@/__swaps__/screens/Swap/components/BalanceBadge';
 import { FadeMask } from '@/__swaps__/screens/Swap/components/FadeMask';
@@ -13,64 +11,44 @@ import { SwapCoinIconTextFallback } from '@/__swaps__/screens/Swap/components/Sw
 import { SwapInput } from '@/__swaps__/screens/Swap/components/SwapInput';
 import { SwapNumberPadView } from '@/__swaps__/screens/Swap/components/SwapNumberPad';
 import { SwapSliderView, type SwapSliderState } from '@/__swaps__/screens/Swap/components/SwapSlider';
-import { SLIDER_COLLAPSED_HEIGHT, SLIDER_HEIGHT, SLIDER_WIDTH } from '@/__swaps__/screens/Swap/constants';
-import { type InputMethods, type InputValues } from '@/__swaps__/types/swap';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import { Box, Text, useColorMode } from '@/design-system';
-import { ChainImage } from '@/features/network/components/ChainImage';
-import { SOLANA_NETWORK_COLOR, SOLANA_NETWORK_ICON, SOLANA_NETWORK_SHADOW_COLOR } from '@/features/solana/constants/networkAssets';
+import { SOLANA_NETWORK_COLOR, SOLANA_NETWORK_SHADOW_COLOR } from '@/features/solana/constants/networkAssets';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { editSwapAmount, swapMaxAmount, swapPercentageAmount, type SwapAsset } from '@/features/solana/core/swap';
+import { type SwapAsset } from '@/features/solana/core/swap';
 import { addCommasToNumber } from '@/framework/ui/utils/addCommasToNumber';
 import { handleSignificantDecimals } from '@/helpers/utilities';
-import { useUserAssetsStore } from '@/state/assets/userAssets';
 
-const COLORS = {
-  'base-eth': { light: '#25292E', dark: '#677483' },
-  'sol': SOLANA_NETWORK_COLOR,
-  'usdc': { light: '#2775CA', dark: '#5496DF' },
-  'bonk': { light: '#C26515', dark: '#EAA259' },
-};
-export function appearance(id: SwapAsset | null) {
+import { type useSolanaSwapController } from './useSolanaSwapController';
+
+const EVM_COLOR = { light: '#25292E', dark: '#677483' };
+export function appearance(token: SwapAsset | null) {
   'worklet';
-  const key = id?.id ?? 'base-eth';
-  const color = key && key in COLORS ? COLORS[key as keyof typeof COLORS] : SOLANA_NETWORK_COLOR;
+  const color = token?.chain === 'solana' ? SOLANA_NETWORK_COLOR : EVM_COLOR;
   return {
     color,
     highContrastColor: color,
-    mixedShadowColor: id?.id === 'sol' ? SOLANA_NETWORK_SHADOW_COLOR : color,
+    mixedShadowColor: token?.chain === 'solana' ? SOLANA_NETWORK_SHADOW_COLOR : color,
     textColor: { light: '#FFFFFF', dark: '#FFFFFF' },
-    symbol: id ? id.symbol : '',
+    symbol: token?.symbol ?? '',
   };
 }
 
 export function SolanaSwapIcon({ token, size = 36 }: { token: SwapAsset | null; size?: number }) {
   const asset = useDerivedValue(() => appearance(token));
-  const eth = useUserAssetsStore(state => state.getNativeAssetForChain(8453));
-  if (token?.chain === 'evm')
-    return <RainbowCoinIcon chainId={8453} icon={eth?.icon_url} symbol="ETH" size={size} chainSize={16} showBadge={size > 16} />;
-  if (token?.chain === 'solana' && token.iconUrl)
+  if (token)
     return (
       <RainbowCoinIcon
-        chainId={SOLANA_CHAIN_ID}
+        chainId={token.chain === 'evm' ? token.asset.chainId : SOLANA_CHAIN_ID}
         icon={token.iconUrl}
         symbol={token.symbol}
         size={size}
         chainSize={16}
-        showBadge={size > 16}
+        showBadge={size > 16 ? undefined : false}
       />
     );
-  return (
-    <Box width={{ custom: size }} height={{ custom: size }}>
-      {token?.id === 'sol' ? (
-        <Image source={SOLANA_NETWORK_ICON} style={{ width: size, height: size, borderRadius: size / 2 }} />
-      ) : (
-        <SwapCoinIconTextFallback asset={asset} height={size} width={size} style={{ borderRadius: size / 2, overflow: 'hidden' }} />
-      )}
-      <ChainImage chainId={SOLANA_CHAIN_ID} size={16} badgeXPosition={-8} showBadge={!!token && size > 16} />
-    </Box>
-  );
+  return <SwapCoinIconTextFallback asset={asset} height={size} width={size} style={{ borderRadius: size / 2, overflow: 'hidden' }} />;
 }
 
 export function SolanaSwapCard({
@@ -144,115 +122,32 @@ export function SolanaSwapCard({
   );
 }
 
-const SLIDER_SNAP_POINTS = [0, 0.25, 0.5, 0.75, 1];
-
 export const SolanaSwapAmountControls = React.memo(function SolanaSwapAmountControls({
   input,
-  amount,
-  balance,
-  fetching,
-  onChange,
-  onInteraction,
+  controller,
 }: {
   input: SwapAsset;
-  amount: string;
-  balance: bigint;
-  fetching: boolean;
-  onChange: (amount: string) => void;
-  onInteraction: (active: boolean) => void;
+  controller: ReturnType<typeof useSolanaSwapController>;
 }) {
-  const inputMethod = useSharedValue<InputMethods>('inputAmount');
-  const inputValues = useSharedValue<InputValues>({
-    inputAmount: amount,
-    outputAmount: '0',
-    inputNativeValue: '0',
-    outputNativeValue: '0',
-  });
-  const sliderXPosition = useSharedValue(0);
-  const sliderPressProgress = useSharedValue(SLIDER_COLLAPSED_HEIGHT / SLIDER_HEIGHT);
-  const isFetching = useSharedValue(fetching);
-  const isQuoteStale = useSharedValue(0);
-  const max = swapMaxAmount(input, balance);
-  const inputAsset = useDerivedValue(() => ({ ...appearance(input), maxSwappableAmount: max }));
-  const canDelete = useDerivedValue(() => String(inputValues.value.inputAmount) !== '0');
-  useEffect(() => {
-    inputValues.value = { ...inputValues.value, inputAmount: amount };
-    const units = parseUnits(amount, input.decimals);
-    const maximum = parseUnits(max, input.decimals);
-    sliderXPosition.value = maximum > 0n ? Math.min(1, Number((units * 10000n) / maximum) / 10000) * SLIDER_WIDTH : 0;
-  }, [amount, input, max, inputValues, sliderXPosition]);
-  useEffect(() => {
-    isFetching.value = fetching;
-    isQuoteStale.value = fetching ? 1 : 0;
-  }, [fetching, isFetching, isQuoteStale]);
-  const percentageChanged = useCallback(
-    (percentage: number) => {
-      onInteraction(false);
-      onChange(swapPercentageAmount(input, balance, percentage));
-    },
-    [input, balance, onChange, onInteraction]
-  );
-  const maxWorklet = useCallback(() => {
-    'worklet';
-    runOnJS(percentageChanged)(1);
-  }, [percentageChanged]);
-  const quoteFetchingInterval = useMemo(
-    () => ({
-      stop: () => {
-        'worklet';
-        runOnJS(onInteraction)(true);
-      },
-      start: () => {
-        'worklet';
-        runOnJS(onInteraction)(false);
-      },
-    }),
-    [onInteraction]
-  );
+  const { internalSelectedInputAsset } = controller;
+  const inputAppearance = useDerivedValue(() => ({
+    ...appearance(input),
+    maxSwappableAmount: internalSelectedInputAsset.value?.maxSwappableAmount ?? '0',
+  }));
   const state: SwapSliderState = {
+    ...controller,
     AnimatedSwapStyles: { hideWhileReviewingOrConfiguringGas: { opacity: 1, pointerEvents: 'auto' } },
-    SwapInputController: {
-      inputMethod,
-      inputValues,
-      onChangedPercentage: percentageChanged,
-      setValueToMaxSwappableAmount: maxWorklet,
-      quoteFetchingInterval,
-    },
-    internalSelectedInputAsset: inputAsset,
-    internalSelectedOutputAsset: inputAsset,
-    isFetching,
-    isQuoteStale,
-    sliderPressProgress,
-    sliderXPosition,
-    swapInfo: { value: { isBridging: false } },
-  };
-  const decimals = input.decimals;
-  const edit = (key: number | '.' | 'backspace') => {
-    'worklet';
-    const current = String(inputValues.value.inputAmount);
-    const next = editSwapAmount(current, key, decimals);
-    if (next === current) return;
-    inputMethod.value = 'inputAmount';
-    inputValues.value = { ...inputValues.value, inputAmount: next };
-    runOnJS(onChange)(next);
+    internalSelectedInputAsset: inputAppearance,
+    internalSelectedOutputAsset: inputAppearance,
   };
   return (
     <Box width="full" testID="solana-swap-amount-controls">
-      <SwapSliderView snapPoints={SLIDER_SNAP_POINTS} state={state} icon={<SolanaSwapIcon token={input} size={16} />} />
+      <SwapSliderView state={state} icon={<SolanaSwapIcon token={input} size={16} />} />
       <SwapNumberPadView
-        canDelete={canDelete}
-        addNumber={number => {
-          'worklet';
-          if (number !== undefined) edit(number);
-        }}
-        addDecimalPoint={() => {
-          'worklet';
-          edit('.');
-        }}
-        deleteLastCharacter={() => {
-          'worklet';
-          edit('backspace');
-        }}
+        canDelete={controller.numberPad.canDelete}
+        addNumber={controller.numberPad.addNumber}
+        addDecimalPoint={controller.numberPad.addDecimalPoint}
+        deleteLastCharacter={controller.numberPad.deleteLastCharacter}
       />
     </Box>
   );

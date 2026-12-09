@@ -179,7 +179,7 @@ export function useBackendTransaction({ hash, chainId }: BackendTransactionArgs)
   const paginatedTransactionsKey = consolidatedTransactionsQueryKey({
     address: accountAddress,
     currency: nativeCurrency,
-    chainIds: backendNetworksActions.getSupportedMainnetChainIds(),
+    chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
   });
 
   const params: TransactionArgs = {

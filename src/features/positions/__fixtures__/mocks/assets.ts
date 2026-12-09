@@ -1,9 +1,11 @@
+import { type AddressOrEth } from '@/__swaps__/types/assets';
+
 import type { PositionAsset } from '../../types';
 import type { Asset } from '../../types/generated/common/asset';
 
 export function createMockPositionAsset(symbol: string, price: number, overrides?: Partial<PositionAsset>): PositionAsset {
   const chainId = overrides?.chainId ?? 1;
-  const address = overrides?.address ?? symbol.toLowerCase();
+  const address: AddressOrEth = overrides?.address ?? `0x${symbol.toLowerCase()}`;
   return {
     address,
     chainId,
