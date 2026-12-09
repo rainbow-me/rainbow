@@ -2,7 +2,8 @@ import React from 'react';
 import { View } from 'react-native';
 
 import { LiveTokenText } from '@/components/live-token-text/LiveTokenText';
-import { Box, Text } from '@/design-system';
+import { PANEL_BACKGROUND_DARK, PANEL_BACKGROUND_LIGHT } from '@/components/PanelSheet/PanelSheet';
+import { Box, Text, useColorMode } from '@/design-system';
 import { HyperliquidLogo } from '@/features/perps/components/HyperliquidLogo';
 import { HyperliquidTokenIcon } from '@/features/perps/components/HyperliquidTokenIcon';
 import { LeverageBadge } from '@/features/perps/components/LeverageBadge';
@@ -17,14 +18,28 @@ import { formatUsdFigure } from '../core/marketFigures';
 import { LISTING_ICON_SIZE, ListingCard, ListingFigure } from './ListingCard';
 
 const LEVERAGE_BADGE_OFFSET = -8;
+const LEVERAGE_BADGE_RADIUS = 10;
+/** Undoes `LeverageBadge`'s own vertical bleed, so the backing covers the whole badge */
+const LEVERAGE_BADGE_BLEED = 6;
 
 export function UnderlyingPerpCard({ market }: { market: PerpMarket }) {
+  const { isDarkMode } = useColorMode();
   return (
     <ListingCard
       icon={
         <View>
           <HyperliquidTokenIcon symbol={market.symbol} size={LISTING_ICON_SIZE} />
-          <View style={{ position: 'absolute', right: LEVERAGE_BADGE_OFFSET, top: LEVERAGE_BADGE_OFFSET }}>
+          {/* The badge's fill is translucent, so it needs an opaque backing to sit above the icon rather than show it through */}
+          <View
+            style={{
+              backgroundColor: isDarkMode ? PANEL_BACKGROUND_DARK : PANEL_BACKGROUND_LIGHT,
+              borderRadius: LEVERAGE_BADGE_RADIUS,
+              paddingVertical: LEVERAGE_BADGE_BLEED,
+              position: 'absolute',
+              right: LEVERAGE_BADGE_OFFSET,
+              top: LEVERAGE_BADGE_OFFSET,
+            }}
+          >
             <LeverageBadge leverage={market.maxLeverage} />
           </View>
         </View>
