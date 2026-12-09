@@ -26,13 +26,13 @@ The older `solana-derivation-simulator` checkout is not the current full-stack r
 
 ## Review stack
 
-| Layer | PR | Branch |
-| --- | --- | --- |
-| Wallet enablement | [#7959](https://github.com/rainbow-me/rainbow/pull/7959) | `jin/solana-review-1-wallet` |
-| Balances, metadata and network badges | [#7960](https://github.com/rainbow-me/rainbow/pull/7960) | `jin/solana-review-2-balances` |
-| SDK execution | [#7961](https://github.com/rainbow-me/rainbow/pull/7961) | `jin/solana-review-3-execution` |
-| Shared swap presentation | [#7962](https://github.com/rainbow-me/rainbow/pull/7962) | `jin/solana-review-4-presentation` |
-| Solana swap flow and token search | [#7963](https://github.com/rainbow-me/rainbow/pull/7963) | `jin/solana-review-5-swap-flow` |
+| Layer                                 | PR                                                       | Branch                             |
+| ------------------------------------- | -------------------------------------------------------- | ---------------------------------- |
+| Wallet enablement                     | [#7959](https://github.com/rainbow-me/rainbow/pull/7959) | `jin/solana-review-1-wallet`       |
+| Balances, metadata and network badges | [#7960](https://github.com/rainbow-me/rainbow/pull/7960) | `jin/solana-review-2-balances`     |
+| SDK execution                         | [#7961](https://github.com/rainbow-me/rainbow/pull/7961) | `jin/solana-review-3-execution`    |
+| Shared swap presentation              | [#7962](https://github.com/rainbow-me/rainbow/pull/7962) | `jin/solana-review-4-presentation` |
+| Solana swap flow and token search     | [#7963](https://github.com/rainbow-me/rainbow/pull/7963) | `jin/solana-review-5-swap-flow`    |
 
 Check current merge/base status rather than assuming these PRs remain open. Put changes in the owning layer and propagate to descendants when authorized. Jin has authorized committing and propagating changes during this ongoing Solana work; preserve unrelated edits and concurrent work.
 
