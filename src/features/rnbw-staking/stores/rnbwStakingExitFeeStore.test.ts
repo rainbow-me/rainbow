@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 describe('useStakingExitFeeStore', () => {
-  it('serves a cached exit fee to the startup prefetch for a day, while unstake still re-reads it', async () => {
+  it('serves a cached exit fee to the startup prefetch for a day, while a forced read still reaches the chain', async () => {
     provider.call.mockResolvedValue(EXIT_FEE_BPS_RESULT);
 
     await prefetchRnbwStakingPosition();
