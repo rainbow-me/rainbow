@@ -29,6 +29,7 @@ import { type RootStackParamList } from '@/navigation/types';
 import { AboutSection } from './AboutSection';
 import { HistorySection } from './HistorySection';
 import { SHEET_FOOTER_HEIGHT, SheetFooter } from './SheetFooter';
+import { SpotTradeSection } from './SpotTradeSection';
 
 const NeutralPill = memo(function NeutralPill({ textColor, label }: { textColor: TextProps['color']; label: string }) {
   const { isDarkMode } = useColorMode();
@@ -210,6 +211,7 @@ const PerpsDetailScreenContent = memo(function PerpsDetailScreenContent({ market
             expanded={aboutExpanded}
             onToggle={onToggleAbout}
           />
+          <SpotTradeSection market={market} />
           <Separator color={'separatorTertiary'} direction="horizontal" thickness={1} />
           <CollapsibleSectionBase
             iconColor={colors.accentColors.opacity100}

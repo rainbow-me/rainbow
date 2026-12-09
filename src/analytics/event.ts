@@ -329,6 +329,9 @@ export const event = {
   perpsAddedToPositionFailed: 'perps.added_to_position.failed',
   perpsTradeDetailsSharePressed: 'perps.trade_details.share_pressed',
 
+  // linked markets (a perp's spot token, a token's perp)
+  linkedMarketCardPressed: 'linked_market_card.pressed',
+
   // spot p&l
   spotPnlSheetViewed: 'spot_pnl.sheet.viewed',
   spotPnlPillShown: 'spot_pnl.pill.shown',
@@ -1289,6 +1292,24 @@ export type EventProperties = {
     success: boolean;
     message: string;
   };
+
+  // linked markets
+  [event.linkedMarketCardPressed]:
+    | {
+        sourceType: 'perp';
+        sourceMarket: string;
+        destinationType: 'token';
+        destinationAddress: string;
+        destinationChainId: ChainId;
+      }
+    | {
+        sourceType: 'token';
+        sourceAddress: string;
+        sourceChainId: ChainId;
+        sourceSymbol: string;
+        destinationType: 'perp';
+        destinationMarket: string;
+      };
 
   // spot p&l
   /** Variant, amounts and `lastTradeAt` are `null` when the sheet has nothing to show. */

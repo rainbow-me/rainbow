@@ -1,15 +1,21 @@
 import React, { memo, useCallback, useMemo } from 'react';
 import { Image } from 'react-native';
 
+import FastImage from 'react-native-fast-image';
+
+import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { Box, Text, TextIcon, useColorMode } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { formatUsd } from '@/features/currency/utils/formatUsd';
 import { HyperliquidLogo } from '@/features/perps/components/HyperliquidLogo';
 import { HYPERLIQUID_COLORS, PERPS_BACKGROUND_DARK, PERPS_BACKGROUND_LIGHT } from '@/features/perps/constants';
+import { usePerpsAccentColorContext } from '@/features/perps/context/PerpsAccentColorContext';
 import { useHyperliquidDexStore } from '@/features/perps/stores/hyperliquidDexStore';
 import { usePerpAnnotationsStore } from '@/features/perps/stores/perpAnnotationsStore';
+import { usePerpMarketLinksStore } from '@/features/perps/stores/perpMarketLinksStore';
 import { type PerpMarket } from '@/features/perps/types';
 import { HYPERLIQUID_NAME, resolveMarketDeployer, type MarketDeployer } from '@/features/perps/utils/marketDeployers';
+import { getPerpInfoText } from '@/features/perps/utils/perpInfoText';
 import { ExpandableDescriptionCard } from '@/framework/ui/components/ExpandableDescriptionCard';
 import { multiply } from '@/helpers/utilities';
 import * as i18n from '@/languages';
@@ -18,8 +24,8 @@ import Routes from '@/navigation/routesNames';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { getSolidColorEquivalent } from '@/worklets/colors';
 
-const ROW_BG = opacity(HYPERLIQUID_COLORS.green, 0.03);
-const ROW_BORDER = opacity(HYPERLIQUID_COLORS.green, 0.02);
+export const ROW_BG = opacity(HYPERLIQUID_COLORS.green, 0.03);
+export const ROW_BORDER = opacity(HYPERLIQUID_COLORS.green, 0.02);
 
 const BOX_BG_DARK = getSolidColorEquivalent({ background: PERPS_BACKGROUND_DARK, foreground: HYPERLIQUID_COLORS.green, opacity: 0.03 });
 const BOX_BG_LIGHT = getSolidColorEquivalent({ background: PERPS_BACKGROUND_LIGHT, foreground: HYPERLIQUID_COLORS.green, opacity: 0.03 });
@@ -106,8 +112,40 @@ const DescriptionBox = memo(function DescriptionBox({ description }: Description
   );
 });
 
+const INFO_HIT_SLOP = 14;
+
+const AssetTypeValue = memo(function AssetTypeValue({ onInfoPress }: { onInfoPress: (() => void) | undefined }) {
+  const assetType = i18n.t(i18n.l.perps.about.perp);
+  return (
+    <Box flexDirection="row" alignItems="center" gap={4}>
+      <Text color="label" size="17pt" weight="medium">
+        {assetType}
+      </Text>
+      {onInfoPress && (
+        <ButtonPressAnimation onPress={onInfoPress} hitSlop={INFO_HIT_SLOP} scaleTo={0.8}>
+          <Box
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={i18n.t(i18n.l.expanded_state.sections.token_details.about_asset_type, { assetType })}
+            paddingLeft="2px"
+          >
+            <TextIcon color="labelTertiary" containerSize={16} size="icon 13px" weight="semibold">
+              {'􀅴'}
+            </TextIcon>
+          </Box>
+        </ButtonPressAnimation>
+      )}
+    </Box>
+  );
+});
+
+type AboutRow = { key: string; icon: string; label: string; value: React.ReactNode };
+
 export const AboutSection = memo(function AboutSection({ market }: { market: PerpMarket }) {
   const description = usePerpAnnotationsStore(state => state.getAnnotation()?.description);
+  const displayName = usePerpAnnotationsStore(state => state.getAnnotation()?.displayName);
+  const underlyingAsset = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.underlyingAsset);
+  const { accentColors } = usePerpsAccentColorContext();
   const volume = useMemo(() => formatUsd(market.volume['24h'], { useCompactNotation: true, decimals: 2 }), [market.volume]);
   const openInterest = useMemo(
     () => formatUsd(multiply(market.openInterest, market.price), { useCompactNotation: true, decimals: 2 }),
@@ -117,37 +155,79 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
   const hyperliquidDexName = useHyperliquidDexStore(state => state.getDex(market.dex)?.fullName);
   const deployer = useMemo(() => resolveMarketDeployer(market.dex, hyperliquidDexName), [market.dex, hyperliquidDexName]);
 
+  const tokenName = displayName || market.baseSymbol;
+  const perpInfoText = useMemo(
+    () => getPerpInfoText({ tokenName, underlying: underlyingAsset?.name, maxLeverage: market.maxLeverage }),
+    [market.maxLeverage, tokenName, underlyingAsset?.name]
+  );
+  const openPerpInfo = useMemo(() => {
+    if (!perpInfoText) return undefined;
+    return () =>
+      Navigation.handleAction(Routes.ASSET_TYPE_INFO_SHEET, {
+        title: i18n.t(i18n.l.perps.about.perp),
+        infoText: perpInfoText,
+        tokenName,
+        icon: { type: 'perp', symbol: market.symbol },
+        accentColor: accentColors.opacity100,
+      });
+  }, [accentColors.opacity100, market.symbol, perpInfoText, tokenName]);
+
+  const rows: AboutRow[] = [
+    { key: 'asset_type', icon: '􀬎', label: i18n.t(i18n.l.perps.about.asset_type), value: <AssetTypeValue onInfoPress={openPerpInfo} /> },
+    ...(underlyingAsset
+      ? [
+          {
+            key: 'underlying_asset',
+            icon: '􀤨',
+            label: i18n.t(i18n.l.perps.about.underlying_asset),
+            value: (
+              <LogoValue
+                logo={
+                  underlyingAsset.iconUrl ? (
+                    <FastImage source={{ uri: underlyingAsset.iconUrl }} style={{ width: LOGO_SIZE, height: LOGO_SIZE, borderRadius: 4 }} />
+                  ) : null
+                }
+                name={underlyingAsset.name}
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      key: 'platform',
+      icon: '􀐞',
+      label: i18n.t(i18n.l.perps.about.platform),
+      value: <LogoValue logo={<HyperliquidLogo size={LOGO_SIZE} />} name={HYPERLIQUID_NAME} />,
+    },
+    {
+      key: 'market_deployer',
+      icon: '􀉭',
+      label: i18n.t(i18n.l.perps.about.market_deployer),
+      value: <LogoValue logo={<DeployerLogo deployer={deployer} />} name={deployer.name} />,
+    },
+    { key: 'volume_24h', icon: '􀣉', label: i18n.t(i18n.l.perps.about.volume_24h), value: <StatValue value={volume} /> },
+    { key: 'open_interest', icon: '􀘾', label: i18n.t(i18n.l.perps.about.open_interest), value: <StatValue value={openInterest} /> },
+    { key: 'funding', icon: '􀓞', label: i18n.t(i18n.l.perps.about.funding), value: <StatValue value={funding} /> },
+  ];
+
   return (
     <Box gap={16}>
       {description && <DescriptionBox description={description} />}
       <Box gap={4}>
-        <StatRow icon="􀬎" label={i18n.t(i18n.l.perps.about.asset_type)} highlighted>
-          <Text color="label" size="17pt" weight="medium">
-            {i18n.t(i18n.l.perps.about.perp)}
-          </Text>
-        </StatRow>
-        <StatRow icon="􀐞" label={i18n.t(i18n.l.perps.about.platform)}>
-          <LogoValue logo={<HyperliquidLogo size={LOGO_SIZE} />} name={HYPERLIQUID_NAME} />
-        </StatRow>
-        <StatRow icon="􀉭" label={i18n.t(i18n.l.perps.about.market_deployer)} highlighted>
-          <LogoValue logo={<DeployerLogo deployer={deployer} />} name={deployer.name} />
-        </StatRow>
-        <StatRow icon="􀣉" label={i18n.t(i18n.l.perps.about.volume_24h)}>
-          <Text color="label" size="17pt" weight="medium">
-            {volume}
-          </Text>
-        </StatRow>
-        <StatRow icon="􀘾" label={i18n.t(i18n.l.perps.about.open_interest)} highlighted>
-          <Text color="label" size="17pt" weight="medium">
-            {openInterest}
-          </Text>
-        </StatRow>
-        <StatRow icon="􀓞" label={i18n.t(i18n.l.perps.about.funding)}>
-          <Text color="label" size="17pt" weight="medium">
-            {funding}
-          </Text>
-        </StatRow>
+        {rows.map((row, index) => (
+          <StatRow key={row.key} icon={row.icon} label={row.label} highlighted={index % 2 === 0}>
+            {row.value}
+          </StatRow>
+        ))}
       </Box>
     </Box>
   );
 });
+
+function StatValue({ value }: { value: string }) {
+  return (
+    <Text color="label" size="17pt" weight="medium">
+      {value}
+    </Text>
+  );
+}

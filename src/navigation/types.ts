@@ -730,9 +730,7 @@ type ParamsByRoute = {
     title: string;
     infoText: InfoTextPart[];
     tokenName: string;
-    iconUrl: string | undefined;
-    symbol: string;
-    chainId: ChainId;
+    icon: { type: 'token'; iconUrl: string | undefined; symbol: string; chainId: ChainId } | { type: 'perp'; symbol: string };
     accentColor: string;
   };
   [Routes.UNDERLYING_ASSET_SHEET]: {
