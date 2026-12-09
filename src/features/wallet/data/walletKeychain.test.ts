@@ -5,13 +5,11 @@ import { addressKey, allWalletsKey } from '@/features/local-auth/keychainConstan
 import * as legacyKeychain from '@/features/local-auth/legacyKeychain';
 import { EncryptionType, type AllRainbowWallets } from '@/features/wallet/types';
 import { EthereumWalletType } from '@/helpers/walletTypes';
-import Navigation from '@/navigation/Navigation';
 
 import {
   checkWalletsDamagedState,
   getAllWallets,
   getPrivateKey,
-  getSeedPhrase,
   loadAddress,
   migrateWalletSecrets,
   saveAllWallets,
@@ -134,22 +132,4 @@ describe('walletKeychain', () => {
 
     await expect(checkWalletsDamagedState(WALLETS)).resolves.toEqual(new Map([['wallet_1', true]]));
   });
-});
-
-it('preserves cancellation when reading a recovery phrase without showing a wallet error', async () => {
-  vi.mocked(kc.getObject).mockResolvedValue({ value: undefined, error: kc.ErrorType.UserCanceled });
-  await expect(getSeedPhrase('wallet_1')).resolves.toBe(kc.ErrorType.UserCanceled);
-  expect(Navigation.handleAction).not.toHaveBeenCalled();
-});
-
-it('keeps a missing recovery phrase distinct from cancellation', async () => {
-  vi.mocked(kc.getObject).mockResolvedValue({ value: undefined, error: kc.ErrorType.Unavailable });
-  await expect(getSeedPhrase('wallet_1')).resolves.toBeNull();
-  expect(Navigation.handleAction).toHaveBeenCalledWith('WalletErrorSheet');
-});
-
-it('preserves recovery-phrase data after authentication', async () => {
-  const data = { id: 'wallet_1', seedphrase: 'test phrase', version: 1 };
-  vi.mocked(kc.getObject).mockResolvedValue({ value: data, error: undefined });
-  await expect(getSeedPhrase('wallet_1')).resolves.toEqual(data);
 });

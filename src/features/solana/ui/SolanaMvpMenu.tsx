@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react';
 
-import { AuthenticationCancelledError } from '@/features/local-auth/authenticationCancelledError';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { enableSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
 import { WrappedAlert as Alert } from '@/helpers/alert';
@@ -23,7 +22,6 @@ function SolanaMvpControls() {
     try {
       await operation();
     } catch (error) {
-      if (error instanceof AuthenticationCancelledError) return;
       Alert.alert('Solana test', error instanceof Error ? error.message.slice(0, 500) : 'Operation failed.');
     } finally {
       // eslint-disable-next-line require-atomic-updates -- only the operation holding this lock reaches finally

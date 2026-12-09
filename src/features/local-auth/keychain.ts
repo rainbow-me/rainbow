@@ -45,7 +45,6 @@ import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { delay } from '@/utils/delay';
 
-import { AuthenticationCancelledError } from './authenticationCancelledError';
 import * as keychainConstants from './keychainConstants';
 
 export const encryptor = new AesEncryptor();
@@ -130,7 +129,7 @@ export async function authenticateWithPINAndCreateIfNeeded(): Promise<string | u
 
   return new Promise((resolve, reject) => {
     Navigation.handleAction(Routes.PIN_AUTHENTICATION_SCREEN, {
-      onCancel: () => waitForNavigation(() => reject(new AuthenticationCancelledError())),
+      onCancel: () => waitForNavigation(reject),
       onSuccess: (pin: string | undefined) => {
         waitForNavigation(async () => {
           if (!validPin) await savePIN(pin);
@@ -148,7 +147,7 @@ export async function authenticateWithPIN(): Promise<string | undefined> {
 
   return new Promise((resolve, reject) => {
     Navigation.handleAction(Routes.PIN_AUTHENTICATION_SCREEN, {
-      onCancel: () => waitForNavigation(() => reject(new AuthenticationCancelledError())),
+      onCancel: () => waitForNavigation(reject),
       onSuccess: (pin: string | undefined) => waitForNavigation(() => resolve(pin)),
       validPin,
     });
@@ -218,16 +217,14 @@ export async function get(key: string, options: KeychainOptions<GetOptions> = {}
             data = result.password;
           }
         }
-      } catch (e) {
-        if (e instanceof AuthenticationCancelledError) return { value: undefined, error: ErrorType.UserCanceled };
-        const message = String(e);
+      } catch (e: any) {
         logger.log(`[keychain]: _get() failed`, {
           extra: {
-            error: message,
+            error: e.toString(),
           },
         });
 
-        switch (message) {
+        switch (e.toString()) {
           /*
            * Can happen if the user initially had biometrics enabled, installed
            * the app, created a wallet, etc, and THEN disabled biometrics.
@@ -283,14 +280,14 @@ export async function get(key: string, options: KeychainOptions<GetOptions> = {}
           }
           default: {
             // Avoid logging user cancelled operations
-            if (message.includes('code: 10') || message.includes('code: 13')) {
+            if (e.toString().includes('code: 10') || e.toString().includes('code: 13')) {
               return {
                 value: undefined,
                 error: ErrorType.UserCanceled,
               };
             } else {
               logger.error(new RainbowError(`[keychain]: _get() handled unknown error`), {
-                message,
+                message: e.toString(),
               });
               return {
                 value: undefined,
