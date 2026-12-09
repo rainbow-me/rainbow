@@ -12,6 +12,7 @@ import { type ParsedAddressAsset } from '@/entities/tokens';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isSolanaAssetId } from '@/features/solana/core/assetId';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { selectSolanaBalance, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { formatLiquidityCappedBalance } from '@/features/token/ui/utils/formatLiquidityCappedBalance';
@@ -79,7 +80,6 @@ function formatPercentChange(percentChange: string | undefined) {
 
 interface MemoizedBalanceCoinRowProps {
   uniqueId: string;
-  isSolana: boolean;
   nativeCurrency: NativeCurrencyKey;
   theme: any;
   nativeCurrencySymbol: string;
@@ -87,7 +87,11 @@ interface MemoizedBalanceCoinRowProps {
   maybeCallback: React.RefObject<null | (() => void)>;
 }
 
-function useBalanceCoinRowAsset(uniqueId: string, nativeCurrency: NativeCurrencyKey, isSolana: boolean) {
+function useBalanceCoinRowAsset(
+  uniqueId: string,
+  nativeCurrency: NativeCurrencyKey
+): ReturnType<typeof useAccountAsset> | Omit<Partial<ParsedAddressAsset>, 'address'> {
+  const isSolana = isSolanaAssetId(uniqueId);
   const evmAsset = useAccountAsset(isSolana ? undefined : uniqueId, nativeCurrency);
   const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), shallowEqual);
   if (!isSolana) return evmAsset;
@@ -108,53 +112,18 @@ function useBalanceCoinRowAsset(uniqueId: string, nativeCurrency: NativeCurrency
 const MemoizedBalanceCoinRow = React.memo(function BalanceCoinRow({
   uniqueId,
   nativeCurrency,
-  isSolana,
   maybeCallback,
   theme,
   nativeCurrencySymbol,
   isHidden,
 }: MemoizedBalanceCoinRowProps) {
-  const item = useBalanceCoinRowAsset(uniqueId, nativeCurrency, isSolana);
+  const item = useBalanceCoinRowAsset(uniqueId, nativeCurrency);
   const onPress = useCallback(() => {
     if (maybeCallback.current) maybeCallback.current();
     // shortcut: normal Solana taps wait for the expanded sheet; editing uses the shared callback.
     else if (item && 'address' in item)
       Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset: item, address: item.address, chainId: item.chainId });
   }, [item, maybeCallback]);
-  if (isSolana && !item) return null;
-  return (
-    <BalanceCoinRowContent
-      uniqueId={uniqueId}
-      nativeCurrency={nativeCurrency}
-      theme={theme}
-      nativeCurrencySymbol={nativeCurrencySymbol}
-      isHidden={isHidden}
-      item={item}
-      onPress={onPress}
-    />
-  );
-});
-
-type BalanceCoinRowAsset = Pick<
-  ParsedAddressAsset,
-  'chainId' | 'icon_url' | 'colors' | 'balance' | 'native' | 'price' | 'underlyingStock'
-> & {
-  name?: string;
-  symbol?: string;
-};
-
-const BalanceCoinRowContent = React.memo(function BalanceCoinRowContent({
-  uniqueId,
-  nativeCurrency,
-  theme,
-  nativeCurrencySymbol,
-  isHidden,
-  item,
-  onPress,
-}: Omit<MemoizedBalanceCoinRowProps, 'maybeCallback' | 'isSolana'> & {
-  item: BalanceCoinRowAsset | undefined;
-  onPress: () => void;
-}) {
   const nativeBalanceDisplay = item?.balance?.display ?? '';
   const chainId = item?.chainId || ChainId.mainnet;
   const tokenBalanceAmount = item?.balance?.amount ?? '0';
@@ -237,15 +206,7 @@ const BalanceCoinRowContent = React.memo(function BalanceCoinRowContent({
 
 MemoizedBalanceCoinRow.displayName = 'MemoizedBalanceCoinRow';
 
-export default React.memo(function BalanceCoinRow({
-  uniqueId,
-  extendedState,
-  isSolana = false,
-}: {
-  uniqueId: string;
-  extendedState: ExtendedState;
-  isSolana?: boolean;
-}) {
+export default React.memo(function BalanceCoinRow({ uniqueId, extendedState }: { uniqueId: string; extendedState: ExtendedState }) {
   const { theme, nativeCurrencySymbol, nativeCurrency, hiddenAssets, pinnedCoins, toggleSelectedCoin, isCoinListEdited } = extendedState;
 
   const onPress = useCallback(() => {
@@ -265,7 +226,6 @@ export default React.memo(function BalanceCoinRow({
       {isCoinListEdited && <CoinCheckButton isHidden={isHidden} isPinned={isPinned} onPress={onPress} theme={theme} uniqueId={uniqueId} />}
 
       <MemoizedBalanceCoinRow
-        isSolana={isSolana}
         isHidden={isHidden}
         maybeCallback={maybeCallback}
         nativeCurrency={nativeCurrency}

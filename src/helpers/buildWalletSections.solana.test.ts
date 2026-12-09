@@ -33,8 +33,7 @@ const evm = (uniqueId: string, amount: string) => ({ uniqueId, balance: { amount
 const assetMap = (assets: ParsedSearchAsset[]) => new Map(assets.map(asset => [asset.uniqueId, asset]));
 const sections = (overrides: Partial<WalletSectionsState>) =>
   buildBriefWalletSectionsSelector({ ...state, ...overrides }).briefSectionsData;
-const coinIds = (rows: CellTypes[]) =>
-  rows.flatMap(row => ('uniqueId' in row && (row.type === CellType.COIN || row.type === CellType.SOLANA_COIN) ? [row.uniqueId] : []));
+const coinIds = (rows: CellTypes[]) => rows.flatMap(row => ('uniqueId' in row && row.type === CellType.COIN ? [row.uniqueId] : []));
 const split = (rows: CellTypes[]) => {
   const dividerIndex = rows.findIndex(row => row.type === CellType.COIN_DIVIDER);
   return { above: coinIds(rows.slice(0, dividerIndex)), below: coinIds(rows.slice(dividerIndex + 1)), divider: rows[dividerIndex] };
@@ -93,7 +92,7 @@ describe('Solana wallet list composition', () => {
     const input = { ...state, sortedAssets: assetMap([evm('eth', '100')]) };
     expect(buildBriefWalletSectionsSelector({ ...input, solanaBalances: [] })).toEqual(buildBriefWalletSectionsSelector(input));
     const rows = sections({ ...input, isCoinListEdited: true, solanaBalances: [sol] });
-    expect(rows.some(row => row.type === CellType.SOLANA_COIN)).toBe(true);
+    expect(coinIds(rows)).toContain(solId);
   });
   it('uses the existing asset skeletons when initial balances are loading', () => {
     const rows = sections({ isLoadingUserAssets: true });
