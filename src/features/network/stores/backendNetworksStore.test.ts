@@ -54,7 +54,8 @@ it('stores initial Solana metadata without storing a second chain representation
 it('uses capability flags across both ecosystems while EVM boundaries exclude Solana', () => {
   const state = useBackendNetworksStore.getState();
   expect(state.getSupportedAssetsChainIds()).toContain(SOLANA_CHAIN_ID);
-  expect(state.filterChainIdsByService(services => services.tokenSearch.enabled)).toContain(SOLANA_CHAIN_ID);
+  expect(state.filterChainIdsByService(services => services.tokenSearch.enabled)).not.toContain(SOLANA_CHAIN_ID);
+  expect(state.getTokenSearchSupportedChainIds()).not.toContain(SOLANA_CHAIN_ID);
   expect(state.getTransactionsSupportedChainIds()).not.toContain(SOLANA_CHAIN_ID);
   expect(state.getSupportedPositionsChainIds()).not.toContain(SOLANA_CHAIN_ID);
   expect(state.getTokenLauncherSupportedChainIds()).not.toContain(SOLANA_CHAIN_ID);
