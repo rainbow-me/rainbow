@@ -88,7 +88,7 @@ beforeEach(() => {
   state.toggle.mockReset();
 });
 it('renders Solana through the shared row with numeric chain ID and balance fallbacks with EVM lookup disabled', () => {
-  const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
+  const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
   expect(row.find(item => item.type === 'Icon')?.props).toMatchObject({ chainId: SOLANA_CHAIN_ID, symbol: 'USDC', icon: balance.iconUrl });
   expect(row.filter(item => item.type === 'LiveText').map(item => item.props.fallback)).toEqual(['USD 2', '0.00%']);
   expect(row.some(item => item.type === 'Text' && item.props.children === '2.00 USDC')).toBe(true);
@@ -96,19 +96,19 @@ it('renders Solana through the shared row with numeric chain ID and balance fall
 });
 it('renders a missing Solana symbol as empty text, like EVM balance formatting', () => {
   state.balances = [{ ...balance, name: undefined, symbol: undefined }];
-  const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
+  const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
   expect(row.find(item => item.type === 'Icon')?.props.symbol).toBe('');
   expect(row.some(item => item.type === 'Text' && item.props.children === '2.00 ')).toBe(true);
 });
 it('selects Solana by its case-sensitive ID through both the checkbox and row', () => {
-  const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState(true) }));
+  const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState(true) }));
   for (const button of row.filter(item => item.type === 'Button')) (button.props.onPress as () => void)();
   expect(state.toggle).toHaveBeenCalledTimes(2);
   expect(state.toggle).toHaveBeenCalledWith(id);
   expect(state.navigate).not.toHaveBeenCalled();
 });
 it('does not send a Solana row tap into the EVM expanded sheet', () => {
-  const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
+  const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
   (row.find(item => item.type === 'Button')?.props.onPress as () => void)();
   expect(state.navigate).not.toHaveBeenCalled();
 });
@@ -130,14 +130,20 @@ it.each([
   ['0.000001234567', '0.00000123 SOL'],
 ])('formats Solana balance %s with the shared EVM formatter', (amount, display) => {
   state.balances = [{ ...balance, amount, decimals: 9, symbol: 'SOL' }];
-  const row = elements(FastBalanceCoinRow({ uniqueId: id, isSolana: true, extendedState: extendedState() }));
+  const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
   expect(row.some(item => item.type === 'Text' && item.props.children === display)).toBe(true);
   expect(state.balances[0].amount).toBe(amount);
 });
 
 it('renders the balance for the current Solana asset ID', () => {
-  state.balances.push({ ...balance, assetId: 'other', uniqueId: 'other' as SolanaAssetId, name: 'Other', symbol: 'OTHER' });
-  const row = elements(FastBalanceCoinRow({ uniqueId: 'other', isSolana: true, extendedState: extendedState() }));
+  state.balances.push({
+    ...balance,
+    assetId: 'other',
+    uniqueId: `other_${SOLANA_CHAIN_ID}` as SolanaAssetId,
+    name: 'Other',
+    symbol: 'OTHER',
+  });
+  const row = elements(FastBalanceCoinRow({ uniqueId: `other_${SOLANA_CHAIN_ID}`, extendedState: extendedState() }));
   expect(row.find(item => item.type === 'Icon')?.props.symbol).toBe('OTHER');
 });
 
