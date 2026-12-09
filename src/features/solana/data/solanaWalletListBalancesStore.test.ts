@@ -17,6 +17,9 @@ import { fetchSolanaBalances } from './fetchSolanaBalances';
 import { useSolanaBalancesStore, type SolanaBalancesData } from './solanaBalancesStore';
 import { useSolanaWalletListBalances } from './solanaWalletListBalancesStore';
 
+vi.mock('@/features/currency/stores/currencyConversionStore', async () => ({
+  useCurrencyConversionStore: (await import('@storesjs/stores')).createBaseStore(() => ({ getCacheEntry: () => null })),
+}));
 vi.mock('@/features/solana/hooks/useIsSolanaEnabled', async () => ({
   useIsSolanaEnabled: (await import('@storesjs/stores')).createBaseStore(() => true),
 }));
