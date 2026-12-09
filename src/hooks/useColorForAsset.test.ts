@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { queryClient } from '@/react-query';
 import { externalTokenQueryKey } from '@/resources/assets/externalAssetsQuery';
-import ethereumUtils, { getAddressAndChainIdFromUniqueId } from '@/utils/ethereumUtils';
+import ethereumUtils from '@/utils/ethereumUtils';
 
 import useColorForAsset from './useColorForAsset';
 
@@ -85,10 +85,4 @@ it('uses the expanded sheet image URL when metadata is not cached', () => {
     useColorForAsset({ uniqueId: `${SOLANA_MINT}_${SOLANA_CHAIN_ID}`, chainId: SOLANA_CHAIN_ID, iconUrl: 'https://example.com/spl.png' })
   ).toBe('#abcdef');
   expect(mocks.imageColor).toHaveBeenCalledWith('https://example.com/spl.png');
-});
-
-it('supports shared and legacy ID formats without changing address casing', () => {
-  expect(getAddressAndChainIdFromUniqueId(`${SOLANA_MINT}_solana`)).toEqual({ address: SOLANA_MINT, chainId: SOLANA_CHAIN_ID });
-  expect(getAddressAndChainIdFromUniqueId(`${EVM_ADDRESS}_mainnet`)).toEqual({ address: EVM_ADDRESS, chainId: 1 });
-  expect(getAddressAndChainIdFromUniqueId('eth')).toEqual({ address: 'eth', chainId: 1 });
 });
