@@ -8,7 +8,7 @@ import { cloneDeep, isEmpty, isString } from 'lodash';
 import { ETHERSCAN_API_KEY } from 'react-native-dotenv';
 import { isAddress } from 'viem';
 
-import { type AddressOrEth } from '@/__swaps__/types/assets';
+import { type AddressOrEth, type SupportedAssetAddress } from '@/__swaps__/types/assets';
 import { getUniqueId } from '@/entities/assetId';
 import { type ParsedAddressAsset } from '@/entities/tokens';
 import { type NewTransaction, type RainbowTransaction } from '@/entities/transactions';
@@ -16,7 +16,7 @@ import { type EthereumAddress } from '@/entities/wallet';
 import { type GasFee, type LegacySelectedGasFee, type SelectedGasFee } from '@/features/gas/types/gas';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type Network } from '@/features/network/types/backendNetworks';
-import { getEvmChainIdByName } from '@/features/network/utils/evmNetwork';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { getOnchainAssetBalance } from '@/handlers/assets';
 import { getProvider, isTestnetChain, toHex } from '@/handlers/web3';
 import { add, fromWei, greaterThan, subtract } from '@/helpers/utilities';
@@ -48,21 +48,21 @@ export const getUniqueIdNetwork = (address: EthereumAddress, network: Network) =
 /**
  * @desc Get the address and chainId from a unique ID
  * @param uniqueId - The unique ID to get the address & (chainId || network) from
- * @returns { address: AddressOrEth; chainId: ChainId }
+ * @returns The asset address and supported chain ID
  */
-export const getAddressAndChainIdFromUniqueId = (uniqueId: string): { address: AddressOrEth; chainId: ChainId } => {
+export const getAddressAndChainIdFromUniqueId = (uniqueId: string): { address: SupportedAssetAddress; chainId: SupportedChainId } => {
   const parts = uniqueId.split('_');
 
   // If the unique ID does not contain '_', it's a mainnet address
   if (parts.length === 1) {
-    return { address: parts[0] as AddressOrEth, chainId: ChainId.mainnet };
+    return { address: parts[0] as SupportedAssetAddress, chainId: ChainId.mainnet };
   }
 
-  const address = parts[0] as AddressOrEth;
+  const address = parts[0] as SupportedAssetAddress;
   const networkOrChainId = parts[1];
   // if the second part is a string, it's probably a network
   if (isNaN(Number(networkOrChainId))) {
-    const chainId = getEvmChainIdByName(networkOrChainId) || ChainId.mainnet; // Default to mainnet if unknown
+    const chainId = useBackendNetworksStore.getState().getChainsIdByName()[networkOrChainId] || ChainId.mainnet; // Default to mainnet if unknown
     return { address, chainId };
   }
 
