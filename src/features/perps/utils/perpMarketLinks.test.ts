@@ -38,7 +38,7 @@ describe('parsePerpMarketLinks', () => {
     expect(parsePerpMarketLinks(response)).toEqual({});
   });
 
-  it('keeps a core market sent with an empty dex', () => {
+  it('keeps a core market (no dex prefix) the gateway returns links for', () => {
     expect(
       parsePerpMarketLinks({ result: { BTC: { market: 'BTC', underlyingAsset: { name: 'Bitcoin', ticker: 'BTC', iconUrl: '' } } } })
     ).toEqual({

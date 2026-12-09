@@ -54,7 +54,12 @@ const SpotTokenCard = memo(function SpotTokenCard({ symbol, token }: { symbol: s
   }, [symbol, token]);
 
   return (
-    <LinkedMarketCard accessibilityLabel={token.name} backgroundColor={ROW_BG} borderColor={ROW_BORDER} onPress={onPress}>
+    <LinkedMarketCard
+      accessibilityLabel={`${i18n.t(i18n.l.perps.spot_trade.title)}, ${token.name}`}
+      backgroundColor={ROW_BG}
+      borderColor={ROW_BORDER}
+      onPress={onPress}
+    >
       <Box alignItems="center" flexDirection="row" gap={12}>
         <RainbowCoinIcon
           chainId={token.chainId}

@@ -35,7 +35,7 @@ const PerpCard = memo(function PerpCard({ market }: { market: PerpMarket }) {
 
   return (
     <LinkedMarketCard
-      accessibilityLabel={market.baseSymbol}
+      accessibilityLabel={`${i18n.t(i18n.l.expanded_state.sections.perp.title)}, ${market.baseSymbol}`}
       backgroundColor={accentColors.surfaceSecondary}
       borderColor={accentColors.borderSecondary}
       onPress={onPress}
