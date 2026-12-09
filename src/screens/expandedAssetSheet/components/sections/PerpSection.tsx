@@ -48,7 +48,8 @@ const PerpIcon = memo(function PerpIcon({ market }: { market: PerpMarket }) {
       >
         <HyperliquidTokenIcon size={ICON_SIZE} symbol={market.symbol} />
       </Box>
-      <Box position="absolute" style={{ left: -4.66, top: -2.66 }}>
+      {/* LeverageBadge bleeds 6pt up, so this puts its top 2.66pt above the ring */}
+      <Box position="absolute" style={{ left: -4.66, top: 3.34 }}>
         <LeverageBadge fill={badgeFill} leverage={market.maxLeverage} />
       </Box>
     </Box>
@@ -103,9 +104,16 @@ export const PerpSection = memo(function PerpSection() {
   const { assetMetadata } = useExpandedAssetSheetContext();
   const symbol = assetMetadata?.asset?.perpMarket?.market;
   const perpsEnabled = useRemoteConfig('perps_enabled').perps_enabled;
-  const market = useHyperliquidMarketsStore(state => (symbol ? state.getMarket(symbol) : undefined));
 
-  if (!perpsEnabled || !market) return null;
+  if (!perpsEnabled || !symbol) return null;
+  return <ListedPerpSection symbol={symbol} />;
+});
+
+/** Subscribing to the markets store fetches every market, so only sheets that can show a Perp card subscribe */
+const ListedPerpSection = memo(function ListedPerpSection({ symbol }: { symbol: string }) {
+  const market = useHyperliquidMarketsStore(state => state.getMarket(symbol));
+
+  if (!market) return null;
 
   return (
     <Box as={Animated.View} entering={ENTERING} layout={LAYOUT_ANIMATION} gap={28}>
