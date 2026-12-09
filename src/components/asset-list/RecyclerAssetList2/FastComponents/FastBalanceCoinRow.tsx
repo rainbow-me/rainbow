@@ -91,10 +91,7 @@ function useBalanceCoinRowAsset(uniqueId: string, nativeCurrency: NativeCurrency
   const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), shallowEqual);
   if (!isSolana) return evmAsset;
   if (!solanaBalance) return undefined;
-  return {
-    ...solanaSheetAsset(solanaBalance, nativeCurrency),
-    balance: { amount: solanaBalance.amount, display: `${solanaBalance.amount} ${solanaBalance.symbol || ''}` },
-  };
+  return solanaSheetAsset(solanaBalance, nativeCurrency);
 }
 
 const MemoizedBalanceCoinRow = React.memo(function BalanceCoinRow({
