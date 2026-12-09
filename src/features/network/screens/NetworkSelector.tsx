@@ -68,12 +68,11 @@ import {
 } from '../stores/networkSwitcherStore';
 import { ChainId } from '../types/backendNetworks';
 import { type SupportedBackendNetwork } from '../types/supportedBackendNetwork';
-import { isEvmChainId } from '../types/supportedChainId';
-import { isEvmNetwork } from '../utils/evmNetwork';
+import { type SupportedChainId } from '../types/supportedChainId';
 
 type RouteParams = RouteProp<RootStackParamList, 'NetworkSelector'>['params'];
 
-type SelectedNetwork = SharedValue<ChainId | undefined>;
+type SelectedNetwork = SharedValue<SupportedChainId | undefined>;
 type NetworkSwitcherProps = RouteParams & {
   editing: SharedValue<boolean>;
   selected: SelectedNetwork;
@@ -396,7 +395,7 @@ function AllNetworksSection({
   );
 }
 
-function NetworkOption({ chainId, selected }: { chainId: ChainId; selected: SelectedNetwork }) {
+function NetworkOption({ chainId, selected }: { chainId: SupportedChainId; selected: SelectedNetwork }) {
   const { isDarkMode } = useColorMode();
   const chainColor = useBackendNetworksStore.getState().getColorsForChainId(chainId, isDarkMode);
   const chainName = useBackendNetworksStore.getState().getChainsLabel()[chainId];
@@ -421,9 +420,9 @@ function Draggable({
   sectionsOffsets,
   isUnpinnedHidden,
 }: PropsWithChildren<{
-  chainId: ChainId;
+  chainId: SupportedChainId;
   dragging: SharedValue<DraggingState | null>;
-  networks: SharedValue<Record<Section.pinned | Section.unpinned, ChainId[]>>;
+  networks: SharedValue<Record<Section.pinned | Section.unpinned, SupportedChainId[]>>;
   sectionsOffsets: SharedValue<Record<Section, { y: number }>>;
   isUnpinnedHidden: SharedValue<boolean>;
 }>) {
@@ -479,7 +478,7 @@ const positionFromIndex = (index: number, offset: { y: number }) => {
 
 type Point = { x: number; y: number };
 type DraggingState = {
-  chainId: ChainId;
+  chainId: SupportedChainId;
   position: Point;
 };
 
@@ -492,7 +491,7 @@ function SectionSeparator({
 }: {
   editing: SharedValue<boolean>;
   expanded: SharedValue<boolean>;
-  networks: SharedValue<Record<Section.pinned | Section.unpinned, ChainId[]>>;
+  networks: SharedValue<Record<Section.pinned | Section.unpinned, SupportedChainId[]>>;
   sectionsOffsets: SharedValue<Record<Section, { y: number }>>;
   showExpandButtonAsNetworkChip: SharedValue<boolean>;
 }) {
@@ -583,7 +582,7 @@ function EmptyUnpinnedPlaceholder({
   sectionsOffsets,
 }: {
   isUnpinnedHidden: SharedValue<boolean>;
-  networks: SharedValue<Record<Section.pinned | Section.unpinned, ChainId[]>>;
+  networks: SharedValue<Record<Section.pinned | Section.unpinned, SupportedChainId[]>>;
   sectionsOffsets: SharedValue<Record<Section, { y: number }>>;
 }) {
   const { isDarkMode } = useColorMode();
@@ -612,11 +611,11 @@ function getInitialNetworksState({
   hasMastheadButton,
 }: {
   fillPinnedSection: boolean | undefined;
-  allowedNetworks?: ChainId[];
+  allowedNetworks?: SupportedChainId[];
   hasMastheadButton: boolean | undefined;
-}): Record<Section.pinned | Section.unpinned, ChainId[]> {
+}): Record<Section.pinned | Section.unpinned, SupportedChainId[]> {
   let initialPinned = networkSwitcherStore.getState().pinnedNetworks;
-  const sortedSupportedChainIds = useBackendNetworksStore.getState().getSortedSupportedChainIds().filter(isEvmChainId);
+  const sortedSupportedChainIds = useBackendNetworksStore.getState().getSortedSupportedChainIds();
   let initialUnpinned = sortedSupportedChainIds.filter(chainId => !initialPinned.includes(chainId));
 
   if (allowedNetworks) {
@@ -653,8 +652,8 @@ function getInitialNetworksState({
 type NetworksGridProps = NetworkSwitcherProps & {
   canSelect: boolean;
   expanded: SharedValue<boolean>;
-  chains: SupportedBackendNetwork<ChainId>[];
-  onSelectNetwork: (chainId: ChainId) => void;
+  chains: SupportedBackendNetwork[];
+  onSelectNetwork: (chainId: SupportedChainId) => void;
 };
 
 function NetworksGrid({
@@ -874,8 +873,8 @@ function NetworksGrid({
 
 type NetworkSearchGridProps = {
   selected: SelectedNetwork;
-  chains: SupportedBackendNetwork<ChainId>[];
-  onSelectNetwork: (chainId: ChainId) => void;
+  chains: SupportedBackendNetwork[];
+  onSelectNetwork: (chainId: SupportedChainId) => void;
 };
 
 const NetworkSearchGrid = memo(function NetworkSearchGrid({ selected, chains, onSelectNetwork }: NetworkSearchGridProps) {
@@ -1015,7 +1014,7 @@ export function NetworkSelector() {
   const searchBarInputRef = useRef<TextInput>(null);
 
   const chains = useMemo(() => {
-    const allSupportedChains = useBackendNetworksStore.getState().getSupportedChains().filter(isEvmNetwork);
+    const allSupportedChains = useBackendNetworksStore.getState().getSupportedChains();
     return allowedNetworks ? allSupportedChains.filter(chain => allowedNetworks.includes(chain.id)) : allSupportedChains;
   }, [allowedNetworks]);
 
@@ -1027,7 +1026,7 @@ export function NetworkSelector() {
   });
 
   const onSelectNetwork = useCallback(
-    (chainId: ChainId) => {
+    (chainId: SupportedChainId) => {
       'worklet';
 
       triggerHaptics('selection');
