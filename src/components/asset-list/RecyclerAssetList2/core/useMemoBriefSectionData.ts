@@ -66,13 +66,13 @@ export default function useMemoBriefSectionData({
     const filterTypes = type ? FILTER_TYPES[type as AssetListType] : [];
     const briefSectionsDataFiltered = sectionsDataToUse
       .filter((data, arrIndex, arr) => {
-        const isCoin = data.type === CellType.COIN || data.type === CellType.SOLANA_COIN;
+        const isCoin = data.type === CellType.COIN;
         const previousType = arr[arrIndex - 1]?.type;
         if (filterTypes && filterTypes.length !== 0 && !filterTypes.includes(data.type)) {
           return false;
         }
 
-        if ((previousType === CellType.COIN || previousType === CellType.SOLANA_COIN) && data.type !== CellType.COIN_DIVIDER && !isCoin) {
+        if (previousType === CellType.COIN && data.type !== CellType.COIN_DIVIDER && !isCoin) {
           afterCoins = true;
         }
         if (afterCoins && isCoinListEdited) {
