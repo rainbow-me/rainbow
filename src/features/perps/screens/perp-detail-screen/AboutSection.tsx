@@ -5,12 +5,14 @@ import FastImage from 'react-native-fast-image';
 
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { Box, Text, TextIcon, useColorMode } from '@/design-system';
+import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
 import { opacity } from '@/design-system/utils/opacity';
 import { formatUsd } from '@/features/currency/utils/formatUsd';
 import { HyperliquidLogo } from '@/features/perps/components/HyperliquidLogo';
 import { HYPERLIQUID_COLORS, PERPS_BACKGROUND_DARK, PERPS_BACKGROUND_LIGHT } from '@/features/perps/constants';
 import { usePerpsAccentColorContext } from '@/features/perps/context/PerpsAccentColorContext';
 import { useHyperliquidDexStore } from '@/features/perps/stores/hyperliquidDexStore';
+import { useHyperliquidMarketsStore } from '@/features/perps/stores/hyperliquidMarketsStore';
 import { usePerpAnnotationsStore } from '@/features/perps/stores/perpAnnotationsStore';
 import { usePerpMarketLinksStore } from '@/features/perps/stores/perpMarketLinksStore';
 import { type PerpMarket } from '@/features/perps/types';
@@ -24,8 +26,8 @@ import Routes from '@/navigation/routesNames';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { getSolidColorEquivalent } from '@/worklets/colors';
 
-export const ROW_BG = opacity(HYPERLIQUID_COLORS.green, 0.03);
-export const ROW_BORDER = opacity(HYPERLIQUID_COLORS.green, 0.02);
+const ROW_BG = opacity(HYPERLIQUID_COLORS.green, 0.03);
+const ROW_BORDER = opacity(HYPERLIQUID_COLORS.green, 0.02);
 
 const BOX_BG_DARK = getSolidColorEquivalent({ background: PERPS_BACKGROUND_DARK, foreground: HYPERLIQUID_COLORS.green, opacity: 0.03 });
 const BOX_BG_LIGHT = getSolidColorEquivalent({ background: PERPS_BACKGROUND_LIGHT, foreground: HYPERLIQUID_COLORS.green, opacity: 0.03 });
@@ -146,6 +148,8 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
   const displayName = usePerpAnnotationsStore(state => state.getAnnotation()?.displayName);
   const underlyingAsset = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.underlyingAsset);
   const { accentColors } = usePerpsAccentColorContext();
+  const { isDarkMode } = useColorMode();
+  const marketColor = useHyperliquidMarketsStore(state => getHighContrastColor(state.getColor(market.symbol), isDarkMode));
   const volume = useMemo(() => formatUsd(market.volume['24h'], { useCompactNotation: true, decimals: 2 }), [market.volume]);
   const openInterest = useMemo(
     () => formatUsd(multiply(market.openInterest, market.price), { useCompactNotation: true, decimals: 2 }),
@@ -168,9 +172,9 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
         infoText: perpInfoText,
         tokenName,
         icon: { type: 'perp', symbol: market.symbol },
-        accentColor: accentColors.opacity100,
+        accentColor: marketColor ?? accentColors.opacity100,
       });
-  }, [accentColors.opacity100, market.symbol, perpInfoText, tokenName]);
+  }, [accentColors.opacity100, market.symbol, marketColor, perpInfoText, tokenName]);
 
   const rows: AboutRow[] = [
     { key: 'asset_type', icon: '􀬎', label: i18n.t(i18n.l.perps.about.asset_type), value: <AssetTypeValue onInfoPress={openPerpInfo} /> },
@@ -184,7 +188,7 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
               <LogoValue
                 logo={
                   underlyingAsset.iconUrl ? (
-                    <FastImage source={{ uri: underlyingAsset.iconUrl }} style={{ width: LOGO_SIZE, height: LOGO_SIZE, borderRadius: 4 }} />
+                    <FastImage source={{ uri: underlyingAsset.iconUrl }} style={{ width: LOGO_SIZE, height: LOGO_SIZE, borderRadius: 5 }} />
                   ) : null
                 }
                 name={underlyingAsset.name}

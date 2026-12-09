@@ -5,17 +5,11 @@ import Animated, { FadeIn, useSharedValue } from 'react-native-reanimated';
 import { analytics } from '@/analytics';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import { CollapsibleSectionBase } from '@/components/collapsible/CollapsibleSectionBase';
-import { LiveTokenText } from '@/components/live-token-text/LiveTokenText';
-import { useLiveTokenSharedValue } from '@/components/live-token-text/useLiveTokenValue';
-import { Box, Separator, Text } from '@/design-system';
+import { Box, Separator, useColorMode, useForegroundColor } from '@/design-system';
 import { getUniqueId } from '@/entities/assetId';
 import { formatCurrency } from '@/features/currency/utils/formatCurrency';
-import { MarketPriceChange } from '@/features/discover/components/markets/cards/MarketPriceChange';
-import { usePriceChangeColors } from '@/features/market/ui/hooks/usePriceChangeColors';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { LinkedMarketCard } from '@/features/perps/components/LinkedMarketCard';
-import { usePerpsAccentColorContext } from '@/features/perps/context/PerpsAccentColorContext';
-import { ROW_BG, ROW_BORDER } from '@/features/perps/screens/perp-detail-screen/AboutSection';
 import { usePerpMarketLinksStore } from '@/features/perps/stores/perpMarketLinksStore';
 import { type PerpMarket } from '@/features/perps/types';
 import { type PerpMarketLinks } from '@/features/perps/utils/perpMarketLinks';
@@ -24,23 +18,27 @@ import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { useExternalToken, type FormattedExternalAsset } from '@/resources/assets/externalAssetsQuery';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
-import { select24hChange } from '@/state/liveTokens/selectors';
 
 const ENTERING = FadeIn.duration(160);
+const CARD_BG_DARK = 'rgba(255, 255, 255, 0.03)';
+const CARD_BG_LIGHT = 'rgba(9, 17, 31, 0.03)';
 
 type SpotToken = NonNullable<PerpMarketLinks['spotToken']>;
 
-const SpotTokenCard = memo(function SpotTokenCard({ symbol, token }: { symbol: string; token: FormattedExternalAsset }) {
+const SpotTokenCard = memo(function SpotTokenCard({
+  name,
+  symbol,
+  token,
+}: {
+  name: string;
+  symbol: string;
+  token: FormattedExternalAsset;
+}) {
+  const { isDarkMode } = useColorMode();
   const currency = userAssetsStoreManager(state => state.currency);
-  const priceChangeColors = usePriceChangeColors();
-  const tokenId = getUniqueId(token.address, token.chainId);
+  const borderColor = useForegroundColor('separatorTertiary');
+  const chevronColor = useForegroundColor('labelQuaternary');
   const formatPrice = useCallback((price: string) => formatCurrency(price, { currency }), [currency]);
-  const priceChange = useLiveTokenSharedValue({
-    tokenId,
-    selector: select24hChange,
-    fallback: String(token.price?.relativeChange24h ?? 0),
-    fallbackUpdatedAt: 0,
-  });
 
   const onPress = useCallback(() => {
     analytics.track(analytics.event.linkedMarketCardPressed, {
@@ -55,12 +53,12 @@ const SpotTokenCard = memo(function SpotTokenCard({ symbol, token }: { symbol: s
 
   return (
     <LinkedMarketCard
-      accessibilityLabel={`${i18n.t(i18n.l.perps.spot_trade.title)}, ${token.name}`}
-      backgroundColor={ROW_BG}
-      borderColor={ROW_BORDER}
-      onPress={onPress}
-    >
-      <Box alignItems="center" flexDirection="row" gap={12}>
+      accessibilityLabel={`${i18n.t(i18n.l.perps.spot_trade.title)}, ${name}`}
+      backgroundColor={isDarkMode ? CARD_BG_DARK : CARD_BG_LIGHT}
+      borderColor={borderColor}
+      change={{ fallback: String(token.price?.relativeChange24h ?? 0) }}
+      chevronColor={chevronColor}
+      icon={
         <RainbowCoinIcon
           chainId={token.chainId}
           color={token.colors?.primary}
@@ -69,40 +67,25 @@ const SpotTokenCard = memo(function SpotTokenCard({ symbol, token }: { symbol: s
           size={44}
           symbol={token.symbol}
         />
-        <Box flexShrink={1} gap={12}>
-          <Text color="label" numberOfLines={1} size="17pt" weight="bold">
-            {token.name}
-          </Text>
-          <Box alignItems="center" flexDirection="row" gap={8}>
-            <LiveTokenText
-              color="labelTertiary"
-              fallback={formatPrice(String(token.price?.value ?? 0))}
-              fallbackUpdatedAt={0}
-              format={formatPrice}
-              numberOfLines={1}
-              size="15pt"
-              tokenId={tokenId}
-              weight="semibold"
-            />
-            <Box alignItems="center" flexDirection="row" gap={2}>
-              <MarketPriceChange
-                arrowHeight={8}
-                arrowSize="icon 11px"
-                arrowWidth={12}
-                priceChange={priceChange}
-                priceChangeColors={priceChangeColors}
-                textSize="15pt"
-              />
-            </Box>
-          </Box>
-        </Box>
-      </Box>
-    </LinkedMarketCard>
+      }
+      name={name}
+      onPress={onPress}
+      price={{ fallback: formatPrice(String(token.price?.value ?? 0)), format: formatPrice }}
+      tokenId={getUniqueId(token.address, token.chainId)}
+    />
   );
 });
 
-const SpotTradeContent = memo(function SpotTradeContent({ symbol, spotToken }: { symbol: string; spotToken: SpotToken }) {
-  const colors = usePerpsAccentColorContext();
+const SpotTradeContent = memo(function SpotTradeContent({
+  symbol,
+  spotToken,
+  underlyingName,
+}: {
+  symbol: string;
+  spotToken: SpotToken;
+  underlyingName: string | undefined;
+}) {
+  const iconColor = useForegroundColor('labelTertiary');
   const currency = userAssetsStoreManager(state => state.currency);
   const expanded = useSharedValue(true);
   const { data: token } = useExternalToken({ address: spotToken.address, chainId: spotToken.chainId, currency });
@@ -119,10 +102,10 @@ const SpotTradeContent = memo(function SpotTradeContent({ symbol, spotToken }: {
       <Box gap={28}>
         <Separator color="separatorTertiary" direction="horizontal" thickness={1} />
         <CollapsibleSectionBase
-          content={<SpotTokenCard symbol={symbol} token={token} />}
+          content={<SpotTokenCard name={underlyingName || token.name} symbol={symbol} token={token} />}
           expanded={expanded}
           icon="􀀂"
-          iconColor={colors.accentColors.opacity100}
+          iconColor={iconColor}
           onToggle={onToggle}
           primaryText={i18n.t(i18n.l.perps.spot_trade.title)}
         />
@@ -134,9 +117,10 @@ const SpotTradeContent = memo(function SpotTradeContent({ symbol, spotToken }: {
 /** The token the backend links the market to, when the app supports its chain */
 export const SpotTradeSection = memo(function SpotTradeSection({ market }: { market: PerpMarket }) {
   const spotToken = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.spotToken);
+  const underlyingName = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.underlyingAsset?.name);
   const isSupportedChain = useBackendNetworksStore(state => !!spotToken && state.getSupportedChainIds().includes(spotToken.chainId));
 
   if (!spotToken || !isSupportedChain) return null;
 
-  return <SpotTradeContent spotToken={spotToken} symbol={market.symbol} />;
+  return <SpotTradeContent spotToken={spotToken} symbol={market.symbol} underlyingName={underlyingName} />;
 });
