@@ -7,6 +7,7 @@ import { ChainId } from '@/features/network/types/backendNetworks';
 import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { time } from '@/framework/core/utils/time';
 import { isNativeAsset } from '@/handlers/assets';
+import { compareAssetsByNativeBalance } from '@/helpers/compareAssetsByNativeBalance';
 import { add, convertAmountToBalanceDisplay, convertRawAmountToDecimalFormat, greaterThan } from '@/helpers/utilities';
 import { logger, RainbowError } from '@/logger';
 import { isStaging } from '@/resources/addys/client';
@@ -121,7 +122,7 @@ export function setUserAssets({
   }
 
   for (const asset of userAssets) allAssets.push(transformUserAssetToParsedSearchAsset(asset));
-  allAssets.sort((a, b) => (Number(b.native.balance.amount) || 0) - (Number(a.native.balance.amount) || 0));
+  allAssets.sort(compareAssetsByNativeBalance);
 
   const parsedAssets = new Map<UniqueId, ParsedSearchAsset>();
   for (const asset of allAssets) parsedAssets.set(asset.uniqueId, asset);
