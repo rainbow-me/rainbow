@@ -111,6 +111,18 @@ export function replace<RouteName extends Route>(...args: NavigateArgs<RouteName
   dispatchAction(StackActions.replace(routeName, params), routeName, params);
 }
 
+/**
+ * Closes the current screen and replaces the screen beneath it in one transition, so back skips both.
+ */
+export function replaceBeneath<RouteName extends Route>(...args: NavigateArgs<RouteName>): void {
+  const [routeName, params] = args;
+  const state = navigationRef?.isReady() ? getFocusedNavigatorState(navigationRef.getRootState()) : undefined;
+  if (!state || state.index < 1) return;
+  const index = state.index - 1;
+  const routes = [...state.routes.slice(0, index), { name: routeName, params }];
+  dispatchAction({ ...CommonActions.reset({ ...state, index, routes }), target: state.key }, routeName, params);
+}
+
 // ============ Active Route Helpers =========================================== //
 
 /**
@@ -178,6 +190,14 @@ function assertRoute(route: Route | string): asserts route is Route {
   if (!ROUTES_SET.has(route as Route)) {
     throw new Error(`[assertRoute] Invalid route: ${route}`);
   }
+}
+
+/**
+ * The innermost navigator on the focused path: the root stack on iOS, a nested sheet navigator on Android.
+ */
+function getFocusedNavigatorState(state: NavigationState): NavigationState {
+  const nested = state.routes[state.index]?.state;
+  return nested ? getFocusedNavigatorState(nested as NavigationState) : state;
 }
 
 /**
@@ -269,6 +289,7 @@ export default {
   goBack,
   handleAction: navigate,
   replace,
+  replaceBeneath,
   setParams,
   setNavigationRef,
 } as const;

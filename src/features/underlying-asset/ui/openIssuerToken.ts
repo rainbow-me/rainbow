@@ -9,7 +9,7 @@ import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 type TokenKey = { address: string; chainId: ChainId };
 
 /**
- * Opens `token`'s sheet in place of the Underlying Asset sheet, so back returns to the sheet it was opened from.
+ * Closes the Underlying Asset sheet and swaps the token sheet beneath it for `token`'s.
  * The token is fetched first because the sheet hands its route asset (decimals included) to swaps.
  */
 export async function openIssuerToken(token: TokenKey, viewedToken: TokenKey): Promise<void> {
@@ -24,7 +24,7 @@ export async function openIssuerToken(token: TokenKey, viewedToken: TokenKey): P
       staleTime: EXTERNAL_TOKEN_STALE_TIME,
     });
     if (!asset || Navigation.getActiveRouteName() !== Routes.UNDERLYING_ASSET_SHEET) return;
-    Navigation.replace(Routes.EXPANDED_ASSET_SHEET_V2, { address: token.address, chainId: token.chainId, asset });
+    Navigation.replaceBeneath(Routes.EXPANDED_ASSET_SHEET_V2, { address: token.address, chainId: token.chainId, asset });
   } catch (error) {
     logger.error(new RainbowError('[openIssuerToken] Failed to fetch the issuer token', error), token);
   }

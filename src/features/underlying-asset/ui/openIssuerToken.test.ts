@@ -9,7 +9,7 @@ import { queryClient } from '@/react-query';
 import { openIssuerToken } from './openIssuerToken';
 
 vi.mock('@/navigation/Navigation', () => ({
-  default: { getActiveRouteName: vi.fn(), goBack: vi.fn(), replace: vi.fn() },
+  default: { getActiveRouteName: vi.fn(), goBack: vi.fn(), replaceBeneath: vi.fn() },
 }));
 vi.mock('@/react-query', () => ({ queryClient: { fetchQuery: vi.fn() } }));
 vi.mock('@/resources/assets/externalAssetsQuery', () => ({
@@ -39,12 +39,12 @@ describe('openIssuerToken', () => {
     expect(queryClient.fetchQuery).not.toHaveBeenCalled();
   });
 
-  it('replaces the panel with the fetched token', async () => {
+  it('swaps the token sheet beneath the panel for the fetched token', async () => {
     vi.mocked(queryClient.fetchQuery).mockResolvedValue(asset);
 
     await openIssuerToken(issuerToken, viewedToken);
 
-    expect(Navigation.replace).toHaveBeenCalledWith(Routes.EXPANDED_ASSET_SHEET_V2, { ...issuerToken, asset });
+    expect(Navigation.replaceBeneath).toHaveBeenCalledWith(Routes.EXPANDED_ASSET_SHEET_V2, { ...issuerToken, asset });
   });
 
   it('does not navigate when the user left the panel during the fetch', async () => {
@@ -55,7 +55,7 @@ describe('openIssuerToken', () => {
 
     await openIssuerToken(issuerToken, viewedToken);
 
-    expect(Navigation.replace).not.toHaveBeenCalled();
+    expect(Navigation.replaceBeneath).not.toHaveBeenCalled();
   });
 
   it('logs and stays put when the fetch fails or finds no token', async () => {
@@ -65,6 +65,6 @@ describe('openIssuerToken', () => {
     await openIssuerToken(issuerToken, viewedToken);
 
     expect(logger.error).toHaveBeenCalledOnce();
-    expect(Navigation.replace).not.toHaveBeenCalled();
+    expect(Navigation.replaceBeneath).not.toHaveBeenCalled();
   });
 });
