@@ -10,14 +10,13 @@ Depends on wallet enablement only. No preview SDK, relay configuration, or swap 
 2. `solanaBalancesStore.ts` gates requests, maps selection and currency, and suppresses stale account data; read its store tests.
 3. `buildWalletSections.tsx` and the section/balance/refresh hooks append Solana data to existing wallet behavior. `buildWalletSections.solana.test.ts` covers section assembly.
 4. `FastBalanceCoinRow` shares presentation and selection controls between EVM and Solana. Separate per-asset subscriptions feed the shared content; EVM still uses `useAccountAsset`. `RainbowCoinIcon` and `ChainImage` recognize the backend numeric Solana ID and preserve the bundled badge. Solana icons use the same image proxy and error fallback as EVM icons.
-5. Check the two original DES-190 PNGs and constants against https://linear.app/rainbow/issue/DES-190/design-assets-for-solana-blockchain-support. Bundling is temporary until the network registry supports Solana.
+5. Check the bundled DES-190 badge PNG and constants against https://linear.app/rainbow/issue/DES-190/design-assets-for-solana-blockchain-support. Bundling is temporary until the network registry supports Solana.
 
 Manual checks: switch enabled accounts/currencies, pull to refresh, toggle the flag off, compare EVM totals/rows, and inspect light/dark badges. Not run during this reorganization. Solana holdings use the existing combined value ordering, currency threshold, five-row limit, Small Balances total, and expand/collapse behavior. Enter Edit and select, pin/unpin, and hide/unhide Solana alone and mixed with EVM tokens. Verify preferences survive an account switch and restart, and that hidden tokens reappear in Edit. Solana normal taps remain inactive until expanded-sheet support is added.
 
 ## Changed-file inventory
 
 - `src/assets/networks/solana/badge@3x.png`
-- `src/assets/networks/solana/icon@3x.png`
 - `src/features/network/components/ChainImage.test.tsx`
 - `src/features/network/components/ChainImage.tsx`
 - `src/features/solana/constants/networkAssets.ts`
@@ -38,7 +37,7 @@ This guide and its listed implementation/configuration/test files define this la
 
 ## Current-develop compatibility
 
-The newer HTTP client forwards cancellation through its own signal; tests now verify cancellation behavior rather than signal identity. Stores 0.13 rebuilds unlocked derived dependencies; the balances view has unconditional dependencies, so it locks them to retain the query subscription and avoid immediate refetch on failed refresh. The regression checks preserved data and one new request per forced refresh.
+The newer HTTP client forwards cancellation through its own signal; tests now verify cancellation behavior rather than signal identity. The regression checks preserved data and one new request per forced refresh. `useSolanaWalletBalances` currently uses unlocked dependencies; the derived list locks its dependencies and uses deep equality to retain unchanged list projections.
 
 Validation: 25 focused tests, TypeScript and dependency checks passed. Native rendering checks remain pending.
 
@@ -46,7 +45,7 @@ Balance requests use the shared Solana feature gate regardless of store installa
 
 Solana loading participates in the existing wallet asset-list skeleton behavior. There is no Solana-specific loading/error text row. Fetch and parsing errors are logged and return null, matching EVM. These failures preserve matching cached balances, count as successful queries for freshness, and do not trigger query retries; pull-to-refresh can force another request.
 
-Solana recycler items carry asset IDs, matching the EVM row contract. The query transform indexes each fetched response as a `balances` map keyed by case-sensitive `uniqueId`, alongside an `orderedBalances` list of IDs and values for placement. Rows use map lookups. A derived store exposes the ordered list and preserves its array reference when those fields are equal. Like EVM, `setData` retains both structures in persisted asset state, keyed by address and gated by the current currency. The list reads that stored array directly; memoized rows subscribe to their own flat balance record with shallow equality and receive currency from the existing recycler state. Equal values in fresh responses do not invalidate unrelated row subscriptions.
+Solana recycler items carry asset IDs, matching the EVM row contract. The query transform indexes each fetched response as a `balances` map keyed by case-sensitive `uniqueId`. `setData` persists these snapshots by address and currency; rows use map lookups. A derived store projects `uniqueId` and `native` for list placement and preserves its array reference with deep equality. Memoized rows subscribe to their own nested balance record with deep equality and receive currency from the existing recycler state. Equal values in fresh responses do not invalidate unrelated row subscriptions.
 
 ## Shared row and editing
 
@@ -56,7 +55,7 @@ The shared row reads Solana metadata/prices from the balances store and uses the
 
 Pin and hidden preferences reuse the existing per-EVM-account storage for the combined account. Hidden preferences use `UniqueId` again: the existing EVM ID unioned with `SolanaAssetId` (`${SolanaAddress}_1399811149`). The persisted string-array format is unchanged. Pin/hidden preferences use only the current address-chain IDs. No compatibility conversion is needed: nobody saved Solana preferences on previous builds. Solana addresses retain base58 casing, while EVM pin normalization stays unchanged. The user-assets store still fetches and values EVM holdings only; its hidden-balance subtotal remains EVM-only, matching the existing EVM wallet-switcher balance source.
 
-Additional review files: `FastBalanceCoinRow.tsx` and tests, `FastFallbackCoinIconImage.tsx` and tests, `RainbowCoinIcon.tsx`, `core/chainId.ts`, `useCoinListEditOptions.ts` and tests, and `state/assets/{types,persistence,createUserAssetsStore,utils}.ts` with the persistence regression test. `SolanaBalanceRow` and its bespoke layout have been removed.
+Additional review files: `FastBalanceCoinRow.tsx` and tests, `RainbowCoinIcon.tsx`, `core/chainId.ts`, `useCoinListEditOptions.ts` and tests, and `state/assets/utils.ts`. `SolanaBalanceRow` and its bespoke layout have been removed.
 
 Earlier shared-row validation: 99 tests across 12 files passed, including mixed-network editing, case-preserving persistence, icon fallback, recycler filtering, and EVM navigation. TypeScript, JavaScript type-baseline, and dependency checks passed. Native visual/gesture checks and expanded-sheet/backend request verification were not run.
 
@@ -86,7 +85,7 @@ On November 24, 2026, fresh balances returned SOL and BONK icon URLs hosted by `
 
 Solana matches the EVM user-assets store configuration: `staleTime: time.minutes(1)` and no explicit `cacheTime` (the installed stores library defaults to seven days). Forced refreshes still use `staleTime: 0`.
 
-Like EVM, Solana uses `setData` to retain processed balances separately from the expiring query cache. `balancesByAddressAndCurrency` holds the latest indexed balances, ordered list, total and currency for each `${address}-${currency}` key. Switching back to a fresh query restores its matching snapshot without refetching or hiding balances. The standard store persistence writes this state to MMKV under `solanaBalances`, version 1; the stores library's built-in serializer restores nested Maps. Query bookkeeping is handled by the query store itself. No key material is included.
+Like EVM, Solana uses `setData` to retain processed balances separately from the expiring query cache. `balancesByAddressAndCurrency` holds the latest indexed balances, address and currency for each `${address}-${currency}` key. The list projection and visible subtotal are derived from those balances, rather than stored separately. Switching back to a fresh query restores its matching snapshot without refetching or hiding balances. The standard store persistence writes this state to MMKV under `solanaBalances`, version 1; the stores library's built-in serializer restores nested Maps. Query bookkeeping is handled by the query store itself. No key material is included.
 
 After restarting, saved balances are available immediately while the store refreshes. A failed refresh preserves them, even after query-cache expiry. The selected account mapping, currency and feature flag still gate display; a successful response replaces the saved balances, including an empty response. The existing EVM storage and fetch paths are unchanged.
 
