@@ -161,6 +161,8 @@ it('opens from the holding immediately and keeps native SOL identity when metada
   render();
   expect(current.accountAsset?.balance?.amount).toBe('0.123456789');
   expect(current.basicAsset.price.value).toBe(100);
+  expect(current.basicAsset.price.relativeChange24h).toBe(0);
+  expect(current.accountAsset?.native?.change).toBe('0');
   await settle();
   expect(current.basicAsset.price.value).toBe(110);
   expect(current.basicAsset.isNativeAsset).toBe(true);
@@ -250,5 +252,7 @@ it('keeps matching cached metadata after failed refreshes and replaces it on suc
   await settle();
   expect(current.assetMetadata).toBeNull();
   expect(current.basicAsset.price.value).toBe(100);
+  expect(current.basicAsset.price.relativeChange24h).toBe(0);
+  expect(current.accountAsset?.native?.change).toBe('0');
   expect(current.isOwnedAsset).toBe(true);
 });

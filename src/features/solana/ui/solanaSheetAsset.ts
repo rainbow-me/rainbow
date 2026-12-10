@@ -19,14 +19,14 @@ export function solanaSheetAsset(balance: SolanaBalance, currency: NativeCurrenc
     decimals: balance.decimals,
     icon_url: balance.iconUrl,
     balance: balance.balance,
-    price: { value: balance.price, relative_change_24h: balance.relativeChange24h },
+    price: { value: balance.price, relative_change_24h: balance.relativeChange24h ?? 0 },
     native: {
       balance: balance.native.balance,
       price:
         balance.price === undefined
           ? undefined
           : { amount: String(balance.price), display: convertAmountToNativeDisplay(balance.price, currency) },
-      change: balance.relativeChange24h?.toString(),
+      change: String(balance.relativeChange24h ?? 0),
     },
   };
 }
