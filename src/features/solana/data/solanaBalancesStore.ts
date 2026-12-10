@@ -1,4 +1,4 @@
-import { createDerivedStore, createQueryStore } from '@storesjs/stores';
+import { createDerivedStore, createQueryStore, shallowEqual } from '@storesjs/stores';
 
 import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { type SolanaAddress } from '@/features/solana/core/address';
@@ -65,7 +65,6 @@ export const useSolanaBalancesStore = createQueryStore<
           balancesByAddressAndCurrency: { ...state.balancesByAddressAndCurrency, [`${data.address}-${data.currency}`]: data },
         }));
     },
-    keepPreviousData: true,
     staleTime: time.minutes(1),
   },
   () => ({ balancesByAddressAndCurrency: {} }),
@@ -76,15 +75,17 @@ export const useSolanaBalancesStore = createQueryStore<
   }
 );
 
-export const useSolanaWalletBalances = createDerivedStore($ => {
-  const solanaAddress = $(useSolanaBalancesAddress);
-  const currency = $(userAssetsStoreManager).currency;
-  const data = $(useSolanaBalancesStore, state =>
-    solanaAddress ? state.balancesByAddressAndCurrency[`${solanaAddress}-${currency}`] : undefined
-  );
-  const isInitialLoad = $(useSolanaBalancesStore, state => state.getStatus('isInitialLoad'));
-  return { data, isLoading: !!solanaAddress && data === undefined && isInitialLoad, currency };
-});
+export const useSolanaWalletBalances = createDerivedStore(
+  $ => {
+    const solanaAddress = $(useSolanaBalancesAddress);
+    const currency = $(userAssetsStoreManager, state => state.currency);
+    const balancesByAddressAndCurrency = $(useSolanaBalancesStore, state => state.balancesByAddressAndCurrency);
+    const isInitialLoad = $(useSolanaBalancesStore, state => state.getStatus('isInitialLoad'));
+    const data = solanaAddress ? balancesByAddressAndCurrency[`${solanaAddress}-${currency}`] : undefined;
+    return { data, isLoading: !!solanaAddress && data === undefined && isInitialLoad, currency };
+  },
+  { equalityFn: shallowEqual, lockDependencies: true }
+);
 
 export const useSolanaBalanceList = createDerivedStore<Pick<SolanaBalance, 'uniqueId' | 'native'>[]>(
   $ => {
