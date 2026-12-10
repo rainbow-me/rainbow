@@ -18,6 +18,7 @@ import { RPC_PROXY_API_KEY, RPC_PROXY_BASE_URL } from '@/env';
 import { resolveNameOrAddress } from '@/features/address/data/resolveAddress';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { chainAnvil, ChainId } from '@/features/network/types/backendNetworks';
+import { getEvmNetwork } from '@/features/network/utils/evmNetwork';
 import { NftTokenType } from '@/graphql/__generated__/arc';
 import { isNativeAsset } from '@/handlers/assets';
 import {
@@ -122,7 +123,7 @@ export const getBatchedProvider = ({ chainId = ChainId.mainnet }: { chainId?: nu
   }
 
   const cachedProvider = chainsBatchProviders.get(chainId);
-  const providerUrl = useBackendNetworksStore.getState().getDefaultChains()[chainId]?.rpcUrls?.default?.http?.[0];
+  const providerUrl = getEvmNetwork(chainId)?.rpcUrls.default.http[0];
 
   if (cachedProvider && cachedProvider?.connection.url === providerUrl) {
     return cachedProvider;
@@ -143,7 +144,7 @@ export const getProvider = ({ chainId = ChainId.mainnet }: { chainId?: number })
 
   const cachedProvider = chainsProviders.get(chainId);
 
-  const providerUrl = useBackendNetworksStore.getState().getDefaultChains()[chainId]?.rpcUrls?.default?.http?.[0];
+  const providerUrl = getEvmNetwork(chainId)?.rpcUrls.default.http[0];
 
   if (cachedProvider && cachedProvider?.connection.url === providerUrl) {
     return cachedProvider;

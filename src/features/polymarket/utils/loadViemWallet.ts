@@ -6,6 +6,7 @@ import { LedgerSigner } from '@/features/hardware-wallet/utils/LedgerSigner';
 import * as kc from '@/features/local-auth/keychain';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { getViemChain } from '@/features/network/utils/evmNetwork';
 import { isHardwareWalletKey } from '@/features/wallet/core/hardwareWalletKey';
 import { getHdPath, WalletLibraryType } from '@/features/wallet/core/walletLibrary';
 import { loadPrivateKey } from '@/features/wallet/data/walletKeychain';
@@ -37,7 +38,7 @@ export async function loadViemWallet(address: Hex, provider: Provider) {
   }
 
   const account = privateKeyToAccount(privateKey as Hex);
-  const chain = useBackendNetworksStore.getState().getDefaultChains()[ChainId.polygon];
+  const chain = getViemChain(ChainId.polygon);
 
   return createWalletClient({
     account,

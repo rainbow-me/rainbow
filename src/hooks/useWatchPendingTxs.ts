@@ -135,7 +135,7 @@ async function reconcileTransactionHistory({
       queryKey: consolidatedTransactionsQueryKey({
         address,
         currency,
-        chainIds: backendNetworksActions.getSupportedMainnetChainIds(),
+        chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
       }),
       type: 'all',
     });
@@ -216,7 +216,7 @@ function readHistoryPages(address: Address, currency: SupportedCurrencyKey): Tra
     consolidatedTransactionsQueryKey({
       address,
       currency,
-      chainIds: backendNetworksActions.getSupportedMainnetChainIds(),
+      chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
     })
   );
 
