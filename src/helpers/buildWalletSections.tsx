@@ -454,7 +454,7 @@ const withBriefBalanceSection = (
     : sortedAssets;
   const { briefAssets } = buildBriefCoinsList(assets, nativeCurrency, isCoinListEdited, pinnedCoins, hiddenAssets);
 
-  const hasTokens = briefAssets?.length || solanaBalances.length;
+  const hasTokens = briefAssets?.length;
   const hasNFTs = (collections?.size ?? 0) > 0;
   const hasNFTsOnly = !hasTokens && hasNFTs;
 
