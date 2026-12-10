@@ -3,8 +3,6 @@ import { type createBaseStore } from '@storesjs/stores';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
-import { useCurrencyConversionStore } from '@/features/currency/stores/currencyConversionStore';
-import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { type SolanaBalance, type SolanaBalances } from '@/features/solana/core/balances';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { solanaAccountId, useAccountMetadataStore } from '@/features/wallet/data/stores/accountMetadataStore';
@@ -26,22 +24,10 @@ import {
 } from './solanaBalancesStore';
 import { useSolanaWalletBalance } from './solanaWalletBalanceStore';
 
-const controls = vi.hoisted(() => ({ storeInstall: false, fetchRate: vi.fn() }));
+const controls = vi.hoisted(() => ({ storeInstall: false }));
 vi.mock('@/state/assets/userAssets', async () => {
   const { createBaseStore } = await import('@storesjs/stores');
   return { useUserAssetsStore: createBaseStore(() => ({ hiddenAssets: new Set<string>() })) };
-});
-vi.mock('@/features/currency/stores/currencyConversionStore', async () => {
-  const { createQueryStore } = await import('@storesjs/stores');
-  const { userAssetsStoreManager } = await import('@/state/assets/userAssetsStoreManager');
-  return {
-    useCurrencyConversionStore: createQueryStore<{ usdToNativeCurrencyConversionRate: number }, { toCurrency: SupportedCurrencyKey }>({
-      params: { toCurrency: $ => $(userAssetsStoreManager, state => state.currency) },
-      fetcher: controls.fetchRate,
-      cacheTime: 86_400_000,
-      staleTime: 600_000,
-    }),
-  };
 });
 vi.mock('@/env', () => ({
   IS_DEV: false,
@@ -86,8 +72,6 @@ let unsubscribe: () => void;
 
 beforeEach(() => {
   controls.storeInstall = false;
-  controls.fetchRate.mockReset().mockResolvedValue({ usdToNativeCurrencyConversionRate: 0.9 });
-  useCurrencyConversionStore.setState({ queryCache: {}, lastFetchedAt: null });
   useUserAssetsStore.setState({ hiddenAssets: new Set() });
   flags.setState(true, true);
   userAssetsStoreManager.setState({ currency: 'USD' });
@@ -107,7 +91,6 @@ beforeEach(() => {
   vi.mocked(fetchSolanaBalances).mockReset().mockResolvedValue(data);
   useSolanaBalancesStore.setState({
     balancesByAddressAndCurrency: {},
-    lastSuccessfulCurrencyByAddress: {},
     queryCache: {},
     lastFetchedAt: null,
   });
@@ -172,7 +155,6 @@ describe('isolated Solana balances lifecycle', () => {
     vi.mocked(fetchSolanaBalances).mockReturnValue(pending);
     useSolanaBalancesStore.setState({
       balancesByAddressAndCurrency: {},
-      lastSuccessfulCurrencyByAddress: {},
       queryCache: {},
       lastFetchedAt: null,
     });
@@ -436,7 +418,6 @@ describe('Solana balance persistence', () => {
     if (!name || !storage) throw new Error('Solana balance persistence is not configured');
     await vi.advanceTimersByTimeAsync(5000);
     const saved = await storage.getItem(name);
-    expect(saved?.state.lastSuccessfulCurrencyByAddress[address]).toBe('USD');
     expect(saved?.state.balancesByAddressAndCurrency[`${address}-USD`].balances).toBeInstanceOf(Map);
     expect(saved?.state.balancesByAddressAndCurrency[`${address}-USD`].balances.get(balance.uniqueId)).toEqual(balance);
     expect(saved?.state.balancesByAddressAndCurrency[`${address}-USD`].balances.get(balance.uniqueId)).not.toBe(balance);
@@ -445,7 +426,6 @@ describe('Solana balance persistence', () => {
     unsubscribe();
     useSolanaBalancesStore.setState({
       balancesByAddressAndCurrency: {},
-      lastSuccessfulCurrencyByAddress: {},
       queryCache: {},
       lastFetchedAt: null,
     });
@@ -496,7 +476,6 @@ describe('Solana balance persistence', () => {
     unsubscribe();
     useSolanaBalancesStore.setState({
       balancesByAddressAndCurrency: {},
-      lastSuccessfulCurrencyByAddress: {},
       queryCache: {},
       lastFetchedAt: null,
     });
@@ -513,91 +492,59 @@ describe('Solana balance persistence', () => {
   });
 });
 
-describe('currency-aware Solana wallet subtotal', () => {
+describe('Solana wallet subtotal for the selected currency', () => {
   beforeEach(() => {
     onTestFinished(useSolanaWalletBalance.subscribe(() => undefined));
   });
 
-  it('converts the last successful snapshot across repeated refresh failures, then prefers a successful empty result', async () => {
+  it('omits Solana until the selected currency succeeds, including repeated failures and successful empty results', async () => {
     await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
+    expect(useSolanaWalletBalance.getState()).toBe('1.25');
     vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
     userAssetsStoreManager.setState({ currency: 'EUR' });
-    await useCurrencyConversionStore.getState().fetch(undefined, { force: true });
-    expect(useSolanaWalletBalances.getState().data).toBeUndefined();
-    expect(useSolanaWalletBalance.getState()).toBe('1.125');
+    expect(useSolanaWalletBalance.getState()).toBeUndefined();
     for (let attempt = 0; attempt < 2; attempt++) {
       await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
-      expect(useSolanaWalletBalance.getState()).toBe('1.125');
+      expect(useSolanaWalletBalance.getState()).toBeUndefined();
     }
-    expect(useSolanaBalancesStore.getState().lastSuccessfulCurrencyByAddress[address]).toBe('USD');
+    expect(useSolanaBalancesStore.getState().balancesByAddressAndCurrency[`${address}-USD`].balances.get(holding.uniqueId)).toEqual(
+      holding
+    );
 
-    useUserAssetsStore.setState({ hiddenAssets: new Set([holding.uniqueId]) });
-    expect(useSolanaWalletBalance.getState()).toBe('0');
-    useUserAssetsStore.setState({ hiddenAssets: new Set() });
-    expect(useSolanaWalletBalance.getState()).toBe('1.125');
-
+    vi.mocked(fetchSolanaBalances).mockResolvedValue({
+      ...data,
+      currency: 'EUR',
+      balances: [{ ...holding, native: { balance: { amount: '1.1', display: '€1.10' } } }],
+    });
+    await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
+    expect(useSolanaWalletBalance.getState()).toBe('1.1');
     vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, currency: 'EUR', balances: [] });
     await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
     expect(useSolanaWalletBalance.getState()).toBe('0');
-    expect(useSolanaBalancesStore.getState().lastSuccessfulCurrencyByAddress[address]).toBe('EUR');
   });
 
-  it('uses the exact currency cache before conversion and uses both FX rates for a non-USD source', async () => {
+  it('restores matching currency caches immediately and retains them after failed refreshes', async () => {
+    await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
     userAssetsStoreManager.setState({ currency: 'EUR' });
     vi.mocked(fetchSolanaBalances).mockResolvedValue({
       ...data,
       currency: 'EUR',
-      balances: [{ ...holding, native: { balance: { amount: '90', display: '' } } }],
+      balances: [{ ...holding, native: { balance: { amount: '1.1', display: '€1.10' } } }],
     });
     await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
-    await useCurrencyConversionStore.getState().fetch(undefined, { force: true });
     vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
-    controls.fetchRate.mockResolvedValue({ usdToNativeCurrencyConversionRate: 0.8 });
-    userAssetsStoreManager.setState({ currency: 'GBP' });
-    await useCurrencyConversionStore.getState().fetch(undefined, { force: true });
-    expect(useSolanaWalletBalance.getState()).toBe('80');
-
-    vi.mocked(fetchSolanaBalances).mockResolvedValue({
-      ...data,
-      currency: 'GBP',
-      balances: [{ ...holding, native: { balance: { amount: '82', display: '' } } }],
-    });
-    await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
-    expect(useSolanaWalletBalance.getState()).toBe('82');
-    vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
-    userAssetsStoreManager.setState({ currency: 'EUR' });
-    expect(useSolanaWalletBalance.getState()).toBe('90');
+    for (const [currency, expected] of [
+      ['USD', '1.25'],
+      ['EUR', '1.1'],
+    ] as const) {
+      userAssetsStoreManager.setState({ currency });
+      expect(useSolanaWalletBalance.getState()).toBe(expected);
+      await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
+      expect(useSolanaWalletBalance.getState()).toBe(expected);
+    }
   });
 
-  it('does not invent a missing FX rate and updates when the rate becomes available', async () => {
-    await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
-    vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
-    controls.fetchRate.mockRejectedValue(new Error('offline'));
-    userAssetsStoreManager.setState({ currency: 'EUR' });
-    await useCurrencyConversionStore.getState().fetch(undefined, { force: true });
-    expect(useSolanaWalletBalance.getState()).toBeUndefined();
-    controls.fetchRate.mockResolvedValue({ usdToNativeCurrencyConversionRate: 0.9 });
-    await useCurrencyConversionStore.getState().fetch(undefined, { force: true });
-    expect(useSolanaWalletBalance.getState()).toBe('1.125');
-  });
-
-  it('keeps using an expired cached FX rate when refreshing that rate fails', async () => {
-    await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
-    vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
-    userAssetsStoreManager.setState({ currency: 'EUR' });
-    await useCurrencyConversionStore.getState().fetch(undefined, { force: true });
-    const expired = Date.now() - 2 * 86_400_000;
-    useCurrencyConversionStore.setState(state => ({
-      queryCache: Object.fromEntries(
-        Object.entries(state.queryCache).map(([key, entry]) => [key, entry && { ...entry, lastFetchedAt: expired }])
-      ),
-    }));
-    controls.fetchRate.mockRejectedValue(new Error('offline'));
-    await useCurrencyConversionStore.getState().fetch(undefined, { force: true });
-    expect(useSolanaWalletBalance.getState()).toBe('1.125');
-  });
-
-  it('never converts a different account snapshot and removes the subtotal when disabled', async () => {
+  it('never uses a different account snapshot and removes the subtotal when disabled', async () => {
     await useSolanaBalancesStore.getState().fetch(undefined, { force: true });
     vi.mocked(fetchSolanaBalances).mockResolvedValue(null);
     const accounts = useAccountMetadataStore.getState().accounts;
