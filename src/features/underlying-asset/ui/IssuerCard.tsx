@@ -34,13 +34,21 @@ function IssuerIcon({ iconUrl, name }: { iconUrl: string; name: string }) {
   }
 
   return (
-    <ImgixImage
-      enableFasterImage
-      onError={() => setFailed(true)}
-      size={LISTING_ICON_SIZE}
-      source={{ uri: iconUrl }}
-      style={{ borderRadius: ISSUER_ICON_RADIUS, height: LISTING_ICON_SIZE, width: LISTING_ICON_SIZE }}
-    />
+    // The fallback's fill holds the icon's shape while the image loads
+    <Box
+      background="fillSecondary"
+      borderRadius={ISSUER_ICON_RADIUS}
+      height={{ custom: LISTING_ICON_SIZE }}
+      width={{ custom: LISTING_ICON_SIZE }}
+    >
+      <ImgixImage
+        enableFasterImage
+        onError={() => setFailed(true)}
+        size={LISTING_ICON_SIZE}
+        source={{ uri: iconUrl }}
+        style={{ borderRadius: ISSUER_ICON_RADIUS, height: LISTING_ICON_SIZE, width: LISTING_ICON_SIZE }}
+      />
+    </Box>
   );
 }
 

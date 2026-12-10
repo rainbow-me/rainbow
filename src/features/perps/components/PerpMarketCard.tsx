@@ -1,10 +1,11 @@
 import React, { memo, useEffect, useMemo } from 'react';
+import { PixelRatio } from 'react-native';
 
-import { Box } from '@/design-system';
+import { Box, useBackgroundColor } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { HyperliquidTokenIcon } from '@/features/perps/components/HyperliquidTokenIcon';
 import { LeverageBadge } from '@/features/perps/components/LeverageBadge';
-import { LinkedMarketCard } from '@/features/perps/components/LinkedMarketCard';
+import { LinkedMarketCard, MARKET_CARD_ICON_SLOT } from '@/features/perps/components/LinkedMarketCard';
 import { usePerpAnnotationsStore } from '@/features/perps/stores/perpAnnotationsStore';
 import { type PerpMarket } from '@/features/perps/types';
 import { convertStoredPerpPriceChangeToPercent, getHyperliquidTokenId } from '@/features/perps/utils';
@@ -14,9 +15,9 @@ import * as i18n from '@/languages';
 import { selectMidPrice } from '@/state/liveTokens/selectors';
 
 const ICON_SIZE = 40;
-const RING_WIDTH = 2.66;
-const RING_PADDING = 4;
-const RING_SIZE = ICON_SIZE + 2 * RING_PADDING;
+const RING_SIZE = MARKET_CARD_ICON_SLOT;
+/** Snapped to whole device pixels so the ring's edges stay crisp at every density */
+const RING_WIDTH = PixelRatio.roundToNearestPixel(2.66);
 
 const formatChange = (change: string) => String(convertStoredPerpPriceChangeToPercent(change));
 
@@ -24,6 +25,7 @@ type Accent = { color: string; textOnAccent: string };
 
 const PerpIcon = memo(function PerpIcon({ accent, market }: { accent: Accent; market: PerpMarket }) {
   const badgeFill = useMemo(() => ({ background: accent.color, text: accent.textOnAccent }), [accent]);
+  const placeholderColor = useBackgroundColor('fillSecondary');
   return (
     <Box height={RING_SIZE} width={RING_SIZE}>
       <Box
@@ -35,7 +37,10 @@ const PerpIcon = memo(function PerpIcon({ accent, market }: { accent: Accent; ma
         justifyContent="center"
         width={RING_SIZE}
       >
-        <HyperliquidTokenIcon size={ICON_SIZE} symbol={market.symbol} />
+        {/* Holds the icon's shape while the image loads */}
+        <Box borderRadius={ICON_SIZE / 2} height={ICON_SIZE} style={{ backgroundColor: placeholderColor }} width={ICON_SIZE}>
+          <HyperliquidTokenIcon size={ICON_SIZE} symbol={market.symbol} />
+        </Box>
       </Box>
       {/* LeverageBadge bleeds 6pt up, so this puts its top 2.66pt above the ring */}
       <Box position="absolute" style={{ left: -4.66, top: 3.34 }}>

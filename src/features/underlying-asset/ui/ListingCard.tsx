@@ -4,13 +4,15 @@ import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimati
 import { ShimmerAnimation } from '@/components/animations/ShimmerAnimation';
 import { Box, Text, useBackgroundColor, useColorMode } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
+import { MARKET_CARD_ICON_SLOT } from '@/features/perps/components/LinkedMarketCard';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 
 export const LISTING_ICON_SIZE = 40;
 const CARD_BORDER_RADIUS = 24;
-const CARD_PADDING = 16;
+const CARD_PADDING_VERTICAL = 12;
 const CARD_ROW_GAP = 12;
-export const SKELETON_HEIGHT = CARD_PADDING * 2 + LISTING_ICON_SIZE;
+/** Matches a loaded card, border included, so cards replace skeletons without shifting the list */
+export const SKELETON_HEIGHT = CARD_PADDING_VERTICAL * 2 + MARKET_CARD_ICON_SLOT + THICK_BORDER_WIDTH * 2;
 
 export function ListingCard({ children, icon, onPress }: { children: ReactNode; icon: ReactNode; onPress: () => void }) {
   return (
@@ -23,9 +25,13 @@ export function ListingCard({ children, icon, onPress }: { children: ReactNode; 
         flexDirection="row"
         alignItems="center"
         gap={12}
-        padding={{ custom: CARD_PADDING }}
+        paddingLeft="12px"
+        paddingRight="16px"
+        paddingVertical={{ custom: CARD_PADDING_VERTICAL }}
       >
-        {icon}
+        <Box alignItems="center" height={MARKET_CARD_ICON_SLOT} justifyContent="center" width={MARKET_CARD_ICON_SLOT}>
+          {icon}
+        </Box>
         <Box flexGrow={1} flexShrink={1} gap={CARD_ROW_GAP}>
           {children}
         </Box>

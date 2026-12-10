@@ -11,6 +11,9 @@ import { select24hChange } from '@/state/liveTokens/selectors';
 import { type TokenData } from '@/state/liveTokens/types';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 
+/** Every linked-market and listing card reserves this square for its icon, so icons and text line up across cards */
+export const MARKET_CARD_ICON_SLOT = 48;
+
 type LinkedMarketCardProps = {
   accessibilityLabel: string;
   backgroundColor: string;
@@ -97,7 +100,9 @@ export function LinkedMarketCard({
         paddingVertical="12px"
         style={{ backgroundColor }}
       >
-        {icon}
+        <Box alignItems="center" height={MARKET_CARD_ICON_SLOT} justifyContent="center" width={MARKET_CARD_ICON_SLOT}>
+          {icon}
+        </Box>
         <Box flexGrow={1} flexShrink={1} gap={12}>
           <Text color="label" numberOfLines={1} size="17pt" weight="bold">
             {name}

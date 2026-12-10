@@ -6,10 +6,11 @@ import FastImage from 'react-native-fast-image';
 import { analytics } from '@/analytics';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
-import { Box, Text, TextIcon, TextShadow, useColorMode } from '@/design-system';
+import { Box, Text, TextIcon, TextShadow, useBackgroundColor, useColorMode } from '@/design-system';
 import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
 import { opacity } from '@/design-system/utils/opacity';
 import { formatUsd } from '@/features/currency/utils/formatUsd';
+import { ChainId } from '@/features/network/types/backendNetworks';
 import { HyperliquidLogo } from '@/features/perps/components/HyperliquidLogo';
 import { HYPERLIQUID_COLORS, PERPS_BACKGROUND_DARK, PERPS_BACKGROUND_LIGHT } from '@/features/perps/constants';
 import { usePerpsAccentColorContext } from '@/features/perps/context/PerpsAccentColorContext';
@@ -25,6 +26,8 @@ import { multiply } from '@/helpers/utilities';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
+import { useExternalToken } from '@/resources/assets/externalAssetsQuery';
+import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { getSolidColorEquivalent } from '@/worklets/colors';
 
@@ -113,8 +116,15 @@ const PressableLogoValue = memo(function PressableLogoValue({
 });
 
 function UnderlyingAssetLogo({ iconUrl }: { iconUrl: string }) {
+  const placeholderColor = useBackgroundColor('fillSecondary');
   if (!iconUrl) return null;
-  return <FastImage source={{ uri: iconUrl }} style={{ width: LOGO_SIZE, height: LOGO_SIZE, borderRadius: 5 }} />;
+  // The fill holds the icon's shape while the image loads
+  return (
+    <FastImage
+      source={{ uri: iconUrl }}
+      style={{ backgroundColor: placeholderColor, borderRadius: 5, height: LOGO_SIZE, width: LOGO_SIZE }}
+    />
+  );
 }
 
 function DeployerLogo({ deployer }: { deployer: MarketDeployer }) {
@@ -201,6 +211,14 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
   const { accentColors } = usePerpsAccentColorContext();
   const { isDarkMode } = useColorMode();
   const marketColor = useHyperliquidMarketsStore(state => getHighContrastColor(state.getColor(market.symbol), isDarkMode));
+  const currency = userAssetsStoreManager(state => state.currency);
+  // Same query as the Spot Trade card, so this is a cache hit
+  const { data: spotTokenAsset } = useExternalToken({
+    address: spotToken?.address ?? '',
+    chainId: spotToken?.chainId ?? ChainId.mainnet,
+    currency,
+  });
+  const spotTokenColor = getHighContrastColor(spotTokenAsset?.colors?.primary, isDarkMode);
   const volume = useMemo(() => formatUsd(market.volume['24h'], { useCompactNotation: true, decimals: 2 }), [market.volume]);
   const openInterest = useMemo(
     () => formatUsd(multiply(market.openInterest, market.price), { useCompactNotation: true, decimals: 2 }),
@@ -227,7 +245,8 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
       });
   }, [accentColors.opacity100, market.symbol, marketColor, perpInfoText, tokenName]);
 
-  const underlyingAccentColor = marketColor ?? accentColors.opacity100;
+  /** The spot token's color, as on its token sheet; a perp's market color can be a neutral gray */
+  const underlyingAccentColor = spotTokenColor ?? marketColor ?? accentColors.opacity100;
   /** The Underlying Asset sheet looks its listings up by a token, so a perp without a spot token can't open it */
   const openUnderlyingAsset = useMemo(() => {
     if (!underlyingAsset || !spotToken) return undefined;
