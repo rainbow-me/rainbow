@@ -23,7 +23,7 @@ import { EventIcon, IconContainer } from '@/components/Transactions/TransactionI
 import type { EventType } from '@/components/Transactions/types';
 import { Box, Inline, Stack, Text } from '@/design-system';
 import type { TextColor } from '@/design-system/color/palettes';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import type { ChainId } from '@/features/network/types/backendNetworks';
 import * as i18n from '@/languages';
 
@@ -82,7 +82,7 @@ export function RequestSimulationCard({ status, failed, nativeSymbol, chainId, e
   const shortfall = status === 'insufficientBalance';
   const heading = headings[status];
   const network =
-    shortfall && nativeSymbol ? { symbol: nativeSymbol, network: useBackendNetworksStore.getState().getChainsName()[chainId] } : undefined;
+    shortfall && nativeSymbol ? { symbol: nativeSymbol, network: backendNetworksActions.getChainsName()[chainId] } : undefined;
 
   const listStyle = useAnimatedStyle(() => ({
     opacity: interpolate(

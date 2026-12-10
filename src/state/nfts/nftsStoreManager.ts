@@ -1,7 +1,7 @@
 import { createBaseStore } from '@storesjs/stores';
 import { type Address } from 'viem';
 
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import type { ChainId } from '@/features/network/types/backendNetworks';
 
 import type { Collection, NftsStoreType } from './types';
@@ -32,6 +32,6 @@ export function getCachedNftCollection(account: Address, chainId: ChainId, contr
   const { address, cachedStore } = nftsStoreManager.getState();
   if (!cachedStore || address?.toLowerCase() !== account.toLowerCase()) return null;
 
-  const network = useBackendNetworksStore.getState().getChainsName()[chainId];
+  const network = backendNetworksActions.getChainsName()[chainId];
   return cachedStore.getState().getNftCollection(`${network}_${contract}`);
 }

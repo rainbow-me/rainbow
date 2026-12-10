@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import type { NativeCurrencyKey } from '@/features/currency/types';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { TransactionAssetType, type SigningMessageAssetFragment } from '@/graphql/__generated__/metadataPOST';
 
 import type { MessageEffect } from '../data/scanMessage';
@@ -24,7 +24,7 @@ export function MessageEffectRow({ effect, currency }: { effect: MessageEffect; 
 }
 
 function TokenIcon({ asset }: { asset: SigningMessageAssetFragment }) {
-  const chainId = useBackendNetworksStore.getState().getChainsIdByName()[asset.network];
+  const chainId = backendNetworksActions.getChainsIdByName()[asset.network];
   const query = signingTokenQuery(chainId, asset.assetCode);
   const { data } = useQuery({ ...query, enabled: !asset.iconURL && query.enabled });
 

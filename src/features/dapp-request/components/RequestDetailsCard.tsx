@@ -15,7 +15,7 @@ import { IconContainer } from '@/components/Transactions/TransactionIcons';
 import { Box, Inline, Stack, Text } from '@/design-system';
 import { type TextColor } from '@/design-system/color/palettes';
 import { abbreviateAddress } from '@/features/address/core/formatAddress';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import * as i18n from '@/languages';
 import ethereumUtils from '@/utils/ethereumUtils';
@@ -83,11 +83,7 @@ export const RequestDetailsCard = ({
         </Box>
         <Animated.View style={listStyle}>
           <Stack space="24px">
-            <TransactionDetailsRow
-              chainId={chainId}
-              detailType="chain"
-              value={useBackendNetworksStore.getState().getChainsLabel()[chainId]}
-            />
+            <TransactionDetailsRow chainId={chainId} detailType="chain" value={backendNetworksActions.getChainsLabel()[chainId]} />
             {target ? (
               <TransactionDetailsRow
                 detailType={target.type}

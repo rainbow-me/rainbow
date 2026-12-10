@@ -14,7 +14,7 @@ import { type ParsedAddressAsset } from '@/entities/tokens';
 import { type NewTransaction, type RainbowTransaction } from '@/entities/transactions';
 import { type EthereumAddress } from '@/entities/wallet';
 import { type GasFee, type LegacySelectedGasFee, type SelectedGasFee } from '@/features/gas/types/gas';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { backendNetworksActions, useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type Network } from '@/features/network/types/backendNetworks';
 import { isTestnetChain, toHex } from '@/handlers/web3';
 import { add, convertRawAmountToBalance, fromWei, greaterThan, subtract } from '@/helpers/utilities';
@@ -69,7 +69,7 @@ export const getAddressAndChainIdFromUniqueId = (uniqueId: string): { address: A
 function getNetworkNativeAsset({ chainId, address }: { chainId: ChainId; address?: EthereumAddress }): ParsedAddressAsset | undefined {
   if (address !== undefined && (!address || !isLowerCaseMatch(address, getAccountAddress()))) return;
 
-  const nativeAsset = useBackendNetworksStore.getState().getChainsNativeAsset()[chainId];
+  const nativeAsset = backendNetworksActions.getNativeAsset(chainId);
   if (nativeAsset) return getAccountAsset(getUniqueId(nativeAsset.address, chainId));
 }
 
@@ -85,8 +85,7 @@ function getNativeAssetWithBalance({
   address: EthereumAddress;
   rawBalance: string;
 }): ParsedAddressAsset {
-  const networks = useBackendNetworksStore.getState();
-  const native = networks.getChainsNativeAsset()[chainId];
+  const native = backendNetworksActions.getNativeAsset(chainId);
   const balance = convertRawAmountToBalance(rawBalance, native);
   const holding = getNetworkNativeAsset({ chainId, address });
   if (holding) return { ...holding, balance };
@@ -98,7 +97,7 @@ function getNativeAssetWithBalance({
     ...native,
     chainId,
     uniqueId,
-    network: networks.getChainsName()[chainId],
+    network: backendNetworksActions.getChainsName()[chainId],
     mainnet_address: native.address,
     icon_url: native.iconURL,
     isNativeAsset: true,

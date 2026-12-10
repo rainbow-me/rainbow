@@ -29,7 +29,7 @@ import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import { useCalculateGasLimit } from '@/features/gas/hooks/useCalculateGasLimit';
 import useGas from '@/features/gas/hooks/useGas';
 import { ChainImage } from '@/features/network/components/ChainImage';
-import { backendNetworksActions, useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId, type Network } from '@/features/network/types/backendNetworks';
 import { loadWallet } from '@/features/wallet/data/loadWallet';
 import { TransactionScanResultType } from '@/graphql/__generated__/metadataPOST';
@@ -293,7 +293,7 @@ function SigningRequest() {
     } catch (e) {
       logger.error(new RainbowError(`[SignTransactionSheet]: Error while ${sendInsteadOfSign ? 'sending' : 'signing'} transaction`));
     }
-    const chainsName = useBackendNetworksStore.getState().getChainsName();
+    const chainsName = backendNetworksActions.getChainsName();
 
     if (response?.result) {
       const signResult = response.result as string;
@@ -436,7 +436,7 @@ function SigningRequest() {
         dappName: transactionDetails?.dappName,
         dappUrl: transactionDetails?.dappUrl,
         isHardwareWallet: accountInfo.isHardwareWallet,
-        network: useBackendNetworksStore.getState().getChainsName()[chainId] as Network,
+        network: backendNetworksActions.getChainsName()[chainId] as Network,
       });
       onSuccessCallback?.(response.result);
 
@@ -602,7 +602,7 @@ function SigningRequest() {
                               <Text color="labelQuaternary" size="13pt" weight="semibold">
                                 {nativeAssetBalance?.balance?.display ?? `— ${nativeAsset.symbol}`}{' '}
                                 {i18n.t(i18n.l.walletconnect.simulation.profile_section.on_network, {
-                                  network: useBackendNetworksStore.getState().getChainsName()[chainId],
+                                  network: backendNetworksActions.getChainsName()[chainId],
                                 })}
                               </Text>
                             </Inline>
