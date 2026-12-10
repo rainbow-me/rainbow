@@ -26,7 +26,7 @@ export function solanaSheetAsset(balance: SolanaBalance, currency: NativeCurrenc
         balance.price === undefined
           ? undefined
           : { amount: String(balance.price), display: convertAmountToNativeDisplay(balance.price, currency) },
-      change: String(balance.relativeChange24h ?? 0),
+      change: balance.relativeChange24h?.toString(),
     },
   };
 }
