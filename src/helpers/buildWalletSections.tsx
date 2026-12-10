@@ -52,11 +52,11 @@ const EMPTY_WALLET_CONTENT_WITH_DISCOVER: CellTypes[] = [
 
 const ONLY_NFTS_CONTENT: CellTypes[] = [{ type: CellType.ETH_CARD, uid: 'eth-card' }];
 const EMPTY_ARRAY: CellTypes[] = [];
-const EMPTY_SOLANA_BALANCES: Pick<SolanaBalance, 'uniqueId' | 'value'>[] = [];
+const EMPTY_SOLANA_BALANCES: Pick<SolanaBalance, 'uniqueId' | 'native'>[] = [];
 
 export type WalletSectionsState = {
   sortedAssets: Map<UniqueId, ParsedSearchAsset>;
-  solanaBalances?: Pick<SolanaBalance, 'uniqueId' | 'value'>[];
+  solanaBalances?: Pick<SolanaBalance, 'uniqueId' | 'native'>[];
   accountBalanceDisplay: string | undefined;
   hiddenAssets: Set<UniqueId>;
   isCoinListEdited: boolean;
@@ -437,7 +437,7 @@ const withBriefBalanceSection = (
   hiddenAssets: Set<UniqueId>,
   collections: Map<CollectionId, Collection> | null,
   discoverEnabled: boolean,
-  solanaBalances: Pick<SolanaBalance, 'uniqueId' | 'value'>[]
+  solanaBalances: Pick<SolanaBalance, 'uniqueId' | 'native'>[]
 ): BalanceSectionResult => {
   const assets: Map<UniqueId, CoinListAsset> = solanaBalances.length
     ? new Map(
@@ -445,7 +445,7 @@ const withBriefBalanceSection = (
           ...sortedAssets.values(),
           ...solanaBalances.map(balance => ({
             uniqueId: balance.uniqueId,
-            native: { balance: { amount: balance.value ?? '0' } },
+            native: { balance: { amount: balance.native.balance.amount ?? '0' } },
           })),
         ]
           .sort(compareAssetsByNativeBalance)

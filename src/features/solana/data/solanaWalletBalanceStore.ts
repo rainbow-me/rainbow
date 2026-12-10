@@ -1,6 +1,7 @@
 import { createDerivedStore } from '@storesjs/stores';
 
 import { useCurrencyConversionStore } from '@/features/currency/stores/currencyConversionStore';
+import { NativeCurrencyKeys } from '@/features/currency/types';
 import { add, divide, multiply } from '@/helpers/utilities';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
@@ -20,20 +21,20 @@ export const useSolanaWalletBalance = createDerivedStore($ => {
 
   let balance = '0';
   for (const asset of data.balances.values()) {
-    if (!hiddenAssets.has(asset.uniqueId)) balance = add(balance, asset.value ?? '0');
+    if (!hiddenAssets.has(asset.uniqueId)) balance = add(balance, asset.native.balance.amount ?? '0');
   }
   if (sourceCurrency === currency || balance === '0') return balance;
 
   // Use real cached rates, including stale ones during refresh; getConversionRate falls back to 1.
   const sourceRate =
-    sourceCurrency === 'USD'
+    sourceCurrency === NativeCurrencyKeys.USD
       ? 1
       : $(
           useCurrencyConversionStore,
           state => state.getCacheEntry({ toCurrency: sourceCurrency })?.data?.usdToNativeCurrencyConversionRate
         );
   const targetRate =
-    currency === 'USD'
+    currency === NativeCurrencyKeys.USD
       ? 1
       : $(useCurrencyConversionStore, state => state.getCacheEntry({ toCurrency: currency })?.data?.usdToNativeCurrencyConversionRate);
   if (sourceRate === undefined || targetRate === undefined) return undefined;

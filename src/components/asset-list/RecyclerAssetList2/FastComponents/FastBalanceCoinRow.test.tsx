@@ -65,9 +65,9 @@ const balance: SolanaBalance = {
   uniqueId: id,
   name: 'USD Coin',
   symbol: 'USDC',
-  amount: '2',
+  balance: { amount: '2', display: '2.00 USDC' },
   decimals: 6,
-  value: '2',
+  native: { balance: { amount: '2', display: `USD ${'2'}` } },
   iconUrl: 'https://example.com/usdc.png',
   relativeChange24h: 0,
 };
@@ -95,7 +95,7 @@ it('renders Solana through the shared row with numeric chain ID and balance fall
   expect(state.evmReads).toHaveBeenCalledWith(undefined, 'USD');
 });
 it('renders a missing Solana symbol as empty text, like EVM balance formatting', () => {
-  state.balances = [{ ...balance, name: undefined, symbol: undefined }];
+  state.balances = [{ ...balance, name: undefined, symbol: undefined, balance: { amount: '2', display: '2.00 ' } }];
   const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
   expect(row.find(item => item.type === 'Icon')?.props.symbol).toBe('');
   expect(row.some(item => item.type === 'Text' && item.props.children === '2.00 ')).toBe(true);
@@ -128,11 +128,11 @@ it('preserves EVM lookup, normal navigation and edit selection', () => {
 it.each([
   ['1234.123456789', '1,234.123 SOL'],
   ['0.000001234567', '0.00000123 SOL'],
-])('formats Solana balance %s with the shared EVM formatter', (amount, display) => {
-  state.balances = [{ ...balance, amount, decimals: 9, symbol: 'SOL' }];
+])('renders the preformatted Solana balance %s', (amount, display) => {
+  state.balances = [{ ...balance, balance: { amount, display }, decimals: 9, symbol: 'SOL' }];
   const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
   expect(row.some(item => item.type === 'Text' && item.props.children === display)).toBe(true);
-  expect(state.balances[0].amount).toBe(amount);
+  expect(state.balances[0].balance.amount).toBe(amount);
 });
 
 it('renders the balance for the current Solana asset ID', () => {
