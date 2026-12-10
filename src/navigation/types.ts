@@ -734,11 +734,14 @@ type ParamsByRoute = {
     accentColor: string;
   };
   [Routes.UNDERLYING_ASSET_SHEET]: {
+    /** A token of the underlying asset, which keys its listings */
     address: string;
     chainId: ChainId;
     name: string;
     iconUrl: string | undefined;
     accentColor: string;
+    /** The screen beneath the sheet: the token at `address`, or a perp */
+    viewing: { type: 'token' } | { type: 'perp'; symbol: string };
   };
   [Routes.SPOT_PNL_SHEET]: {
     address: string;

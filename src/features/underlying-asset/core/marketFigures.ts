@@ -34,10 +34,6 @@ function figure(value: number | undefined, format: (value: number) => string): s
   return value !== undefined && Number.isFinite(value) ? format(value) : MISSING;
 }
 
-export function formatUsdFigure(value: number): string {
-  return figure(value, formatCompactUsd);
-}
-
 /** TVL is aggregated DEX pool liquidity (`liquidityUSD`), not market cap / FDV */
 export function formatIssuerFigures(stats: IssuerStats | null | undefined): IssuerFigures {
   return {

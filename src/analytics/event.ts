@@ -331,6 +331,7 @@ export const event = {
 
   // linked markets (a perp's spot token, a token's perp)
   linkedMarketCardPressed: 'linked_market_card.pressed',
+  perpUnderlyingAssetPressed: 'perp_underlying_asset.pressed',
 
   // spot p&l
   spotPnlSheetViewed: 'spot_pnl.sheet.viewed',
@@ -1310,6 +1311,13 @@ export type EventProperties = {
         destinationType: 'perp';
         destinationMarket: string;
       };
+  /** The Underlying Asset row on a perp's page, which opens the Underlying Asset sheet keyed by the perp's spot token */
+  [event.perpUnderlyingAssetPressed]: {
+    market: string;
+    underlyingAsset: string;
+    spotTokenAddress: string;
+    spotTokenChainId: ChainId;
+  };
 
   // spot p&l
   /** Variant, amounts and `lastTradeAt` are `null` when the sheet has nothing to show. */

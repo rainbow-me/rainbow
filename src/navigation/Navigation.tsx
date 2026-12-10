@@ -124,6 +124,21 @@ export function goBackWithParams<RouteName extends Route>(routeName: RouteName, 
   goBack();
 }
 
+/**
+ * Replaces the screen beneath the current one with `routeName`, then closes the current one, so it reveals the new
+ * screen instead of pushing it on top.
+ */
+export function goBackReplacing<RouteName extends Route>(routeName: RouteName, params: RootStackParamList[RouteName]): void {
+  const state = navigationRef?.isReady() ? getFocusedNavigatorState(navigationRef.getRootState()) : undefined;
+  const beneath = state?.routes[state.index - 1];
+  if (!state || !beneath) return;
+  prefetchRoute(routeName, params);
+  const replacement = { key: `${routeName}-${Date.now()}`, name: routeName, params };
+  const routes = state.routes.map(route => (route.key === beneath.key ? replacement : route));
+  navigationRef?.dispatch({ ...CommonActions.reset({ ...state, routes }), target: state.key });
+  goBack();
+}
+
 // ============ Active Route Helpers =========================================== //
 
 /**
@@ -288,6 +303,7 @@ export default {
   getActiveRouteName,
   getState,
   goBack,
+  goBackReplacing,
   goBackWithParams,
   handleAction: navigate,
   replace,

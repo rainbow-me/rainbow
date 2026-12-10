@@ -88,6 +88,7 @@ const TokenDetailsContent = memo(function TokenDetailsContent({ classification }
               name: header.name,
               iconUrl: header.iconUrl,
               accentColor: accentColors.color,
+              viewing: { type: 'token' },
             })
         : undefined,
     [accentColors.color, basicAsset.address, basicAsset.chainId, header]

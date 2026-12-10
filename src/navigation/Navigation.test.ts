@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { prefetchRoute } from '@/navigation/prefetchRegistry';
 
-import { goBackWithParams, setNavigationRef } from './Navigation';
+import { goBackReplacing, goBackWithParams, setNavigationRef } from './Navigation';
 import Routes from './routesNames';
 import { type RootStackParamList } from './types';
 
@@ -64,5 +64,31 @@ describe('goBackWithParams', () => {
 
     expect(calls).toEqual([]);
     expect(prefetchRoute).not.toHaveBeenCalled();
+  });
+});
+
+describe('goBackReplacing', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    ['in the root stack', sheets],
+    ['in a nested sheet navigator', stack('root', ['MainNativeBottomSheetNavigation'], sheets)],
+  ])('swaps the screen beneath for the given route, then closes the current one, %s', (_, rootState) => {
+    const { calls, dispatch } = mountRef(rootState);
+    const perpParams = { market: { symbol: 'xyz:NVDA' } } as never;
+
+    goBackReplacing(Routes.PERPS_DETAIL_SCREEN, perpParams);
+
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        type: 'RESET',
+        target: 'sheets',
+        payload: expect.objectContaining({
+          routes: [sheets.routes[0], expect.objectContaining({ name: Routes.PERPS_DETAIL_SCREEN, params: perpParams }), sheets.routes[2]],
+        }),
+      })
+    );
+    expect(calls).toEqual(['dispatch', 'goBack']);
+    expect(prefetchRoute).toHaveBeenCalledWith(Routes.PERPS_DETAIL_SCREEN, perpParams);
   });
 });

@@ -1,23 +1,30 @@
 import { type UnderlyingStock } from '@/entities/tokens';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { navigateToPerpDetailScreen } from '@/features/perps/navigation/marketNavigation';
+import { hyperliquidMarketsActions } from '@/features/perps/stores/hyperliquidMarketsStore';
+import { HAS_SEEN_PERPS_EXPLAIN_KEY } from '@/features/perps/utils/navigateToPerps';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
+import { device } from '@/storage';
 
 import { type IssuerListing } from '../data/underlyingAssetStore';
 
+/** The screen beneath the Underlying Asset sheet */
+export type ViewedListing = { type: 'token'; address: string; chainId: ChainId } | { type: 'perp'; symbol: string };
+
 /**
- * Closes the Underlying Asset sheet and shows `token` in the token sheet beneath it, which loads the rest of its data.
+ * Closes the Underlying Asset sheet and shows `token` in a token sheet beneath it, which loads the rest of its data.
  */
 export function openIssuerToken(
   token: IssuerListing['token'],
-  viewedToken: { address: string; chainId: ChainId },
+  viewed: ViewedListing,
   underlying: UnderlyingStock & { accentColor: string }
 ): void {
-  if (token.chainId === viewedToken.chainId && token.address.toLowerCase() === viewedToken.address.toLowerCase()) {
+  if (viewed.type === 'token' && token.chainId === viewed.chainId && token.address.toLowerCase() === viewed.address.toLowerCase()) {
     Navigation.goBack();
     return;
   }
-  Navigation.goBackWithParams(Routes.EXPANDED_ASSET_SHEET_V2, {
+  const params = {
     address: token.address,
     chainId: token.chainId,
     asset: {
@@ -31,5 +38,27 @@ export function openIssuerToken(
     },
     // Params merge, so the previous token's flags must be cleared
     hideClaimSection: undefined,
-  });
+  };
+  if (viewed.type === 'token') {
+    Navigation.goBackWithParams(Routes.EXPANDED_ASSET_SHEET_V2, params);
+  } else {
+    Navigation.goBackReplacing(Routes.EXPANDED_ASSET_SHEET_V2, params);
+  }
+}
+
+/** Closes the Underlying Asset sheet and shows the perp market `symbol` beneath it, as `openIssuerToken` does a token */
+export function openUnderlyingPerp(symbol: string, viewed: ViewedListing): void {
+  if (viewed.type === 'perp' && viewed.symbol === symbol) {
+    Navigation.goBack();
+    return;
+  }
+  const market = hyperliquidMarketsActions.getMarket(symbol);
+  if (!market) return;
+  // The perps explainer has to show first and opens on top, so the perp opens over the screen beneath instead
+  if (!device.get([HAS_SEEN_PERPS_EXPLAIN_KEY])) {
+    Navigation.goBack();
+    navigateToPerpDetailScreen(symbol);
+    return;
+  }
+  Navigation.goBackReplacing(Routes.PERPS_DETAIL_SCREEN, { market });
 }

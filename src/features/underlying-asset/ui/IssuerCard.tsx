@@ -3,13 +3,12 @@ import React, { useState } from 'react';
 import ImgixImage from '@/components/images/ImgixImage';
 import { Box, Text, TextIcon } from '@/design-system';
 import { type UnderlyingStock } from '@/entities/tokens';
-import { type ChainId } from '@/features/network/types/backendNetworks';
 import * as i18n from '@/languages';
 
 import { formatIssuerFigures } from '../core/marketFigures';
 import { type IssuerListing } from '../data/underlyingAssetStore';
 import { LISTING_ICON_SIZE, ListingCard, ListingFigure, ListingFigureSeparator } from './ListingCard';
-import { openIssuerToken } from './openIssuerToken';
+import { openIssuerToken, type ViewedListing } from './openIssuerToken';
 
 const ISSUER_ICON_RADIUS = 10;
 
@@ -47,11 +46,11 @@ function IssuerIcon({ iconUrl, name }: { iconUrl: string; name: string }) {
 export function IssuerCard({
   listing,
   underlying,
-  viewedToken,
+  viewed,
 }: {
   listing: IssuerListing;
   underlying: UnderlyingStock & { accentColor: string };
-  viewedToken: { address: string; chainId: ChainId };
+  viewed: ViewedListing;
 }) {
   const { issuer, token } = listing;
   const figures = formatIssuerFigures(listing.stats);
@@ -59,7 +58,7 @@ export function IssuerCard({
   return (
     <ListingCard
       icon={<IssuerIcon iconUrl={issuer.iconUrl} name={issuer.name} />}
-      onPress={() => openIssuerToken(token, viewedToken, underlying)}
+      onPress={() => openIssuerToken(token, viewed, underlying)}
     >
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={8}>
         <Box flexDirection="row" alignItems="center" flexShrink={1} gap={6}>

@@ -913,7 +913,6 @@
         "description": "Each of the below assets tracks the price of one share of %{underlying}.",
         "perps": "Perps",
         "top_issuers": "Top Issuers",
-        "hyperliquid": "Hyperliquid",
         "tvl": "TVL",
         "volume_24h": "24H VOL"
       },

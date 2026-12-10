@@ -3,7 +3,9 @@ import { Image } from 'react-native';
 
 import FastImage from 'react-native-fast-image';
 
+import { analytics } from '@/analytics';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
+import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
 import { Box, Text, TextIcon, TextShadow, useColorMode } from '@/design-system';
 import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
 import { opacity } from '@/design-system/utils/opacity';
@@ -80,6 +82,40 @@ const LogoValue = memo(function LogoValue({ logo, name }: { logo: React.ReactNod
     </Box>
   );
 });
+
+/** A `LogoValue` that opens something, taking the accent like the token sheet's tappable values */
+const PressableLogoValue = memo(function PressableLogoValue({
+  accentColor,
+  logo,
+  name,
+  onPress,
+}: {
+  accentColor: string;
+  logo: React.ReactNode;
+  name: string;
+  onPress: () => void;
+}) {
+  return (
+    // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long name would overflow the row
+    <GestureHandlerButton hitSlop={INFO_HIT_SLOP} onPressJS={onPress} scaleTo={0.9} style={{ flexShrink: 1 }}>
+      <Box accessible accessibilityRole="button" flexDirection="row" alignItems="center" gap={6} flexShrink={1} paddingLeft="4px">
+        {logo}
+        <Box flexShrink={1}>
+          <TextShadow blur={12} shadowOpacity={0.24}>
+            <Text color={{ custom: accentColor }} size="17pt" weight="medium" numberOfLines={1}>
+              {name}
+            </Text>
+          </TextShadow>
+        </Box>
+      </Box>
+    </GestureHandlerButton>
+  );
+});
+
+function UnderlyingAssetLogo({ iconUrl }: { iconUrl: string }) {
+  if (!iconUrl) return null;
+  return <FastImage source={{ uri: iconUrl }} style={{ width: LOGO_SIZE, height: LOGO_SIZE, borderRadius: 5 }} />;
+}
 
 function DeployerLogo({ deployer }: { deployer: MarketDeployer }) {
   if (deployer.kind === 'hyperliquid') return <HyperliquidLogo size={LOGO_SIZE} />;
@@ -161,6 +197,7 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
   const description = usePerpAnnotationsStore(state => state.getAnnotation()?.description);
   const displayName = usePerpAnnotationsStore(state => state.getAnnotation()?.displayName);
   const underlyingAsset = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.underlyingAsset);
+  const spotToken = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.spotToken);
   const { accentColors } = usePerpsAccentColorContext();
   const { isDarkMode } = useColorMode();
   const marketColor = useHyperliquidMarketsStore(state => getHighContrastColor(state.getColor(market.symbol), isDarkMode));
@@ -190,6 +227,28 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
       });
   }, [accentColors.opacity100, market.symbol, marketColor, perpInfoText, tokenName]);
 
+  const underlyingAccentColor = marketColor ?? accentColors.opacity100;
+  /** The Underlying Asset sheet looks its listings up by a token, so a perp without a spot token can't open it */
+  const openUnderlyingAsset = useMemo(() => {
+    if (!underlyingAsset || !spotToken) return undefined;
+    return () => {
+      analytics.track(analytics.event.perpUnderlyingAssetPressed, {
+        market: market.symbol,
+        underlyingAsset: underlyingAsset.name,
+        spotTokenAddress: spotToken.address,
+        spotTokenChainId: spotToken.chainId,
+      });
+      Navigation.handleAction(Routes.UNDERLYING_ASSET_SHEET, {
+        address: spotToken.address,
+        chainId: spotToken.chainId,
+        name: underlyingAsset.name,
+        iconUrl: underlyingAsset.iconUrl || undefined,
+        accentColor: underlyingAccentColor,
+        viewing: { type: 'perp', symbol: market.symbol },
+      });
+    };
+  }, [market.symbol, spotToken, underlyingAccentColor, underlyingAsset]);
+
   const rows: AboutRow[] = [
     {
       key: 'asset_type',
@@ -203,15 +262,15 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
             key: 'underlying_asset',
             icon: '􀤨',
             label: i18n.t(i18n.l.perps.about.underlying_asset),
-            value: (
-              <LogoValue
-                logo={
-                  underlyingAsset.iconUrl ? (
-                    <FastImage source={{ uri: underlyingAsset.iconUrl }} style={{ width: LOGO_SIZE, height: LOGO_SIZE, borderRadius: 5 }} />
-                  ) : null
-                }
+            value: openUnderlyingAsset ? (
+              <PressableLogoValue
+                accentColor={accentColors.opacity100}
+                logo={<UnderlyingAssetLogo iconUrl={underlyingAsset.iconUrl} />}
                 name={underlyingAsset.name}
+                onPress={openUnderlyingAsset}
               />
+            ) : (
+              <LogoValue logo={<UnderlyingAssetLogo iconUrl={underlyingAsset.iconUrl} />} name={underlyingAsset.name} />
             ),
           },
         ]
