@@ -103,7 +103,7 @@ function useBalanceCoinRowAsset(
     balance: solanaBalance.balance,
     native: {
       balance: solanaBalance.native.balance,
-      change: solanaBalance.relativeChange24h?.toString(),
+      change: String(solanaBalance.relativeChange24h ?? 0),
     },
   };
 }
