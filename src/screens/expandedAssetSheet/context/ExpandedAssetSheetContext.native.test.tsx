@@ -63,8 +63,8 @@ const balance: SolanaBalance = {
   name: 'Solana',
   symbol: 'SOL',
   decimals: 9,
-  amount: '0.123456789',
-  value: '12.3456789',
+  balance: { amount: '0.123456789', display: '' },
+  native: { balance: { amount: '12.3456789', display: '' } },
   price: 100,
 };
 const routeAsset = solanaSheetAsset(balance, 'USD');
@@ -183,20 +183,20 @@ it('updates only the viewed holding and clears ownership when the account has no
     holdings.setState({
       data: {
         balances: new Map([
-          [balance.uniqueId, balance],
-          ['unrelated', { ...balance, amount: '5' }],
+          [balance.uniqueId, structuredClone(balance)],
+          ['unrelated', { ...balance, balance: { amount: '5', display: '' } }],
         ]),
       },
     });
   });
   expect(renders).toBe(before);
-  setBalance({ ...balance, amount: '2', value: '200' });
+  setBalance({ ...balance, balance: { amount: '2', display: '' }, native: { balance: { amount: '200', display: '' } } });
   expect(current.accountAsset?.balance?.amount).toBe('2');
   setBalance(undefined);
   expect(current.isOwnedAsset).toBe(false);
   expect(current.accountAsset).toBeUndefined();
   setBalance(balance);
-  expect(current.accountAsset?.balance?.amount).toBe(balance.amount);
+  expect(current.accountAsset?.balance?.amount).toBe(balance.balance.amount);
 });
 
 it('isolates currency queries and restores cached USD data while its refresh is pending', async () => {
@@ -228,7 +228,7 @@ it('isolates currency queries and restores cached USD data while its refresh is 
     { x: 1, y: 100 },
     { x: 2, y: 110 },
   ]);
-  expect(current.accountAsset?.balance?.amount).toBe(balance.amount);
+  expect(current.accountAsset?.balance?.amount).toBe(balance.balance.amount);
 });
 
 it('keeps matching cached metadata after failed refreshes and replaces it on successful empty responses', async () => {

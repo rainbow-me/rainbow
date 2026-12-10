@@ -40,9 +40,9 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances).toEqual([
-      expect.objectContaining({ name: label, symbol: label, amount: '0.003676013', decimals: 9, value: '0' }),
-      expect.objectContaining({ name: label, symbol: label, amount: '0.179207', decimals: 6, value: '0' }),
+    expect(data.balances).toMatchObject([
+      { name: label, symbol: label, balance: { amount: '0.003676013' }, decimals: 9, native: { balance: { amount: '0' } } },
+      { name: label, symbol: label, balance: { amount: '0.179207' }, decimals: 6, native: { balance: { amount: '0' } } },
     ]);
   });
   it('uses backend metadata, direct token icons and priced balances', () => {
@@ -83,14 +83,14 @@ describe('balances v2 boundary', () => {
       symbol: 'SOL',
       decimals: 9,
       price: 73.7896106781,
-      value: '1.2699333673753511952',
+      native: { balance: { amount: '1.2699333673753511952' } },
       relativeChange24h: 2.2169296146002506,
     });
     expect(data.balances[1]).toMatchObject({
       name: 'Backend Bonk',
       symbol: 'BONK',
-      amount: '415600',
-      value: '0.975437580837364',
+      balance: { amount: '415600' },
+      native: { balance: { amount: '0.975437580837364' } },
       iconUrl,
       relativeChange24h: -0.5812386644957772,
     });
@@ -104,7 +104,7 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances[0]).toMatchObject({ iconUrl: '', relativeChange24h: 0, value: '0' });
+    expect(data.balances[0]).toMatchObject({ iconUrl: '', relativeChange24h: 0, native: { balance: { amount: '0' } } });
     expect(data.balances[1]).toMatchObject({ iconUrl: undefined, relativeChange24h: undefined });
   });
   it('preserves exact quantities and individual valuations', () => {
@@ -116,8 +116,11 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances.find(b => b.assetId === sol.asset.assetId)).toMatchObject({ amount: '9007199254.740993123', value: '0.1' });
-    expect(data.balances.find(b => b.assetId === usdc.asset.assetId)?.value).toBe('0.2');
+    expect(data.balances.find(b => b.assetId === sol.asset.assetId)).toMatchObject({
+      balance: { amount: '9007199254.740993123' },
+      native: { balance: { amount: '0.1' } },
+    });
+    expect(data.balances.find(b => b.assetId === usdc.asset.assetId)?.native.balance.amount).toBe('0.2');
   });
   it('requires response structure and field types', () => {
     expect(parseSolanaBalances({ metadata: { success: true, currency: 'USD' }, result: {} }, address, 'USD').balances).toEqual([]);
@@ -157,7 +160,7 @@ describe('balances v2 boundary', () => {
     };
     const data = parseSolanaBalances(response([item]), address, 'EUR');
     expect(data).toMatchObject({ address, currency: 'EUR' });
-    expect(data.balances[0]).toMatchObject({ uniqueId: 'backend-reference_1399811149', amount: `-0.${'0'.repeat(255)}1` });
+    expect(data.balances[0]).toMatchObject({ uniqueId: 'backend-reference_1399811149', balance: { amount: `-0.${'0'.repeat(255)}1` } });
   });
   it.each([
     [0, '1'],
@@ -170,7 +173,7 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances.map(balance => balance.amount)).toEqual([amount, amount]);
+    expect(data.balances.map(balance => balance.balance.amount)).toEqual([amount, amount]);
   });
   it('uses backend decimals and preserves missing labels, prices, and valuations', () => {
     const data = parseSolanaBalances(
@@ -188,7 +191,12 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances[0]).toMatchObject({ name: undefined, symbol: undefined, amount: '0.179207', value: undefined });
+    expect(data.balances[0]).toMatchObject({
+      name: undefined,
+      symbol: undefined,
+      balance: { amount: '0.179207' },
+      native: { balance: { amount: undefined } },
+    });
   });
 });
 
@@ -206,4 +214,19 @@ it('creates case-sensitive assetReference_chainId IDs while retaining native and
       assetId: usdc.asset.assetId,
     })
   );
+});
+
+it.each([
+  ['1234123456789', '1234.123456789', '1,234.123 SOL'],
+  ['1234', '0.000001234', '0.00000123 SOL'],
+])('formats raw Solana quantity %s once while retaining its exact amount', (quantity, amount, display) => {
+  const data = parseSolanaBalances(
+    response([{ ...sol, quantity, value: '12.3456789', asset: { ...sol.asset, symbol: 'SOL' } }]),
+    address,
+    'EUR'
+  );
+  expect(data.balances[0]).toMatchObject({
+    balance: { amount, display },
+    native: { balance: { amount: '12.3456789', display: '€12.35' } },
+  });
 });

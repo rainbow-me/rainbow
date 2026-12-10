@@ -4,7 +4,6 @@ import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDi
 import { type SolanaAddress } from '@/features/solana/core/address';
 import { type SolanaBalance } from '@/features/solana/core/balances';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { convertAmountToBalanceDisplay } from '@/helpers/utilities';
 
 /** Adapt the canonical holding to the existing sheet without adding another asset store. */
 export function solanaSheetAsset(balance: SolanaBalance, currency: NativeCurrencyKey): ParsedAddressAsset {
@@ -19,10 +18,10 @@ export function solanaSheetAsset(balance: SolanaBalance, currency: NativeCurrenc
     symbol: balance.symbol ?? '',
     decimals: balance.decimals,
     icon_url: balance.iconUrl,
-    balance: { amount: balance.amount, display: convertAmountToBalanceDisplay(balance.amount, balance) },
+    balance: balance.balance,
     price: { value: balance.price, relative_change_24h: balance.relativeChange24h },
     native: {
-      balance: { amount: balance.value, display: convertAmountToNativeDisplay(balance.value ?? '0', currency) },
+      balance: balance.native.balance,
       price:
         balance.price === undefined
           ? undefined

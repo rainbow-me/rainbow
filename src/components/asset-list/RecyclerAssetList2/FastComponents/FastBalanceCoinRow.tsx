@@ -23,7 +23,7 @@ import Routes from '@/navigation/routesNames';
 import { select24hChange } from '@/state/liveTokens/selectors';
 import { type TokenData } from '@/state/liveTokens/types';
 import { borders, colors, padding, shadow } from '@/styles';
-import { shallowEqual } from '@/worklets/comparisons';
+import { deepEqual } from '@/worklets/comparisons';
 
 import { type ExtendedState } from '../core/RawRecyclerList';
 
@@ -88,7 +88,7 @@ interface MemoizedBalanceCoinRowProps {
 function useBalanceCoinRowAsset(uniqueId: string, nativeCurrency: NativeCurrencyKey) {
   const isSolana = isSolanaAssetId(uniqueId);
   const evmAsset = useAccountAsset(isSolana ? undefined : uniqueId, nativeCurrency);
-  const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), shallowEqual);
+  const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), deepEqual);
   if (!isSolana) return evmAsset;
   if (!solanaBalance) return undefined;
   return solanaSheetAsset(solanaBalance, nativeCurrency);

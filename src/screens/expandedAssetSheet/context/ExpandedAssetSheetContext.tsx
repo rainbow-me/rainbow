@@ -27,7 +27,7 @@ import { getAssetClassification, type AssetClassification } from '@/screens/expa
 import { useSuperTokenStore } from '@/screens/token-launcher/state/rainbowSuperTokenStore';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useTheme } from '@/theme/ThemeContext';
-import { shallowEqual } from '@/worklets/comparisons';
+import { deepEqual } from '@/worklets/comparisons';
 
 export enum SectionId {
   PROFIT = 'profit',
@@ -139,7 +139,7 @@ export function ExpandedAssetSheetContextProvider({
   const assetUniqueId = getUniqueId(address, chainId);
   const evmAccountAsset = useAccountAsset(assetUniqueId, nativeCurrency);
   const isSolana = chainId === SOLANA_CHAIN_ID;
-  const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, assetUniqueId) : undefined), shallowEqual);
+  const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, assetUniqueId) : undefined), deepEqual);
   const accountAsset = useMemo(
     () => (isSolana ? solanaBalance && solanaSheetAsset(solanaBalance, nativeCurrency) : evmAccountAsset),
     [evmAccountAsset, isSolana, nativeCurrency, solanaBalance]
