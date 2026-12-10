@@ -28,20 +28,20 @@ vi.mock('@/state/assets/userAssetsStoreManager', async () => {
   return { userAssetsStoreManager: createBaseStore(() => ({ currency: 'USD' })) };
 });
 vi.mock('@/features/solana/data/solanaBalancesStore', async () => {
-  const { createBaseStore } = await import('@storesjs/stores');
-  return {
-    useSolanaBalancesAddress: createBaseStore<string | null>(() => 'solana-a'),
-    useSolanaBalancesStore: createBaseStore(() => ({ balancesByAddressAndCurrency: {}, lastSuccessfulCurrencyByAddress: {} })),
-  };
-});
-vi.mock('@/features/currency/stores/currencyConversionStore', async () => {
-  const { createBaseStore } = await import('@storesjs/stores');
-  return {
-    useCurrencyConversionStore: createBaseStore(() => ({
-      getCacheEntry: ({ toCurrency }: { toCurrency: string }) =>
-        toCurrency === 'EUR' ? { data: { usdToNativeCurrencyConversionRate: 0.9 } } : null,
-    })),
-  };
+  const { createBaseStore, createDerivedStore } = await import('@storesjs/stores');
+  const { userAssetsStoreManager } = await import('@/state/assets/userAssetsStoreManager');
+  const useSolanaBalancesAddress = createBaseStore<string | null>(() => 'solana-a');
+  const useSolanaBalancesStore = createBaseStore(() => ({
+    balancesByAddressAndCurrency: {} as Record<string, ReturnType<typeof balanceData>>,
+  }));
+  const useSolanaWalletBalances = createDerivedStore($ => {
+    const address = $(useSolanaBalancesAddress);
+    const currency = $(userAssetsStoreManager, state => state.currency);
+    return {
+      data: $(useSolanaBalancesStore, state => (address ? state.balancesByAddressAndCurrency[`${address}-${currency}`] : undefined)),
+    };
+  });
+  return { useSolanaBalancesAddress, useSolanaBalancesStore, useSolanaWalletBalances };
 });
 vi.mock('@/state/liveTokens/liveTokensStore', async () => {
   const { createBaseStore } = await import('@storesjs/stores');
@@ -71,7 +71,6 @@ const solanaAddress = useSolanaBalancesAddress as unknown as ReturnType<typeof c
 const solanaBalances = useSolanaBalancesStore as unknown as ReturnType<
   typeof createBaseStore<{
     balancesByAddressAndCurrency: Record<string, ReturnType<typeof balanceData>>;
-    lastSuccessfulCurrencyByAddress: Record<string, string>;
   }>
 >;
 const saveBalance = (data: ReturnType<typeof balanceData>) => {
@@ -80,7 +79,6 @@ const saveBalance = (data: ReturnType<typeof balanceData>) => {
   const currency = userAssetsStoreManager.getState().currency;
   solanaBalances.setState(state => ({
     balancesByAddressAndCurrency: { ...state.balancesByAddressAndCurrency, [`${address}-${currency}`]: data },
-    lastSuccessfulCurrencyByAddress: { ...state.lastSuccessfulCurrencyByAddress, [address]: currency },
   }));
 };
 const currentData = () =>
@@ -113,7 +111,7 @@ beforeEach(() => {
   });
   userAssetsStoreManager.setState({ currency: 'USD' });
   solanaAddress.setState('solana-a', true);
-  solanaBalances.setState({ balancesByAddressAndCurrency: {}, lastSuccessfulCurrencyByAddress: {} });
+  solanaBalances.setState({ balancesByAddressAndCurrency: {} });
   saveBalance(balanceData('50'));
   unsubscribe = useLiveWalletBalance.subscribe(() => undefined);
   displayedBalance();
@@ -123,21 +121,21 @@ afterEach(() => unsubscribe());
 it.each(['evm', 'solana'])('updates the currency immediately when %s finishes first', first => {
   userAssetsStoreManager.setState({ currency: 'EUR' });
   useUserAssetsStore.setState({ status: 'loading' });
-  expect(displayedBalance()).toBe('EUR 145');
+  expect(displayedBalance()).toBe('EUR 100');
 
   if (first === 'evm') useUserAssetsStore.setState({ userAssets: evmAssets(90), status: 'success' });
   else saveBalance(balanceData('46'));
-  expect(displayedBalance()).toBe(first === 'evm' ? 'EUR 135' : 'EUR 146');
+  expect(displayedBalance()).toBe(first === 'evm' ? 'EUR 90' : 'EUR 146');
 
   useUserAssetsStore.setState({ userAssets: evmAssets(90), status: 'success' });
   saveBalance(balanceData('46'));
   expect(displayedBalance()).toBe('EUR 136');
 });
 
-it('keeps the converted subtotal visible without a successful refresh, then accepts an empty balance', () => {
+it('shows the available subtotal without a successful refresh, then accepts an empty balance', () => {
   userAssetsStoreManager.setState({ currency: 'EUR' });
   useUserAssetsStore.setState({ userAssets: evmAssets(90) });
-  expect(displayedBalance()).toBe('EUR 135');
+  expect(displayedBalance()).toBe('EUR 90');
   saveBalance({ balances: new Map() });
   expect(displayedBalance()).toBe('EUR 90');
 });
@@ -197,8 +195,8 @@ it('excludes hidden SPL values precisely and keeps unpriced holdings', () => {
   expect(currentData()?.balances.size).toBe(3);
 });
 
-it('shows the available subtotal when the selected currency has no FX rate', () => {
+it('shows zero for a Solana-only wallet until the selected currency is available', () => {
   userAssetsStoreManager.setState({ currency: 'JPY' });
-  useUserAssetsStore.setState({ userAssets: evmAssets(90) });
-  expect(displayedBalance()).toBe('JPY 90');
+  useUserAssetsStore.setState({ userAssets: evmAssets(0) });
+  expect(displayedBalance()).toBe('JPY 0');
 });
