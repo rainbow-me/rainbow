@@ -10,14 +10,13 @@ import { Text } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { type ParsedAddressAsset } from '@/entities/tokens';
 import type { NativeCurrencyKey } from '@/features/currency/types';
-import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { isSolanaAssetId } from '@/features/solana/core/assetId';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { selectSolanaBalance, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { formatLiquidityCappedBalance } from '@/features/token/ui/utils/formatLiquidityCappedBalance';
 import { memoizeLast } from '@/framework/core/utils/memoizeLast';
-import { convertAmountToBalanceDisplay, toSignificantDigits } from '@/helpers/utilities';
+import { toSignificantDigits } from '@/helpers/utilities';
 import useAccountAsset from '@/hooks/useAccountAsset';
 import { useCoinListFinishEditingOptions } from '@/hooks/useCoinListEditOptions';
 import Navigation from '@/navigation/Navigation';
@@ -25,7 +24,7 @@ import Routes from '@/navigation/routesNames';
 import { select24hChange } from '@/state/liveTokens/selectors';
 import { type TokenData } from '@/state/liveTokens/types';
 import { borders, colors, padding, shadow } from '@/styles';
-import { shallowEqual } from '@/worklets/comparisons';
+import { deepEqual } from '@/worklets/comparisons';
 
 import { type ExtendedState } from '../core/RawRecyclerList';
 
@@ -93,7 +92,7 @@ function useBalanceCoinRowAsset(
 ): ReturnType<typeof useAccountAsset> | Omit<Partial<ParsedAddressAsset>, 'address'> {
   const isSolana = isSolanaAssetId(uniqueId);
   const evmAsset = useAccountAsset(isSolana ? undefined : uniqueId, nativeCurrency);
-  const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), shallowEqual);
+  const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), deepEqual);
   if (!isSolana) return evmAsset;
   if (!solanaBalance) return undefined;
   return {
@@ -101,9 +100,9 @@ function useBalanceCoinRowAsset(
     name: solanaBalance.name,
     symbol: solanaBalance.symbol,
     icon_url: solanaBalance.iconUrl,
-    balance: { amount: solanaBalance.amount, display: convertAmountToBalanceDisplay(solanaBalance.amount, solanaBalance) },
+    balance: solanaBalance.balance,
     native: {
-      balance: { display: convertAmountToNativeDisplay(solanaBalance.value ?? '0', nativeCurrency) },
+      balance: solanaBalance.native.balance,
       change: solanaBalance.relativeChange24h?.toString(),
     },
   };

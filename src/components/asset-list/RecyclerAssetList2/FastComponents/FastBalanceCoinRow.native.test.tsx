@@ -36,7 +36,10 @@ vi.mock('@/hooks/useAccountAsset', () => ({
   default: (id: string | undefined) => evmStore(state => (id ? state[id] : undefined)),
 }));
 vi.mock('@/features/solana/data/solanaBalancesStore', () => ({
-  useSolanaWalletBalances: (selector: (value: { data: { balances: Map<string, SolanaBalance> } }) => unknown) => solanaStore(selector),
+  useSolanaWalletBalances: (
+    selector: (value: { data: { balances: Map<string, SolanaBalance> } }) => unknown,
+    equalityFn: (a: unknown, b: unknown) => boolean
+  ) => solanaStore(selector, equalityFn),
   selectSolanaBalance: (state: { data: { balances: Map<string, SolanaBalance> } }, id: string) => state.data.balances.get(id),
 }));
 
@@ -61,9 +64,9 @@ const sol: SolanaBalance = {
   uniqueId: solId,
   name: 'Solana',
   symbol: 'SOL',
-  amount: '2',
+  balance: { amount: '2', display: '2.00 SOL' },
   decimals: 9,
-  value: '20',
+  native: { balance: { amount: '20', display: `$${'20'}` } },
 };
 const eth = {
   uniqueId: 'eth_1',
@@ -90,11 +93,15 @@ it('reuses one mounted row across EVM, Solana, missing data and back to EVM', ()
   render(solId);
   expect(displayed()).toMatchObject({ icon: { chainId: SOLANA_CHAIN_ID, symbol: 'SOL' }, fallbacks: ['$20', '-'] });
   const renders = spies.icon.mock.calls.length;
+  act(() => solanaStore.setState({ data: { balances: new Map([[solId, structuredClone(sol)]]) } }));
+  expect(spies.icon).toHaveBeenCalledTimes(renders);
   act(() => evmStore.setState({ eth_1: { ...eth, symbol: 'CHANGED' } }));
   expect(spies.icon).toHaveBeenCalledTimes(renders);
   act(() => solanaStore.setState({ data: { balances: new Map() } }));
   expect(displayed()).toMatchObject({ icon: { symbol: '' }, fallbacks: ['$0.00', '-'] });
-  act(() => solanaStore.setState({ data: { balances: new Map([[solId, { ...sol, value: '30' }]]) } }));
+  act(() =>
+    solanaStore.setState({ data: { balances: new Map([[solId, { ...sol, native: { balance: { amount: '30', display: `$${'30'}` } } }]]) } })
+  );
   expect(displayed().fallbacks).toEqual(['$30', '-']);
   render('eth_1');
   expect(displayed()).toMatchObject({ icon: { chainId: 1, symbol: 'CHANGED' }, fallbacks: ['$10', '-'] });
