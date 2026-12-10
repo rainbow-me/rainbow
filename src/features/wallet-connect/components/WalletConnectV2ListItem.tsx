@@ -76,13 +76,14 @@ export function WalletConnectV2ListItem({ session, reload }: { session: SessionT
   }, [address]);
 
   const chains = useMemo(() => namespaces?.eip155?.chains || [], [namespaces]);
-  const chainIds = useMemo(
-    () =>
+  const chainIds = useMemo(() => {
+    const supportedChainIds = useBackendNetworksStore.getState().getSupportedChainIds();
+    return (
       chains
         ?.map(chain => parseInt(chain.split(':')[1]))
-        ?.filter(chainId => useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId).includes(chainId)) ?? [],
-    [chains]
-  );
+        ?.filter(chainId => isEvmChainId(chainId) && supportedChainIds.includes(chainId)) ?? []
+    );
+  }, [chains]);
 
   const dappName = metadata.name || 'Unknown Dapp';
   const dappUrl = metadata.url || 'Unknown URL';
