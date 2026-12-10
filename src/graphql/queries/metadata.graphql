@@ -404,7 +404,7 @@ query underlyingAsset($chainId: Int!, $address: String!) {
       stats {
         priceUSD
         volume24hUSD
-        marketCapUSD
+        liquidityUSD
         holders
       }
     }

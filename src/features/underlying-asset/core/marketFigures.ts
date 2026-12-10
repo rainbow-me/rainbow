@@ -3,7 +3,7 @@ import { formatNumber } from '@/helpers/strings';
 const MISSING = '-';
 const ORDER_SUFFIXES = ['', 'K', 'M', 'B', 'T'];
 
-type IssuerStats = { priceUSD: number; volume24hUSD: number; marketCapUSD: number; holders: number };
+type IssuerStats = { priceUSD: number; volume24hUSD: number; liquidityUSD: number; holders: number };
 
 export type IssuerFigures = { price: string; holders: string; tvl: string; volume: string };
 
@@ -38,12 +38,12 @@ export function formatUsdFigure(value: number): string {
   return figure(value, formatCompactUsd);
 }
 
-/** TVL is the fully diluted value (`marketCapUSD`), which the backend defines as this sheet's TVL */
+/** TVL is aggregated DEX pool liquidity (`liquidityUSD`), not market cap / FDV */
 export function formatIssuerFigures(stats: IssuerStats | null | undefined): IssuerFigures {
   return {
     price: figure(stats?.priceUSD, price => formatNumber(price, { style: '$', decimals: 2 })),
     holders: figure(stats?.holders, formatCompact),
-    tvl: figure(stats?.marketCapUSD, formatCompactUsd),
+    tvl: figure(stats?.liquidityUSD, formatCompactUsd),
     volume: figure(stats?.volume24hUSD, formatCompactUsd),
   };
 }
