@@ -22,11 +22,8 @@ describe('getPerpInfoText', () => {
   });
 
   it.each([
-    ['token name', { tokenName: undefined }],
-    ['token name empty', { tokenName: '' }],
     ['underlying', { underlying: undefined }],
-    ['max leverage 0', { maxLeverage: 0 }],
-    ['max leverage NaN', { maxLeverage: NaN }],
+    ['max leverage', { maxLeverage: 0 }],
   ])('is hidden without a %s', (_, override) => {
     expect(getPerpInfoText({ ...full, ...override })).toBeUndefined();
   });

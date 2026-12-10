@@ -3,7 +3,6 @@ import React, { memo, useMemo } from 'react';
 import Animated, { FadeIn, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
-import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { ShimmerAnimation } from '@/components/animations/ShimmerAnimation';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
 import { useLiveTokenValue } from '@/components/live-token-text/useLiveTokenValue';
@@ -65,7 +64,9 @@ export function AssetInfoItem({
   truncateValue?: boolean;
 }) {
   const { isDarkMode } = useColorMode();
-  const isTappable = !!info || !!onValuePress;
+  /** The info sheet opens from the value and its ⓘ together */
+  const onPress = onValuePress ?? info?.onPress;
+  const isTappable = !!onPress;
   const valueContent = (
     <>
       {valueIcon}
@@ -104,34 +105,40 @@ export function AssetInfoItem({
             {title}
           </Text>
           <Box flexDirection="row" flexShrink={truncateValue ? 1 : undefined} alignItems="center" gap={4}>
-            {onValuePress ? (
+            {onPress ? (
               // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long value would overflow the row
               <GestureHandlerButton
                 hitSlop={INFO_HIT_SLOP}
-                onPressJS={onValuePress}
+                onPressJS={onPress}
                 scaleTo={0.9}
                 style={{ flexShrink: truncateValue ? 1 : undefined }}
               >
-                <Box flexDirection="row" flexShrink={truncateValue ? 1 : undefined} alignItems="center" gap={4}>
+                <Box
+                  accessible={!!info}
+                  accessibilityLabel={info?.accessibilityLabel}
+                  accessibilityRole={info ? 'button' : undefined}
+                  alignItems="center"
+                  flexDirection="row"
+                  flexShrink={truncateValue ? 1 : undefined}
+                  gap={4}
+                >
                   {valueContent}
+                  {info && (
+                    <Box paddingLeft="2px">
+                      <TextIcon
+                        color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
+                        containerSize={16}
+                        size="icon 13px"
+                        weight="semibold"
+                      >
+                        {'􀅴'}
+                      </TextIcon>
+                    </Box>
+                  )}
                 </Box>
               </GestureHandlerButton>
             ) : (
               valueContent
-            )}
-            {info && (
-              <ButtonPressAnimation onPress={info.onPress} hitSlop={INFO_HIT_SLOP} scaleTo={0.8}>
-                <Box accessible accessibilityRole="button" accessibilityLabel={info.accessibilityLabel} paddingLeft="2px">
-                  <TextIcon
-                    color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
-                    containerSize={16}
-                    size="icon 13px"
-                    weight="semibold"
-                  >
-                    {'􀅴'}
-                  </TextIcon>
-                </Box>
-              </ButtonPressAnimation>
             )}
           </Box>
         </Animated.View>

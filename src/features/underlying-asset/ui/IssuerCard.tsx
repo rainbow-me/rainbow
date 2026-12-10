@@ -4,11 +4,12 @@ import { analytics } from '@/analytics';
 import ImgixImage from '@/components/images/ImgixImage';
 import { Box, Text, TextIcon } from '@/design-system';
 import { type UnderlyingStock } from '@/entities/tokens';
+import { MarketCard } from '@/features/market/ui/components/MarketCard';
 import * as i18n from '@/languages';
 
 import { formatIssuerFigures } from '../core/marketFigures';
 import { type IssuerListing } from '../data/underlyingAssetStore';
-import { LISTING_ICON_SIZE, ListingCard, ListingFigure, ListingFigureSeparator } from './ListingCard';
+import { LISTING_ICON_SIZE, ListingFigure, ListingFigureSeparator } from './ListingCard';
 import { openIssuerToken, type ViewedListing } from './openIssuerToken';
 
 const ISSUER_ICON_RADIUS = 10;
@@ -65,7 +66,7 @@ export function IssuerCard({
   const figures = formatIssuerFigures(listing.stats);
 
   return (
-    <ListingCard
+    <MarketCard
       icon={<IssuerIcon iconUrl={issuer.iconUrl} name={issuer.name} />}
       onPress={() => {
         analytics.track(analytics.event.linkedMarketCardPressed, {
@@ -105,6 +106,6 @@ export function IssuerCard({
         <ListingFigureSeparator />
         <ListingFigure label={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.volume_24h)} value={figures.volume} />
       </Box>
-    </ListingCard>
+    </MarketCard>
   );
 }

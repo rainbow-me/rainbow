@@ -4,7 +4,6 @@ import { Image } from 'react-native';
 import FastImage from 'react-native-fast-image';
 
 import { analytics } from '@/analytics';
-import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
 import { Box, Text, TextIcon, TextShadow, useBackgroundColor, useColorMode } from '@/design-system';
 import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
@@ -171,33 +170,41 @@ const AssetTypeValue = memo(function AssetTypeValue({
 }) {
   const { isDarkMode } = useColorMode();
   const assetType = i18n.t(i18n.l.perps.about.perp);
+  if (!onInfoPress) {
+    return (
+      <Text color="label" size="17pt" weight="medium">
+        {assetType}
+      </Text>
+    );
+  }
+  // The info sheet opens from the value and its ⓘ together, as on the token sheet
   return (
-    <Box flexDirection="row" alignItems="center" gap={4}>
-      <TextShadow blur={12} disabled={!onInfoPress} shadowOpacity={0.24}>
-        <Text color={onInfoPress ? { custom: accentColor } : 'label'} size="17pt" weight="medium">
-          {assetType}
-        </Text>
-      </TextShadow>
-      {onInfoPress && (
-        <ButtonPressAnimation onPress={onInfoPress} hitSlop={INFO_HIT_SLOP} scaleTo={0.8}>
-          <Box
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={i18n.t(i18n.l.expanded_state.sections.token_details.about_asset_type, { assetType })}
-            paddingLeft="2px"
+    <GestureHandlerButton hitSlop={INFO_HIT_SLOP} onPressJS={onInfoPress} scaleTo={0.9}>
+      <Box
+        accessible
+        accessibilityLabel={i18n.t(i18n.l.expanded_state.sections.token_details.about_asset_type, { assetType })}
+        accessibilityRole="button"
+        alignItems="center"
+        flexDirection="row"
+        gap={4}
+      >
+        <TextShadow blur={12} shadowOpacity={0.24}>
+          <Text color={{ custom: accentColor }} size="17pt" weight="medium">
+            {assetType}
+          </Text>
+        </TextShadow>
+        <Box paddingLeft="2px">
+          <TextIcon
+            color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
+            containerSize={16}
+            size="icon 13px"
+            weight="semibold"
           >
-            <TextIcon
-              color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
-              containerSize={16}
-              size="icon 13px"
-              weight="semibold"
-            >
-              {'􀅴'}
-            </TextIcon>
-          </Box>
-        </ButtonPressAnimation>
-      )}
-    </Box>
+            {'􀅴'}
+          </TextIcon>
+        </Box>
+      </Box>
+    </GestureHandlerButton>
   );
 });
 

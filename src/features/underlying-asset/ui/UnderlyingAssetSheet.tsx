@@ -12,6 +12,7 @@ import { PANEL_BOTTOM_OFFSET, PanelSheet } from '@/components/PanelSheet/PanelSh
 import { Bleed, Box, Separator, Text, useBackgroundColor, useColorMode, useForegroundColor } from '@/design-system';
 import { type UnderlyingStock } from '@/entities/tokens';
 import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
+import { MARKET_CARD_SKELETON_HEIGHT, MarketCardSkeleton } from '@/features/market/ui/components/MarketCard';
 import { PerpMarketCard } from '@/features/perps/components/PerpMarketCard';
 import { useHyperliquidMarketsStore } from '@/features/perps/stores/hyperliquidMarketsStore';
 import { useStableValue } from '@/hooks/useStableValue';
@@ -23,7 +24,6 @@ import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
 import { createUnderlyingAssetStore, type UnderlyingAssetListings } from '../data/underlyingAssetStore';
 import { IssuerCard } from './IssuerCard';
-import { ListingCardSkeleton, SKELETON_HEIGHT } from './ListingCard';
 import { openUnderlyingPerp, type ViewedListing } from './openIssuerToken';
 
 const HORIZONTAL_PADDING = 32;
@@ -31,7 +31,7 @@ const CARD_GAP = 12;
 /** Leaves the status bar and the sheet handle uncovered */
 const MAX_PANEL_HEIGHT = DEVICE_HEIGHT - safeAreaInsetValues.top - PANEL_BOTTOM_OFFSET - 24;
 /** Enough to fill the panel, so it opens at full height instead of growing when the listings arrive */
-const SKELETON_CARD_COUNT = Math.ceil(MAX_PANEL_HEIGHT / (SKELETON_HEIGHT + CARD_GAP));
+const SKELETON_CARD_COUNT = Math.ceil(MAX_PANEL_HEIGHT / (MARKET_CARD_SKELETON_HEIGHT + CARD_GAP));
 const PANEL_LAYOUT = LinearTransition.springify()
   .mass(SPRING_CONFIGS.sheetTransition.mass)
   .damping(SPRING_CONFIGS.sheetTransition.damping)
@@ -92,7 +92,7 @@ function PerpListing({
     [accentColor, isDarkMode]
   );
 
-  if (!market) return <ListingCardSkeleton />;
+  if (!market) return <MarketCardSkeleton />;
   return (
     <PerpMarketCard
       accent={accent}
@@ -194,7 +194,7 @@ export function UnderlyingAssetSheet() {
           {!hasListings && !isSettled && (
             <Section>
               {Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (
-                <ListingCardSkeleton key={index} />
+                <MarketCardSkeleton key={index} />
               ))}
             </Section>
           )}

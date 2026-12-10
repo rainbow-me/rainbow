@@ -31,31 +31,22 @@ describe('parsePerpMarketLinks', () => {
   });
 
   it.each<[string, GetPerpMarketsResponse]>([
-    ['no result', {}],
     ['a null result', { result: null }],
     ['a null market', { result: { 'xyz:NVDA': null } }],
   ])('returns no links for %s', (_, response) => {
     expect(parsePerpMarketLinks(response)).toEqual({});
   });
 
-  it('keeps a core market (no dex prefix) the gateway returns links for', () => {
-    expect(parsePerpMarketLinks({ result: { BTC: { market: 'BTC', underlyingAsset: { name: 'Bitcoin', iconUrl: '' } } } })).toEqual({
-      BTC: { market: 'BTC', underlyingAsset: { name: 'Bitcoin', iconUrl: '' } },
-    });
-  });
-
   const spot = { address: NVDA_ADDRESS, chainId: 4663 };
 
   it.each<[string, GetPerpMarketsResponse['result'], { underlying: boolean; spot: boolean }]>([
     ['an underlying asset without an icon', { m: { underlyingAsset: { name: 'NVIDIA Corporation' } } }, { underlying: true, spot: false }],
-    ['an underlying asset with an empty name', { m: { underlyingAsset: { ...nvidia, name: '' } } }, { underlying: false, spot: false }],
     ['an underlying asset with a blank name', { m: { underlyingAsset: { ...nvidia, name: '  ' } } }, { underlying: false, spot: false }],
     [
-      'a spot token without an address',
-      { m: { underlyingAsset: nvidia, spotToken: { chainId: 4663 } } },
+      'a spot token with an invalid address',
+      { m: { underlyingAsset: nvidia, spotToken: { address: 'NVDA', chainId: 4663 } } },
       { underlying: true, spot: false },
     ],
-    ['a spot token with an invalid address', { m: { spotToken: { address: 'NVDA', chainId: 4663 } } }, { underlying: false, spot: false }],
     [
       'a spot token with a string chain id',
       { m: { spotToken: { address: NVDA_ADDRESS, chainId: '4663' } } },

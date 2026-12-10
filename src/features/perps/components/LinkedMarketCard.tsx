@@ -1,18 +1,14 @@
 import React, { useCallback } from 'react';
 
-import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { LiveTokenText } from '@/components/live-token-text/LiveTokenText';
 import { useLiveTokenSharedValue } from '@/components/live-token-text/useLiveTokenValue';
-import { Box, Text, TextIcon } from '@/design-system';
+import { Box, Text } from '@/design-system';
 import { MarketPriceChange } from '@/features/discover/components/markets/cards/MarketPriceChange';
+import { MarketCard } from '@/features/market/ui/components/MarketCard';
 import { usePriceChangeColors } from '@/features/market/ui/hooks/usePriceChangeColors';
 import { hasDisplayablePrice } from '@/features/perps/utils/hasDisplayablePrice';
 import { select24hChange } from '@/state/liveTokens/selectors';
 import { type TokenData } from '@/state/liveTokens/types';
-import { THICK_BORDER_WIDTH } from '@/styles/constants';
-
-/** Every linked-market and listing card reserves this square for its icon, so icons and text line up across cards */
-export const MARKET_CARD_ICON_SLOT = 48;
 
 type LinkedMarketCardProps = {
   accessibilityLabel: string;
@@ -84,35 +80,16 @@ export function LinkedMarketCard({
   quote,
 }: LinkedMarketCardProps) {
   return (
-    <ButtonPressAnimation onPress={onPress} scaleTo={0.975}>
-      <Box
-        accessible
-        accessibilityLabel={accessibilityLabel}
-        accessibilityRole="button"
-        alignItems="center"
-        borderColor={{ custom: borderColor }}
-        borderRadius={24}
-        borderWidth={THICK_BORDER_WIDTH}
-        flexDirection="row"
-        gap={12}
-        paddingLeft="12px"
-        paddingRight="16px"
-        paddingVertical="12px"
-        style={{ backgroundColor }}
-      >
-        <Box alignItems="center" height={MARKET_CARD_ICON_SLOT} justifyContent="center" width={MARKET_CARD_ICON_SLOT}>
-          {icon}
-        </Box>
-        <Box flexGrow={1} flexShrink={1} gap={12}>
-          <Text color="label" numberOfLines={1} size="17pt" weight="bold">
-            {name}
-          </Text>
-          {quote && <LiveQuote {...quote} />}
-        </Box>
-        <TextIcon color={{ custom: chevronColor }} containerSize={12} size="icon 13px" weight="heavy">
-          {'􀆊'}
-        </TextIcon>
-      </Box>
-    </ButtonPressAnimation>
+    <MarketCard
+      accessibilityLabel={accessibilityLabel}
+      colors={{ background: backgroundColor, border: borderColor, chevron: chevronColor }}
+      icon={icon}
+      onPress={onPress}
+    >
+      <Text color="label" numberOfLines={1} size="17pt" weight="bold">
+        {name}
+      </Text>
+      {quote && <LiveQuote {...quote} />}
+    </MarketCard>
   );
 }

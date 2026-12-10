@@ -1,11 +1,12 @@
-import React, { memo, useEffect, useMemo } from 'react';
-import { PixelRatio } from 'react-native';
+import React, { memo, useEffect } from 'react';
 
-import { Box, useBackgroundColor } from '@/design-system';
+import { globalColors, useColorMode } from '@/design-system';
+import { getValueForColorMode } from '@/design-system/color/palettes';
 import { opacity } from '@/design-system/utils/opacity';
-import { HyperliquidTokenIcon } from '@/features/perps/components/HyperliquidTokenIcon';
-import { LeverageBadge } from '@/features/perps/components/LeverageBadge';
-import { LinkedMarketCard, MARKET_CARD_ICON_SLOT } from '@/features/perps/components/LinkedMarketCard';
+import { MarketIcon } from '@/features/discover/components/markets/cards/MarketIcon';
+import { MARKET_CARD_ICON_SLOT } from '@/features/market/ui/components/MarketCard';
+import { LinkedMarketCard } from '@/features/perps/components/LinkedMarketCard';
+import { useHyperliquidMarketsStore } from '@/features/perps/stores/hyperliquidMarketsStore';
 import { usePerpAnnotationsStore } from '@/features/perps/stores/perpAnnotationsStore';
 import { type PerpMarket } from '@/features/perps/types';
 import { convertStoredPerpPriceChangeToPercent, getHyperliquidTokenId } from '@/features/perps/utils';
@@ -14,39 +15,34 @@ import { hasDisplayablePrice } from '@/features/perps/utils/hasDisplayablePrice'
 import * as i18n from '@/languages';
 import { selectMidPrice } from '@/state/liveTokens/selectors';
 
-const ICON_SIZE = 40;
-const RING_SIZE = MARKET_CARD_ICON_SLOT;
-/** Snapped to whole device pixels so the ring's edges stay crisp at every density */
-const RING_WIDTH = PixelRatio.roundToNearestPixel(2.66);
+const BADGE_COLORS = {
+  dark: { border: opacity(globalColors.white100, 0.24), shadowOpacity: 0.5 },
+  light: { border: opacity(globalColors.grey100, 0.07), shadowOpacity: 0.25 },
+};
 
 const formatChange = (change: string) => String(convertStoredPerpPriceChangeToPercent(change));
 
 type Accent = { color: string; textOnAccent: string };
 
 const PerpIcon = memo(function PerpIcon({ accent, market }: { accent: Accent; market: PerpMarket }) {
-  const badgeFill = useMemo(() => ({ background: accent.color, text: accent.textOnAccent }), [accent]);
-  const placeholderColor = useBackgroundColor('fillSecondary');
+  const { colorMode, isDarkMode } = useColorMode();
+  const iconUrl = useHyperliquidMarketsStore(state => state.getCoinIcon(market.symbol));
+  const badge = getValueForColorMode(BADGE_COLORS, colorMode);
   return (
-    <Box height={RING_SIZE} width={RING_SIZE}>
-      <Box
-        alignItems="center"
-        borderColor={{ custom: opacity(accent.color, 0.4) }}
-        borderRadius={RING_SIZE / 2}
-        borderWidth={RING_WIDTH}
-        height={RING_SIZE}
-        justifyContent="center"
-        width={RING_SIZE}
-      >
-        {/* Holds the icon's shape while the image loads */}
-        <Box borderRadius={ICON_SIZE / 2} height={ICON_SIZE} style={{ backgroundColor: placeholderColor }} width={ICON_SIZE}>
-          <HyperliquidTokenIcon size={ICON_SIZE} symbol={market.symbol} />
-        </Box>
-      </Box>
-      {/* LeverageBadge bleeds 6pt up, so this puts its top 2.66pt above the ring */}
-      <Box position="absolute" style={{ left: -4.66, top: 3.34 }}>
-        <LeverageBadge fill={badgeFill} leverage={market.maxLeverage} />
-      </Box>
-    </Box>
+    <MarketIcon
+      accentColor={accent.color}
+      badgeBorderColor={badge.border}
+      badgePosition="top-left"
+      badgeShadowColor={isDarkMode ? globalColors.grey100 : accent.color}
+      badgeShadowOpacity={badge.shadowOpacity}
+      badgeTextColor={accent.textOnAccent}
+      borderColor={opacity(accent.color, 0.4)}
+      fallbackText={market.baseSymbol}
+      fallbackTextSize="17pt"
+      iconUrl={iconUrl}
+      leverage={market.maxLeverage}
+      size={MARKET_CARD_ICON_SLOT}
+    />
   );
 });
 
