@@ -91,7 +91,7 @@ it('reuses one mounted row across EVM, Solana, missing data and back to EVM', ()
   render('eth_1');
   expect(displayed()).toMatchObject({ icon: { chainId: 1, symbol: 'ETH' }, fallbacks: ['$10', '-'] });
   render(solId);
-  expect(displayed()).toMatchObject({ icon: { chainId: SOLANA_CHAIN_ID, symbol: 'SOL' }, fallbacks: ['$20', '0.00%'] });
+  expect(displayed()).toMatchObject({ icon: { chainId: SOLANA_CHAIN_ID, symbol: 'SOL' }, fallbacks: ['$20', '-'] });
   const renders = spies.icon.mock.calls.length;
   act(() => solanaStore.setState({ data: { balances: new Map([[solId, structuredClone(sol)]]) } }));
   expect(spies.icon).toHaveBeenCalledTimes(renders);
@@ -102,7 +102,7 @@ it('reuses one mounted row across EVM, Solana, missing data and back to EVM', ()
   act(() =>
     solanaStore.setState({ data: { balances: new Map([[solId, { ...sol, native: { balance: { amount: '30', display: `$${'30'}` } } }]]) } })
   );
-  expect(displayed().fallbacks).toEqual(['$30', '0.00%']);
+  expect(displayed().fallbacks).toEqual(['$30', '-']);
   render('eth_1');
   expect(displayed()).toMatchObject({ icon: { chainId: 1, symbol: 'CHANGED' }, fallbacks: ['$10', '-'] });
   render('missing_1');
