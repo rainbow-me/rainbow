@@ -1,9 +1,10 @@
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 import { formatJsonRpcError } from '@json-rpc-tools/utils';
 import type { SignClientTypes } from '@walletconnect/types';
 
 import { analytics } from '@/analytics';
+import { isSigningMethod } from '@/features/dapp-request/utils/requestMethods';
 import { handleWalletConnectRequest } from '@/features/dapp-request/utils/requestNavigationHandlers';
 import { getCachedDappMetadata } from '@/features/dapp/resources/dapp';
 import { maybeSignUri } from '@/handlers/imgix';
@@ -51,8 +52,8 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
     });
     return;
   }
-  if (isSupportedMethod(method)) {
-    const isSigningMethod = isSupportedSigningMethod(method);
+
+  if (isSupportedMethod(method) && isSigningMethod(method)) {
     const { address, message } = parseRPCParams({
       method,
       params,
@@ -70,7 +71,7 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
       logger.DebugContext.walletconnect
     );
 
-    if (isSigningMethod) {
+    if (isSupportedSigningMethod(method)) {
       logger.debug(`[walletConnect]: validating session_request signing method`);
 
       if (!address || !message) {
@@ -223,11 +224,11 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
       });
     }
 
-    showErrorSheet({
-      title: i18n.t(T.errors.generic_title),
-      body: i18n.t(T.errors.request_unsupported_methods),
-      sheetHeight: 250,
-      onClose: maybeGoBackAndClearHasPendingRedirect,
-    });
+    Alert.alert(
+      i18n.t(T.errors.generic_title),
+      i18n.t(T.errors.request_unsupported_methods),
+      [{ text: i18n.t(T.errors.go_back), onPress: () => maybeGoBackAndClearHasPendingRedirect() }],
+      { cancelable: true, onDismiss: maybeGoBackAndClearHasPendingRedirect }
+    );
   }
 }

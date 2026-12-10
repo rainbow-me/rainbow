@@ -407,10 +407,6 @@ export const handleWalletConnectRequest = async (request: WalletconnectRequestDa
     });
   };
 
-  if (!isSigningMethod(request.payload.method)) {
-    return onCancel(new Error(`Unsupported signing method: ${request.payload.method}`));
-  }
-
   const onCloseScreen = (canceled: boolean) => {
     let type: WalletconnectResultType = request.payload?.method === SEND_TRANSACTION ? 'transaction' : 'sign';
     if (canceled) {
