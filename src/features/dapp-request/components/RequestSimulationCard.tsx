@@ -40,6 +40,7 @@ export type SimulationCardStatus =
   | 'result';
 
 type Heading = { title: string; color: TextColor; icon?: EventType; message?: string };
+
 const { titles, messages } = i18n.l.walletconnect.simulation.simulation_card;
 const headings: Record<SimulationCardStatus, Heading> = {
   approval: { title: i18n.l.walletconnect.simulation.simulation_card.event_row.approval_details, color: 'label' },
@@ -91,6 +92,7 @@ export function RequestSimulationCard({ status, failed, nativeSymbol, chainId, e
       'clamp'
     ),
   }));
+
   const spinnerStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
 
   useAnimatedReaction(
@@ -121,7 +123,7 @@ export function RequestSimulationCard({ status, failed, nativeSymbol, chainId, e
             ) : (
               <IconContainer>
                 {status === 'empty' ? (
-                  <Text align="center" color={heading.color} size="icon 17px" weight="bold">
+                  <Text align="center" color={heading.color} size="icon 17px" style={{ alignSelf: 'stretch' }} weight="bold">
                     􀻾
                   </Text>
                 ) : (
