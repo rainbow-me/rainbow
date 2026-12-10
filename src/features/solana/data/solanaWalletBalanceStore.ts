@@ -13,10 +13,13 @@ export function getVisibleBalance(data: SolanaBalancesData, hiddenAssets: Readon
   return balance;
 }
 
-export const useSolanaWalletBalance = createDerivedStore($ => {
-  const data = $(useSolanaWalletBalances, state => state.data);
-  const hiddenAssets = $(useUserAssetsStore, state => state.hiddenAssets);
-  if (!data) return undefined;
+export const useSolanaWalletBalance = createDerivedStore(
+  $ => {
+    const data = $(useSolanaWalletBalances, state => state.data);
+    const hiddenAssets = $(useUserAssetsStore, state => state.hiddenAssets);
+    if (!data) return undefined;
 
-  return getVisibleBalance(data, hiddenAssets);
-});
+    return getVisibleBalance(data, hiddenAssets);
+  },
+  { lockDependencies: true }
+);
