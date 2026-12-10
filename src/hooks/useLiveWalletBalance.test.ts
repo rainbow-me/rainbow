@@ -93,7 +93,9 @@ const evmAssets = (amount: number) => {
 const SOL_ID = 'So11111111111111111111111111111111111111111_1399811149';
 const SPL_ID = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263_1399811149';
 const balanceData = (value: string) => ({
-  balances: new Map<string, { uniqueId: string; value?: string }>([[SOL_ID, { uniqueId: SOL_ID, value }]]),
+  balances: new Map<string, { uniqueId: string; native: { balance: { amount?: string; display: string } } }>([
+    [SOL_ID, { uniqueId: SOL_ID, native: { balance: { amount: value, display: '' } } }],
+  ]),
 });
 
 let unsubscribe: () => void;
@@ -172,7 +174,7 @@ it('updates the header on hide/unhide without removing cached Solana holdings', 
   useUserAssetsStore.setState({ hiddenAssets: new Set([SOL_ID]) });
   expect(displayedBalance()).toBe('USD 100');
   expect(currentData()).toBe(cached);
-  expect(cached?.balances.get(SOL_ID)?.value).toBe('50');
+  expect(cached?.balances.get(SOL_ID)?.native.balance.amount).toBe('50');
 
   useUserAssetsStore.setState({ hiddenAssets: new Set() });
   expect(displayedBalance()).toBe('USD 150');
@@ -181,9 +183,9 @@ it('updates the header on hide/unhide without removing cached Solana holdings', 
 
 it('excludes hidden SPL values precisely and keeps unpriced holdings', () => {
   const data = balanceData('0.3');
-  data.balances.set(SOL_ID, { uniqueId: SOL_ID, value: '0.1' });
-  data.balances.set(SPL_ID, { uniqueId: SPL_ID, value: '0.2' });
-  data.balances.set('unpriced', { uniqueId: 'unpriced' });
+  data.balances.set(SOL_ID, { uniqueId: SOL_ID, native: { balance: { amount: '0.1', display: '' } } });
+  data.balances.set(SPL_ID, { uniqueId: SPL_ID, native: { balance: { amount: '0.2', display: '' } } });
+  data.balances.set('unpriced', { uniqueId: 'unpriced', native: { balance: { amount: undefined, display: '' } } });
   saveBalance(data);
   useUserAssetsStore.setState({ userAssets: evmAssets(0) });
   expect(displayedBalance()).toBe('USD 0.3');

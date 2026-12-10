@@ -3,6 +3,7 @@ import { type createBaseStore } from '@storesjs/stores';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
+import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { solanaAccountId, useAccountMetadataStore } from '@/features/wallet/data/stores/accountMetadataStore';
 import { type RainbowWallet } from '@/features/wallet/types';
@@ -54,10 +55,21 @@ let wallet: RainbowWallet;
 let stop: () => void;
 const id = (index: number) => solanaAccountId(wallet.id, index);
 const address = (index: number) => wallet.addresses[index].address as `0x${string}`;
-const snapshot = (solanaAddress: SolanaAddress, currency: string, values: [SolanaAssetId, string][]): SolanaBalancesData => ({
+const snapshot = (solanaAddress: SolanaAddress, currency: SupportedCurrencyKey, values: [SolanaAssetId, string][]): SolanaBalancesData => ({
   address: solanaAddress,
   currency,
-  balances: new Map(values.map(([uniqueId, value]) => [uniqueId, { assetId: uniqueId, uniqueId, decimals: 9, amount: '1', value }])),
+  balances: new Map(
+    values.map(([uniqueId, value]) => [
+      uniqueId,
+      {
+        assetId: uniqueId,
+        uniqueId,
+        decimals: 9,
+        balance: { amount: '1', display: '' },
+        native: { balance: { amount: value, display: '' } },
+      },
+    ])
+  ),
 });
 function select(index: number) {
   useWalletsStore.setState({ accountAddress: address(index) });
