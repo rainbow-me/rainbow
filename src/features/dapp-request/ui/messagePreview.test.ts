@@ -59,13 +59,13 @@ it('keeps the reported approval cap exact and treats the transfer price as a tot
   const result = await scan({
     simulation: {
       approvals: [{ asset, quantityAllowed: '12345000000000000001' }],
-      out: [{ asset, quantity: '2000000000000000000', price: 3 }],
+      out: [{ asset, quantity: '123456789000000000', price: 493.827156 }],
     },
   });
 
   const rows = 'rows' in result ? result.rows?.map(effect => getMessageRowContent(effect, 'USD')) : undefined;
   expect(rows).toMatchObject([
     { type: 'approve', label: '12.345000000000000001 TOK' },
-    { type: 'send', label: '2 TOK', fiatValue: '$3.00' },
+    { type: 'send', label: '0.123457 TOK', fiatValue: '$493.83' },
   ]);
 });

@@ -70,7 +70,8 @@ export function getMessageRowContent(
     quantity = i18n.t(labels.unlimited);
   } else {
     const value = new BigNumber(amount).shiftedBy(-asset.decimals);
-    quantity = eventType === 'approve' ? value.toFormat() : formatTransferAmount(value, currency);
+    const unitPrice = valueInCurrency ? valueInCurrency / value.toNumber() : undefined;
+    quantity = eventType === 'approve' ? value.toFormat() : formatTransferAmount(value, currency, unitPrice);
   }
   return {
     type: eventType,
