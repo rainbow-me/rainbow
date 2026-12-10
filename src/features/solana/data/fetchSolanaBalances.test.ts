@@ -15,6 +15,7 @@ vi.mock('react-native-dotenv', () => ({
 }));
 beforeEach(() => vi.spyOn(logger, 'error').mockImplementation(() => undefined));
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -57,6 +58,25 @@ it('forwards caller cancellation through the request-scoped signal', async () =>
   controller.abort();
   await expect(result).resolves.toBeNull();
   expect(logger.error).not.toHaveBeenCalled();
+});
+
+it('logs a request timeout without aborting the caller controller', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      (_url: unknown, options: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => reject(new DOMException('Timed out', 'AbortError')), { once: true });
+        })
+    )
+  );
+  const controller = new AbortController();
+  const result = fetchSolanaBalances(address, 'USD', controller);
+  await vi.advanceTimersByTimeAsync(30_000);
+  await expect(result).resolves.toBeNull();
+  expect(controller.signal.aborted).toBe(false);
+  expect(logger.error).toHaveBeenCalledTimes(1);
 });
 
 it.each(['request', 'parsing'])('logs %s failures and returns null', async failure => {
