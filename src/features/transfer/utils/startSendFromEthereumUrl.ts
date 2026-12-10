@@ -26,7 +26,7 @@ export async function startSendFromEthereumUrl(data: string) {
 
   const functionName = ethUrl.function_name;
   let asset = null;
-  const chainId = (ethUrl.chain_id as ChainId) || ChainId.mainnet;
+  const chainId = Number(ethUrl.chain_id ?? ChainId.mainnet) as ChainId;
   if (!isEvmChainId(chainId)) {
     Alert.alert(i18n.t(i18n.l.wallet.alerts.invalid_ethereum_url));
     return;
