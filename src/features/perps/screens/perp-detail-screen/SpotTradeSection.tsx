@@ -111,7 +111,7 @@ const SpotTradeContent = memo(function SpotTradeContent({
         <CollapsibleSectionBase
           content={<SpotTokenCard name={underlyingName || token.name} symbol={symbol} token={token} />}
           expanded={expanded}
-          icon="􀀂"
+          icon="􀍷"
           iconColor={iconColor}
           onToggle={onToggle}
           primaryText={i18n.t(i18n.l.perps.spot_trade.title)}
