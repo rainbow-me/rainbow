@@ -66,12 +66,11 @@ export default function useMemoBriefSectionData({
     const filterTypes = type ? FILTER_TYPES[type as AssetListType] : [];
     const briefSectionsDataFiltered = sectionsDataToUse
       .filter((data, arrIndex, arr) => {
-        const previousType = arr[arrIndex - 1]?.type;
         if (filterTypes && filterTypes.length !== 0 && !filterTypes.includes(data.type)) {
           return false;
         }
 
-        if (previousType === CellType.COIN && data.type !== CellType.COIN_DIVIDER && data.type !== CellType.COIN) {
+        if (arr[arrIndex - 1]?.type === CellType.COIN && data.type !== CellType.COIN_DIVIDER && data.type !== CellType.COIN) {
           afterCoins = true;
         }
         if (afterCoins && isCoinListEdited) {
