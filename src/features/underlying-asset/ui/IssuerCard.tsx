@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 
+import { analytics } from '@/analytics';
 import ImgixImage from '@/components/images/ImgixImage';
 import { Box, Text, TextIcon } from '@/design-system';
 import { type UnderlyingStock } from '@/entities/tokens';
@@ -58,7 +59,16 @@ export function IssuerCard({
   return (
     <ListingCard
       icon={<IssuerIcon iconUrl={issuer.iconUrl} name={issuer.name} />}
-      onPress={() => openIssuerToken(token, viewed, underlying)}
+      onPress={() => {
+        analytics.track(analytics.event.linkedMarketCardPressed, {
+          sourceType: 'underlying_asset_sheet',
+          underlyingAsset: underlying.name,
+          destinationType: 'token',
+          destinationAddress: token.address,
+          destinationChainId: token.chainId,
+        });
+        openIssuerToken(token, viewed, underlying);
+      }}
     >
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={8}>
         <Box flexDirection="row" alignItems="center" flexShrink={1} gap={6}>

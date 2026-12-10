@@ -88,7 +88,7 @@ export function LinkedMarketCard({
         accessibilityRole="button"
         alignItems="center"
         borderColor={{ custom: borderColor }}
-        borderRadius={22}
+        borderRadius={24}
         borderWidth={THICK_BORDER_WIDTH}
         flexDirection="row"
         gap={12}

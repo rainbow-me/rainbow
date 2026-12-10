@@ -1310,6 +1310,19 @@ export type EventProperties = {
         sourceSymbol: string;
         destinationType: 'perp';
         destinationMarket: string;
+      }
+    | {
+        sourceType: 'underlying_asset_sheet';
+        underlyingAsset: string;
+        destinationType: 'token';
+        destinationAddress: string;
+        destinationChainId: ChainId;
+      }
+    | {
+        sourceType: 'underlying_asset_sheet';
+        underlyingAsset: string;
+        destinationType: 'perp';
+        destinationMarket: string;
       };
   /** The Underlying Asset row on a perp's page, which opens the Underlying Asset sheet keyed by the perp's spot token */
   [event.perpUnderlyingAssetPressed]: {

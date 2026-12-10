@@ -5,6 +5,7 @@ import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { LinearTransition } from 'react-native-reanimated';
 
 import { extractColorValueForColors } from '@/__swaps__/utils/swaps';
+import { analytics } from '@/analytics';
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import { PANEL_BOTTOM_OFFSET, PanelSheet } from '@/components/PanelSheet/PanelSheet';
@@ -67,7 +68,17 @@ function NoListings() {
   );
 }
 
-function PerpListing({ accentColor, symbol, viewed }: { accentColor: string; symbol: string; viewed: ViewedListing }) {
+function PerpListing({
+  accentColor,
+  symbol,
+  underlyingName,
+  viewed,
+}: {
+  accentColor: string;
+  symbol: string;
+  underlyingName: string;
+  viewed: ViewedListing;
+}) {
   const market = useHyperliquidMarketsStore(state => state.getMarket(symbol));
   const { isDarkMode } = useColorMode();
   const backgroundColor = useBackgroundColor('fillQuaternary');
@@ -89,20 +100,28 @@ function PerpListing({ accentColor, symbol, viewed }: { accentColor: string; sym
       borderColor={borderColor}
       chevronColor={chevronColor}
       market={market}
-      onPress={() => openUnderlyingPerp(symbol, viewed)}
+      onPress={() => {
+        analytics.track(analytics.event.linkedMarketCardPressed, {
+          sourceType: 'underlying_asset_sheet',
+          underlyingAsset: underlyingName,
+          destinationType: 'perp',
+          destinationMarket: symbol,
+        });
+        openUnderlyingPerp(symbol, viewed);
+      }}
     />
   );
 }
 
 function PerpsSection({
-  accentColor,
   isOnlyListing,
   symbol,
+  underlying,
   viewed,
 }: {
-  accentColor: string;
   isOnlyListing: boolean;
   symbol: string;
+  underlying: UnderlyingStock & { accentColor: string };
   viewed: ViewedListing;
 }) {
   const hasMarket = useHyperliquidMarketsStore(state => !!state.getMarket(symbol));
@@ -111,7 +130,7 @@ function PerpsSection({
   if (!hasMarket && isMarketsSettled) return isOnlyListing ? <NoListings /> : null;
   return (
     <Section title={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.perps)}>
-      <PerpListing accentColor={accentColor} symbol={symbol} viewed={viewed} />
+      <PerpListing accentColor={underlying.accentColor} symbol={symbol} underlyingName={underlying.name} viewed={viewed} />
     </Section>
   );
 }
@@ -129,9 +148,7 @@ function Listings({
 }) {
   return (
     <>
-      {perpSymbol && (
-        <PerpsSection accentColor={underlying.accentColor} isOnlyListing={issuers.length === 0} symbol={perpSymbol} viewed={viewed} />
-      )}
+      {perpSymbol && <PerpsSection isOnlyListing={issuers.length === 0} symbol={perpSymbol} underlying={underlying} viewed={viewed} />}
       {issuers.length > 0 && (
         <Section title={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.top_issuers)}>
           {issuers.map(listing => (
