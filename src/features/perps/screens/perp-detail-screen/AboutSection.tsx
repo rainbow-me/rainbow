@@ -100,7 +100,7 @@ const PressableLogoValue = memo(function PressableLogoValue({
   return (
     // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long name would overflow the row
     <GestureHandlerButton hitSlop={INFO_HIT_SLOP} onPressJS={onPress} scaleTo={0.9} style={{ flexShrink: 1 }}>
-      <Box accessible accessibilityRole="button" flexDirection="row" alignItems="center" gap={6} flexShrink={1} paddingLeft="4px">
+      <Box flexDirection="row" alignItems="center" gap={6} flexShrink={1} paddingLeft="4px">
         {logo}
         <Box flexShrink={1}>
           <TextShadow blur={12} shadowOpacity={0.24}>
