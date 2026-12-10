@@ -10,8 +10,8 @@ import { THICK_BORDER_WIDTH } from '@/styles/constants';
 export const MARKET_CARD_ICON_SLOT = 48;
 const CARD_BORDER_RADIUS = 24;
 const CARD_PADDING_VERTICAL = 12;
-/** Matches a loaded card, border included, so cards replace skeletons without shifting the list */
-export const MARKET_CARD_SKELETON_HEIGHT = CARD_PADDING_VERTICAL * 2 + MARKET_CARD_ICON_SLOT + THICK_BORDER_WIDTH * 2;
+/** Matches a loaded card, whose border is drawn over it and takes no layout space, so cards replace skeletons without shifting the list */
+export const MARKET_CARD_SKELETON_HEIGHT = CARD_PADDING_VERTICAL * 2 + MARKET_CARD_ICON_SLOT;
 
 /** Omitted, the card takes the neutral fill and border with no chevron */
 type MarketCardColors = { background: string; border: string; chevron: string };

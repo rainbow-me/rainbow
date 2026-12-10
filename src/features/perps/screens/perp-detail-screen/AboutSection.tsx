@@ -179,15 +179,13 @@ const AssetTypeValue = memo(function AssetTypeValue({
   }
   // The info sheet opens from the value and its ⓘ together, as on the token sheet
   return (
-    <GestureHandlerButton hitSlop={INFO_HIT_SLOP} onPressJS={onInfoPress} scaleTo={0.9}>
-      <Box
-        accessible
-        accessibilityLabel={i18n.t(i18n.l.expanded_state.sections.token_details.about_asset_type, { assetType })}
-        accessibilityRole="button"
-        alignItems="center"
-        flexDirection="row"
-        gap={4}
-      >
+    <GestureHandlerButton
+      accessibilityLabel={i18n.t(i18n.l.expanded_state.sections.token_details.about_asset_type, { assetType })}
+      hitSlop={INFO_HIT_SLOP}
+      onPressJS={onInfoPress}
+      scaleTo={0.9}
+    >
+      <Box alignItems="center" flexDirection="row" gap={4}>
         <TextShadow blur={12} shadowOpacity={0.24}>
           <Text color={{ custom: accentColor }} size="17pt" weight="medium">
             {assetType}

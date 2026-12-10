@@ -108,20 +108,13 @@ export function AssetInfoItem({
             {onPress ? (
               // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long value would overflow the row
               <GestureHandlerButton
+                accessibilityLabel={info?.accessibilityLabel}
                 hitSlop={INFO_HIT_SLOP}
                 onPressJS={onPress}
                 scaleTo={0.9}
                 style={{ flexShrink: truncateValue ? 1 : undefined }}
               >
-                <Box
-                  accessible={!!info}
-                  accessibilityLabel={info?.accessibilityLabel}
-                  accessibilityRole={info ? 'button' : undefined}
-                  alignItems="center"
-                  flexDirection="row"
-                  flexShrink={truncateValue ? 1 : undefined}
-                  gap={4}
-                >
+                <Box alignItems="center" flexDirection="row" flexShrink={truncateValue ? 1 : undefined} gap={4}>
                   {valueContent}
                   {info && (
                     <Box paddingLeft="2px">
