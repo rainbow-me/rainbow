@@ -21,8 +21,6 @@ Manual checks: switch enabled accounts/currencies, pull to refresh, toggle the f
 - `src/components/asset-list/RecyclerAssetList2/core/RowRenderer.tsx`
 - `src/components/asset-list/RecyclerAssetList2/core/ViewDimensions.tsx`
 - `src/components/asset-list/RecyclerAssetList2/core/ViewTypes.ts`
-- `src/components/asset-list/RecyclerAssetList2/core/useMemoBriefSectionData.ts`
-- `src/components/asset-list/RecyclerAssetList2/core/useMemoBriefSectionData.test.ts`
 - `src/features/network/components/ChainImage.test.tsx`
 - `src/features/network/components/ChainImage.tsx`
 - `src/features/solana/constants/networkAssets.ts`
