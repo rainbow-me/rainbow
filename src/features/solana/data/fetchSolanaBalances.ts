@@ -24,7 +24,7 @@ export async function fetchSolanaBalances(address: SolanaAddress, currency: Supp
     );
     return parseSolanaBalances(data, address, currency);
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return null;
+    if (abortController?.signal.aborted && error instanceof Error && error.name === 'AbortError') return null;
     logger.error(new RainbowError('[solanaBalances]: Failed to fetch balances', error));
   }
   return null;
