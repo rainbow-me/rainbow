@@ -2,7 +2,10 @@ import BigNumber from 'bignumber.js';
 import { z } from 'zod';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
+import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
+import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { type SolanaAddress } from '@/features/solana/core/address';
+import { convertAmountToBalanceDisplay } from '@/helpers/utilities';
 import { logger, RainbowError } from '@/logger';
 
 import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from './chainId';
@@ -50,17 +53,17 @@ export type SolanaBalance = {
   symbol?: string;
   iconUrl?: string;
   relativeChange24h?: number;
-  amount: string;
+  balance: { amount: string; display: string };
+  native: { balance: { amount?: string; display: string } };
   decimals: number;
-  value?: string;
 };
 export type SolanaBalances = {
   address: SolanaAddress;
-  currency: string;
+  currency: SupportedCurrencyKey;
   balances: SolanaBalance[];
 };
 
-export function parseSolanaBalances(response: unknown, address: SolanaAddress, currency: string): SolanaBalances {
+export function parseSolanaBalances(response: unknown, address: SolanaAddress, currency: SupportedCurrencyKey): SolanaBalances {
   const parsed = responseSchema.parse(response);
   if (parsed.result.failedQueries.length) throw new RainbowError('[solanaBalances]: Failed to fetch balances');
   if (parsed.errors.length) {
@@ -73,7 +76,7 @@ export function parseSolanaBalances(response: unknown, address: SolanaAddress, c
     const { asset } = item;
     const [, reference] = asset.assetId.slice(SOLANA_ASSET_ID_PREFIX.length).split(':');
     const uniqueId = `${reference}_${SOLANA_CHAIN_ID}` as SolanaAssetId;
-    const quantity = new BigNumber(item.quantity).shiftedBy(-asset.decimals).toFixed();
+    const amount = new BigNumber(item.quantity).shiftedBy(-asset.decimals).toFixed();
     balances.push({
       assetId: asset.assetId,
       uniqueId,
@@ -81,11 +84,13 @@ export function parseSolanaBalances(response: unknown, address: SolanaAddress, c
       symbol: asset.symbol,
       iconUrl: asset.iconUrl,
       relativeChange24h: asset.price?.relativeChange24h,
-      amount: quantity,
+      balance: { amount, display: convertAmountToBalanceDisplay(amount, asset) },
+      native: { balance: { amount: item.value, display: convertAmountToNativeDisplay(item.value ?? '0', currency) } },
       decimals: asset.decimals,
-      value: item.value,
     });
   }
-  balances.sort((a, b) => new BigNumber(b.value ?? -1).comparedTo(a.value ?? -1) || a.assetId.localeCompare(b.assetId));
+  balances.sort(
+    (a, b) => new BigNumber(b.native.balance.amount ?? -1).comparedTo(a.native.balance.amount ?? -1) || a.assetId.localeCompare(b.assetId)
+  );
   return { address, currency, balances };
 }

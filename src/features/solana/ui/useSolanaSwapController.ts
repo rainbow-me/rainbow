@@ -81,7 +81,9 @@ export function useSolanaSwapController(selection: SolanaSwapSelection, currency
     const balance = solanaBalances.balances.get(
       getUniqueId(asset.asset.kind === 'native' ? 'So11111111111111111111111111111111111111' : asset.asset.address, SOLANA_CHAIN_ID)
     );
-    return balance?.value && new BigNumber(balance.amount).gt(0) ? new BigNumber(balance.value).div(balance.amount).toNumber() : undefined;
+    return balance?.native.balance.amount && new BigNumber(balance.balance.amount).gt(0)
+      ? new BigNumber(balance.native.balance.amount).div(balance.balance.amount).toNumber()
+      : undefined;
   };
   const inputPrice = input?.chain === 'evm' ? evmInputPrice : solanaPrice(input);
   const outputPrice = output?.chain === 'evm' ? evmOutputPrice : solanaPrice(output);

@@ -433,7 +433,7 @@ it.each(['base-eth', 'bonk'] as const)('shows the user-paid %s fee in review, us
   expect(fee(tree)?.props.children).toBe(input === 'base-eth' ? '$0.00' : '0.000015 SOL');
 });
 
-it.each(['USD', 'EUR'])('uses SOL pricing only when balances match the selected currency (%s)', async balanceCurrency => {
+it.each(['USD', 'EUR'] as const)('uses SOL pricing only when balances match the selected currency (%s)', async balanceCurrency => {
   selection.inputAsset = TEST_SWAP_ASSETS['bonk'];
   selection.amount = '100000';
   mocks.balancesData = {
@@ -448,8 +448,8 @@ it.each(['USD', 'EUR'])('uses SOL pricing only when balances match the selected 
           symbol: 'SOL',
           name: 'Solana',
           decimals: 9,
-          amount: '0.1',
-          value: '20',
+          balance: { amount: '0.1', display: '' },
+          native: { balance: { amount: '20', display: '' } },
         },
       ],
     ]),
