@@ -1,31 +1,22 @@
 import { type ChainId } from '@/features/network/types/backendNetworks';
-import { logger, RainbowError } from '@/logger';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
-import { queryClient } from '@/react-query';
-import { EXTERNAL_TOKEN_STALE_TIME, externalTokenQueryFunction, externalTokenQueryKey } from '@/resources/assets/externalAssetsQuery';
-import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 
-type TokenKey = { address: string; chainId: ChainId };
+import { type IssuerListing } from '../data/underlyingAssetStore';
 
 /**
- * Closes the Underlying Asset sheet and swaps the token sheet beneath it for `token`'s.
- * The token is fetched first because the sheet hands its route asset (decimals included) to swaps.
+ * Closes the Underlying Asset sheet and shows `token` in the token sheet beneath it, which loads the rest of its data.
  */
-export async function openIssuerToken(token: TokenKey, viewedToken: TokenKey): Promise<void> {
+export function openIssuerToken(token: IssuerListing['token'], viewedToken: { address: string; chainId: ChainId }): void {
   if (token.chainId === viewedToken.chainId && token.address.toLowerCase() === viewedToken.address.toLowerCase()) {
     Navigation.goBack();
     return;
   }
-
-  const currency = userAssetsStoreManager.getState().currency;
-  try {
-    const asset = await queryClient.fetchQuery(externalTokenQueryKey({ ...token, currency }), externalTokenQueryFunction, {
-      staleTime: EXTERNAL_TOKEN_STALE_TIME,
-    });
-    if (!asset || Navigation.getActiveRouteName() !== Routes.UNDERLYING_ASSET_SHEET) return;
-    Navigation.replaceBeneath(Routes.EXPANDED_ASSET_SHEET_V2, { address: token.address, chainId: token.chainId, asset });
-  } catch (error) {
-    logger.error(new RainbowError('[openIssuerToken] Failed to fetch the issuer token', error), token);
-  }
+  Navigation.goBackWithParams(Routes.EXPANDED_ASSET_SHEET_V2, {
+    address: token.address,
+    chainId: token.chainId,
+    asset: { address: token.address, chainId: token.chainId, decimals: token.decimals, name: token.name, symbol: token.symbol },
+    // Params merge, so the previous token's flags must be cleared
+    hideClaimSection: undefined,
+  });
 }

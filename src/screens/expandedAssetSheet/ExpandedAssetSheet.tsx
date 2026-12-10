@@ -77,7 +77,14 @@ export function ExpandedAssetSheet() {
   );
 
   return (
-    <ExpandedAssetSheetContextProvider asset={asset} address={address} chainId={chainId} hideClaimSection={hideClaimSection}>
+    // Keyed so new token params start fresh instead of keeping the previous token's local state
+    <ExpandedAssetSheetContextProvider
+      key={`${address}_${chainId}`}
+      asset={asset}
+      address={address}
+      chainId={chainId}
+      hideClaimSection={hideClaimSection}
+    >
       <ExpandedAssetSheetContent />
     </ExpandedAssetSheetContextProvider>
   );

@@ -397,6 +397,8 @@ query underlyingAsset($chainId: Int!, $address: String!) {
       token {
         chainId
         address
+        decimals
+        name
         symbol
       }
       stats {

@@ -112,16 +112,16 @@ export function replace<RouteName extends Route>(...args: NavigateArgs<RouteName
 }
 
 /**
- * Closes the current screen and replaces the screen beneath it in one transition, so back skips both.
+ * Closes the current screen and merges `params` into those of the `routeName` screen beneath it, which renders them in place.
  * Acts on the focused navigator, so the screen beneath must be in the same navigator as the current one.
  */
-export function replaceBeneath<RouteName extends Route>(...args: NavigateArgs<RouteName>): void {
-  const [routeName, params] = args;
+export function goBackWithParams<RouteName extends Route>(routeName: RouteName, params: RootStackParamList[RouteName]): void {
   const state = navigationRef?.isReady() ? getFocusedNavigatorState(navigationRef.getRootState()) : undefined;
-  if (!state || state.index < 1) return;
-  const index = state.index - 1;
-  const routes = [...state.routes.slice(0, index), { name: routeName, params }];
-  dispatchAction({ ...CommonActions.reset({ ...state, index, routes }), target: state.key }, routeName, params);
+  const beneath = state?.routes[state.index - 1];
+  if (!state || beneath?.name !== routeName) return;
+  prefetchRoute(routeName, params);
+  navigationRef?.dispatch({ ...CommonActions.setParams(params ?? {}), source: beneath.key, target: state.key });
+  goBack();
 }
 
 // ============ Active Route Helpers =========================================== //
@@ -288,9 +288,9 @@ export default {
   getActiveRouteName,
   getState,
   goBack,
+  goBackWithParams,
   handleAction: navigate,
   replace,
-  replaceBeneath,
   setParams,
   setNavigationRef,
 } as const;

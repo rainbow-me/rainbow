@@ -68,8 +68,11 @@ export interface AssetAccentColors {
   surface: string;
   surfaceSecondary: string;
 }
+/** A token known only from a listing; the sheet fetches the rest */
+export type ListingParamAsset = Pick<Token, 'address' | 'decimals' | 'name' | 'symbol'> & { chainId: ChainId };
+
 // We can receive a variety of assets as param depending on where we navigated from
-export type ExpandedSheetParamAsset = ParsedAddressAsset | FormattedExternalAsset | EnrichedExchangeAsset | Token;
+export type ExpandedSheetParamAsset = ParsedAddressAsset | FormattedExternalAsset | EnrichedExchangeAsset | Token | ListingParamAsset;
 
 export type BasicAsset = Pick<
   Token,
@@ -156,7 +159,7 @@ export function ExpandedAssetSheetContextProvider({
   // This is constructed so that rendering is not delayed by the external asset fetch
   const basicAsset = useMemo(() => {
     const chainName = useBackendNetworksStore.getState().getChainsName()[chainId];
-    const assetColors = 'color' in asset && asset.color ? { primary: asset.color } : asset.colors;
+    const assetColors = 'color' in asset && asset.color ? { primary: asset.color } : 'colors' in asset ? asset.colors : undefined;
 
     const base: BasicAsset = {
       chainId,

@@ -1,10 +1,9 @@
 import { type NavigationContainerRef, type NavigationState } from '@react-navigation/native';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { prefetchRoute } from '@/navigation/prefetchRegistry';
-import { setActiveRoute } from '@/state/navigation/navigationStore';
 
-import { replaceBeneath, setNavigationRef } from './Navigation';
+import { goBackWithParams, setNavigationRef } from './Navigation';
 import Routes from './routesNames';
 import { type RootStackParamList } from './types';
 
@@ -28,52 +27,42 @@ function stack(key: string, names: string[], nested?: NavigationState): Navigati
 const sheets = stack('sheets', [Routes.WALLET_SCREEN, Routes.EXPANDED_ASSET_SHEET_V2, Routes.UNDERLYING_ASSET_SHEET]);
 
 function mountRef(rootState: NavigationState) {
-  const dispatch = vi.fn(() => expect(prefetchRoute).toHaveBeenCalledWith(Routes.EXPANDED_ASSET_SHEET_V2, params));
+  const calls: string[] = [];
+  const dispatch = vi.fn(() => calls.push('dispatch'));
   setNavigationRef({
     dispatch,
+    getCurrentRoute: () => ({ name: Routes.EXPANDED_ASSET_SHEET_V2 }),
     getRootState: () => rootState,
+    goBack: () => calls.push('goBack'),
     isReady: () => true,
   } as unknown as NavigationContainerRef<RootStackParamList>);
-  return dispatch;
+  return { calls, dispatch };
 }
 
-describe('replaceBeneath', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
-  });
-  // Lifts Android's block on rapid sheet navigation between cases
-  afterEach(() => {
-    vi.runAllTimers();
-    vi.useRealTimers();
-  });
+describe('goBackWithParams', () => {
+  beforeEach(() => vi.clearAllMocks());
 
   it.each([
     ['in the root stack', sheets],
     ['in a nested sheet navigator', stack('root', ['MainNativeBottomSheetNavigation'], sheets)],
-  ])('drops the current screen and replaces the one beneath it %s', (_, rootState) => {
-    const dispatch = mountRef(rootState);
+  ])('sets the params on the screen beneath, then closes the current one, %s', (_, rootState) => {
+    const { calls, dispatch } = mountRef(rootState);
 
-    replaceBeneath(Routes.EXPANDED_ASSET_SHEET_V2, params);
+    goBackWithParams(Routes.EXPANDED_ASSET_SHEET_V2, params);
 
     expect(dispatch).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        type: 'RESET',
-        target: 'sheets',
-        payload: expect.objectContaining({
-          index: 1,
-          routes: [sheets.routes[0], { name: Routes.EXPANDED_ASSET_SHEET_V2, params }],
-        }),
-      })
+      expect.objectContaining({ type: 'SET_PARAMS', payload: { params }, source: sheets.routes[1].key, target: 'sheets' })
     );
-    expect(setActiveRoute).toHaveBeenCalledWith(Routes.EXPANDED_ASSET_SHEET_V2);
+    expect(calls).toEqual(['dispatch', 'goBack']);
+    expect(prefetchRoute).toHaveBeenCalledWith(Routes.EXPANDED_ASSET_SHEET_V2, params);
   });
 
-  it('does nothing when no screen sits beneath the current one', () => {
-    const dispatch = mountRef(stack('sheets', [Routes.WALLET_SCREEN]));
+  it('does nothing when the screen beneath is not the given route', () => {
+    const { calls } = mountRef(stack('sheets', [Routes.EXPANDED_ASSET_SHEET_V2, Routes.WALLET_SCREEN, Routes.UNDERLYING_ASSET_SHEET]));
 
-    replaceBeneath(Routes.EXPANDED_ASSET_SHEET_V2, params);
+    goBackWithParams(Routes.EXPANDED_ASSET_SHEET_V2, params);
 
-    expect(dispatch).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+    expect(prefetchRoute).not.toHaveBeenCalled();
   });
 });
