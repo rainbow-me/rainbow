@@ -155,8 +155,11 @@ it('preserves the underlying stock name and icon in the shared EVM row', () => {
   expect(row.some(item => item.props.testID === 'balance-coin-row-Tokenized Stock')).toBe(true);
 });
 
-it.each([undefined, 0])('uses the EVM zero-change display for Solana change %s', relativeChange24h => {
+it.each([
+  [undefined, '-'],
+  [0, '0.00%'],
+] as const)('renders Solana change %s as %s', (relativeChange24h, expected) => {
   state.balances = [{ ...balance, relativeChange24h }];
   const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
-  expect(row.filter(item => item.type === 'LiveText').map(item => item.props.fallback)).toEqual(['USD 2', '0.00%']);
+  expect(row.filter(item => item.type === 'LiveText').map(item => item.props.fallback)).toEqual(['USD 2', expected]);
 });
