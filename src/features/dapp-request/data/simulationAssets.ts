@@ -144,7 +144,14 @@ export class SimulationAssets {
     if (!item || signal.aborted) return;
 
     const entry = this.detailsFor(nftKey(nft));
-    if (item.name) entry.setState({ name: item.name });
+    const name = item.name?.trim();
+
+    if (name) {
+      const idLabel = `#${nft.tokenId}`;
+      const hasId = name.match(/#\d+/g)?.includes(idLabel);
+      entry.setState({ name: hasId ? name : `${name} ${idLabel}` });
+    }
+
     this.loadIcon(entry, item.media?.thumbnail?.url || item.media?.image?.url);
   }
 
