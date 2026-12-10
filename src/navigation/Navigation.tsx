@@ -111,6 +111,19 @@ export function replace<RouteName extends Route>(...args: NavigateArgs<RouteName
   dispatchAction(StackActions.replace(routeName, params), routeName, params);
 }
 
+/**
+ * Closes the current screen and merges `params` into those of the `routeName` screen beneath it, which renders them in place.
+ * Acts on the focused navigator, so the screen beneath must be in the same navigator as the current one.
+ */
+export function goBackWithParams<RouteName extends Route>(routeName: RouteName, params: RootStackParamList[RouteName]): void {
+  const state = navigationRef?.isReady() ? getFocusedNavigatorState(navigationRef.getRootState()) : undefined;
+  const beneath = state?.routes[state.index - 1];
+  if (!state || beneath?.name !== routeName) return;
+  prefetchRoute(routeName, params);
+  navigationRef?.dispatch({ ...CommonActions.setParams(params ?? {}), source: beneath.key, target: state.key });
+  goBack();
+}
+
 // ============ Active Route Helpers =========================================== //
 
 /**
@@ -178,6 +191,14 @@ function assertRoute(route: Route | string): asserts route is Route {
   if (!ROUTES_SET.has(route as Route)) {
     throw new Error(`[assertRoute] Invalid route: ${route}`);
   }
+}
+
+/**
+ * The innermost navigator on the focused path: the root stack on iOS, a nested sheet navigator on Android.
+ */
+function getFocusedNavigatorState(state: NavigationState): NavigationState {
+  const nested = state.routes[state.index]?.state;
+  return nested ? getFocusedNavigatorState(nested as NavigationState) : state;
 }
 
 /**
@@ -267,6 +288,7 @@ export default {
   getActiveRouteName,
   getState,
   goBack,
+  goBackWithParams,
   handleAction: navigate,
   replace,
   setParams,

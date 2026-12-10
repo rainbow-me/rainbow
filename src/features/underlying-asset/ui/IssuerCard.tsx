@@ -1,0 +1,93 @@
+import React, { useState } from 'react';
+
+import ImgixImage from '@/components/images/ImgixImage';
+import { Box, Text, TextIcon } from '@/design-system';
+import { type UnderlyingStock } from '@/entities/tokens';
+import { type ChainId } from '@/features/network/types/backendNetworks';
+import * as i18n from '@/languages';
+
+import { formatIssuerFigures } from '../core/marketFigures';
+import { type IssuerListing } from '../data/underlyingAssetStore';
+import { LISTING_ICON_SIZE, ListingCard, ListingFigure, ListingFigureSeparator } from './ListingCard';
+import { openIssuerToken } from './openIssuerToken';
+
+const ISSUER_ICON_RADIUS = 10;
+
+function IssuerIcon({ iconUrl, name }: { iconUrl: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!iconUrl || failed) {
+    return (
+      <Box
+        alignItems="center"
+        background="fillSecondary"
+        borderRadius={ISSUER_ICON_RADIUS}
+        height={{ custom: LISTING_ICON_SIZE }}
+        justifyContent="center"
+        width={{ custom: LISTING_ICON_SIZE }}
+      >
+        <Text color="labelSecondary" size="17pt" weight="heavy">
+          {name.slice(0, 1).toUpperCase()}
+        </Text>
+      </Box>
+    );
+  }
+
+  return (
+    <ImgixImage
+      enableFasterImage
+      onError={() => setFailed(true)}
+      size={LISTING_ICON_SIZE}
+      source={{ uri: iconUrl }}
+      style={{ borderRadius: ISSUER_ICON_RADIUS, height: LISTING_ICON_SIZE, width: LISTING_ICON_SIZE }}
+    />
+  );
+}
+
+export function IssuerCard({
+  listing,
+  underlying,
+  viewedToken,
+}: {
+  listing: IssuerListing;
+  underlying: UnderlyingStock & { accentColor: string };
+  viewedToken: { address: string; chainId: ChainId };
+}) {
+  const { issuer, token } = listing;
+  const figures = formatIssuerFigures(listing.stats);
+
+  return (
+    <ListingCard
+      icon={<IssuerIcon iconUrl={issuer.iconUrl} name={issuer.name} />}
+      onPress={() => openIssuerToken(token, viewedToken, underlying)}
+    >
+      <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={8}>
+        <Box flexDirection="row" alignItems="center" flexShrink={1} gap={6}>
+          <Text color="label" numberOfLines={1} size="17pt" weight="bold" style={{ flexShrink: 1 }}>
+            {issuer.name}
+          </Text>
+          <Text color="labelQuaternary" numberOfLines={1} size="17pt" weight="bold">
+            {token.symbol}
+          </Text>
+        </Box>
+        <Text color="label" size="17pt" weight="bold">
+          {figures.price}
+        </Text>
+      </Box>
+      <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={4}>
+        <Box flexDirection="row" alignItems="center" gap={4}>
+          <TextIcon color="labelQuaternary" containerSize={16} size="icon 11px" weight="heavy">
+            {'􀝋'}
+          </TextIcon>
+          <Text color="labelTertiary" size="13pt" weight="heavy">
+            {figures.holders}
+          </Text>
+        </Box>
+        <ListingFigureSeparator />
+        <ListingFigure label={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.tvl)} value={figures.tvl} />
+        <ListingFigureSeparator />
+        <ListingFigure label={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.volume_24h)} value={figures.volume} />
+      </Box>
+    </ListingCard>
+  );
+}

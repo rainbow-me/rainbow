@@ -1,4 +1,4 @@
-import React, { memo, useCallback, type ReactNode } from 'react';
+import React, { memo, useCallback, useMemo, type ReactNode } from 'react';
 
 import FastImage from 'react-native-fast-image';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -79,6 +79,22 @@ const TokenDetailsContent = memo(function TokenDetailsContent({ classification }
     [accentColors.color, basicAsset.chainId, basicAsset.iconUrl, basicAsset.name, basicAsset.symbol]
   );
 
+  const { header } = classification;
+  const openUnderlyingAsset = useMemo(
+    () =>
+      header
+        ? () =>
+            Navigation.handleAction(Routes.UNDERLYING_ASSET_SHEET, {
+              address: basicAsset.address,
+              chainId: basicAsset.chainId,
+              name: header.name,
+              iconUrl: header.iconUrl,
+              accentColor: accentColors.color,
+            })
+        : undefined,
+    [accentColors.color, basicAsset.address, basicAsset.chainId, header]
+  );
+
   return (
     <Box gap={4} marginBottom={rowCount % 2 === 1 ? '-12px' : undefined}>
       {rows.map((row, index) => (
@@ -97,6 +113,7 @@ const TokenDetailsContent = memo(function TokenDetailsContent({ classification }
                 }
               : undefined
           }
+          onValuePress={row.key === 'underlying_asset' ? openUnderlyingAsset : undefined}
           highlighted={index % 2 === 0}
           truncateValue
         />

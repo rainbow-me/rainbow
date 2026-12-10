@@ -67,6 +67,7 @@ import { SpotPnlExcludedTokensSheet } from '@/features/spot-pnl/ui/SpotPnlExclud
 import { SpotPnlSheet } from '@/features/spot-pnl/ui/SpotPnlSheet';
 import { SendConfirmationSheet } from '@/features/transfer/screens/SendConfirmationSheet';
 import { SendSheet } from '@/features/transfer/screens/SendSheet';
+import { UnderlyingAssetSheet } from '@/features/underlying-asset/ui/UnderlyingAssetSheet';
 import ConnectedDappsSheet from '@/features/wallet-connect/screens/ConnectedDappsSheet';
 import walletBackupStepTypes from '@/helpers/walletBackupStepTypes';
 import { Portal as CMPortal } from '@/react-native-cool-modals/Portal';
@@ -318,6 +319,7 @@ function BSNavigator() {
       <BSStack.Screen component={SpotPnlSheet} name={Routes.SPOT_PNL_SHEET} />
       <BSStack.Screen component={SpotPnlExcludedTokensSheet} name={Routes.SPOT_PNL_EXCLUDED_TOKENS_SHEET} />
       <BSStack.Screen component={AssetTypeInfoSheet} name={Routes.ASSET_TYPE_INFO_SHEET} />
+      <BSStack.Screen component={UnderlyingAssetSheet} name={Routes.UNDERLYING_ASSET_SHEET} />
     </BSStack.Navigator>
   );
 }

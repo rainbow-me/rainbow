@@ -905,6 +905,14 @@
         "makeup_of_token": "Makeup of 1 %{assetSymbol}",
         "underlying_tokens": "Underlying tokens"
       },
+      "underlying_asset_sheet": {
+        "description": "Each of the below assets tracks the price of one share of %{underlying}.",
+        "perps": "Perps",
+        "top_issuers": "Top Issuers",
+        "hyperliquid": "Hyperliquid",
+        "tvl": "TVL",
+        "volume_24h": "24H VOL"
+      },
       "unique": {
         "save": {
           "access_to_photo_library_was_denied": "Access to photo library was denied",

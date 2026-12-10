@@ -735,6 +735,13 @@ type ParamsByRoute = {
     chainId: ChainId;
     accentColor: string;
   };
+  [Routes.UNDERLYING_ASSET_SHEET]: {
+    address: string;
+    chainId: ChainId;
+    name: string;
+    iconUrl: string | undefined;
+    accentColor: string;
+  };
   [Routes.SPOT_PNL_SHEET]: {
     address: string;
     chainId: ChainId;

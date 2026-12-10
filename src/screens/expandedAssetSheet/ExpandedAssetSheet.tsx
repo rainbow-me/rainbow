@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { Platform } from 'react-native';
 
-import { useRoute, type RouteProp } from '@react-navigation/native';
+import { useFocusEffect, useRoute, type RouteProp } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EasingGradient } from '@/components/easing-gradient/EasingGradient';
 import { SlackSheet } from '@/components/sheet';
 import { Box, useColorMode } from '@/design-system';
+import { chartsActions } from '@/features/charts/stores/chartsStore';
 import type Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
 
@@ -68,8 +69,22 @@ export function ExpandedAssetSheet() {
     params: { asset, address, chainId, hideClaimSection = false },
   } = useRoute<RouteProp<RootStackParamList, typeof Routes.EXPANDED_ASSET_SHEET_V2>>();
 
+  // The charts store holds a single token, which a token or perp screen opened above this sheet replaces
+  useFocusEffect(
+    useCallback(() => {
+      chartsActions.setToken({ address, chainId });
+    }, [address, chainId])
+  );
+
   return (
-    <ExpandedAssetSheetContextProvider asset={asset} address={address} chainId={chainId} hideClaimSection={hideClaimSection}>
+    // Keyed so new token params start fresh instead of keeping the previous token's local state
+    <ExpandedAssetSheetContextProvider
+      key={`${address}_${chainId}`}
+      asset={asset}
+      address={address}
+      chainId={chainId}
+      hideClaimSection={hideClaimSection}
+    >
       <ExpandedAssetSheetContent />
     </ExpandedAssetSheetContextProvider>
   );
