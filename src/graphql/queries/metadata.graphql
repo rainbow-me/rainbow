@@ -1,11 +1,5 @@
 # https://metadata.p.rainbow.me/v1/graph
 
-query getContractFunction($chainID: Int!, $hex: String!) {
-  contractFunction(chainID: $chainID, hex: $hex) {
-    text
-  }
-}
-
 query signingToken($address: String!, $chainId: Int!) {
   token(address: $address, chainID: $chainId) {
     symbol
