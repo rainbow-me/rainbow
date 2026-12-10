@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 import ImgixImage from '@/components/images/ImgixImage';
 import { Box, Text, TextIcon } from '@/design-system';
+import { type UnderlyingStock } from '@/entities/tokens';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import * as i18n from '@/languages';
 
@@ -43,12 +44,23 @@ function IssuerIcon({ iconUrl, name }: { iconUrl: string; name: string }) {
   );
 }
 
-export function IssuerCard({ listing, viewedToken }: { listing: IssuerListing; viewedToken: { address: string; chainId: ChainId } }) {
+export function IssuerCard({
+  listing,
+  underlying,
+  viewedToken,
+}: {
+  listing: IssuerListing;
+  underlying: UnderlyingStock & { accentColor: string };
+  viewedToken: { address: string; chainId: ChainId };
+}) {
   const { issuer, token } = listing;
   const figures = formatIssuerFigures(listing.stats);
 
   return (
-    <ListingCard icon={<IssuerIcon iconUrl={issuer.iconUrl} name={issuer.name} />} onPress={() => openIssuerToken(token, viewedToken)}>
+    <ListingCard
+      icon={<IssuerIcon iconUrl={issuer.iconUrl} name={issuer.name} />}
+      onPress={() => openIssuerToken(token, viewedToken, underlying)}
+    >
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={8}>
         <Box flexDirection="row" alignItems="center" flexShrink={1} gap={6}>
           <Text color="label" numberOfLines={1} size="17pt" weight="bold" style={{ flexShrink: 1 }}>

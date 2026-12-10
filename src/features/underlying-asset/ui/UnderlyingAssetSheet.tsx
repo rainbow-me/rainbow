@@ -8,6 +8,7 @@ import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import { PANEL_BOTTOM_OFFSET, PanelSheet } from '@/components/PanelSheet/PanelSheet';
 import { Bleed, Box, Separator, Text } from '@/design-system';
+import { type UnderlyingStock } from '@/entities/tokens';
 import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import { useHyperliquidMarketsStore } from '@/features/perps/stores/hyperliquidMarketsStore';
@@ -80,10 +81,12 @@ function PerpsSection({ isOnlyListing, symbol }: { isOnlyListing: boolean; symbo
 function Listings({
   issuers,
   perpSymbol,
+  underlying,
   viewedToken,
 }: {
   issuers: UnderlyingAssetListings['issuers'];
   perpSymbol: string | null;
+  underlying: UnderlyingStock & { accentColor: string };
   viewedToken: { address: string; chainId: ChainId };
 }) {
   return (
@@ -92,7 +95,7 @@ function Listings({
       {issuers.length > 0 && (
         <Section title={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.top_issuers)}>
           {issuers.map(listing => (
-            <IssuerCard key={listing.issuer.slug} listing={listing} viewedToken={viewedToken} />
+            <IssuerCard key={listing.issuer.slug} listing={listing} underlying={underlying} viewedToken={viewedToken} />
           ))}
         </Section>
       )}
@@ -124,7 +127,14 @@ export function UnderlyingAssetSheet() {
               {i18n.t(i18n.l.expanded_state.underlying_asset_sheet.description, { underlying: name })}
             </Text>
           </Box>
-          {hasListings && listings && <Listings issuers={listings.issuers} perpSymbol={perpSymbol} viewedToken={{ address, chainId }} />}
+          {hasListings && listings && (
+            <Listings
+              issuers={listings.issuers}
+              perpSymbol={perpSymbol}
+              underlying={{ accentColor, iconUrl, name }}
+              viewedToken={{ address, chainId }}
+            />
+          )}
           {!hasListings && !isSettled && (
             <Section>
               {Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => (

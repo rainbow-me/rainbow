@@ -9,7 +9,7 @@ import { type EnrichedExchangeAsset } from '@/components/ExchangeAssetList';
 import { useColorMode } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { getUniqueId } from '@/entities/assetId';
-import type { ParsedAddressAsset } from '@/entities/tokens';
+import type { ParsedAddressAsset, UnderlyingStock } from '@/entities/tokens';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import { time } from '@/framework/core/utils/time';
@@ -69,7 +69,11 @@ export interface AssetAccentColors {
   surfaceSecondary: string;
 }
 /** A token known only from a listing; the sheet fetches the rest */
-export type ListingParamAsset = Pick<Token, 'address' | 'decimals' | 'name' | 'symbol'> & { chainId: ChainId };
+export type ListingParamAsset = Pick<Token, 'address' | 'decimals' | 'name' | 'symbol'> & {
+  chainId: ChainId;
+  color?: string;
+  underlyingStock?: UnderlyingStock;
+};
 
 // We can receive a variety of assets as param depending on where we navigated from
 export type ExpandedSheetParamAsset = ParsedAddressAsset | FormattedExternalAsset | EnrichedExchangeAsset | Token | ListingParamAsset;
@@ -95,7 +99,7 @@ type ExpandedAssetSheetContextType = {
   assetClassification: AssetClassification | undefined;
   /**
    * The name and icon the sheet shows instead of the token's own, and its label: the token metadata's classification,
-   * or, until it arrives or if it fails, the stock already known from the wallet's balances, so a held stock doesn't change on load
+   * or, until it arrives or if it fails, the stock already known from the wallet's balances or route param, so a stock doesn't change on load
    */
   displayClassification: Pick<AssetClassification, 'header' | 'label'> | undefined;
   expandedSections: SharedValue<Record<SectionId, boolean>>;
@@ -246,7 +250,7 @@ export function ExpandedAssetSheetContextProvider({
     [superMetadata?.asset, fullAsset.name, fullAsset.symbol, chainId, chainLabel]
   );
 
-  const underlyingStock = accountAsset?.underlyingStock;
+  const underlyingStock = accountAsset?.underlyingStock ?? ('underlyingStock' in asset ? asset.underlyingStock : undefined);
   const displayClassification = useMemo(
     () =>
       assetClassification ??
