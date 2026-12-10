@@ -37,7 +37,7 @@ This guide and its listed implementation/configuration/test files define this la
 
 ## Current-develop compatibility
 
-The newer HTTP client forwards cancellation through its own signal; tests now verify cancellation behavior rather than signal identity. The regression checks preserved data and one new request per forced refresh. `useSolanaWalletBalances` currently uses unlocked dependencies; the derived list locks its dependencies and uses deep equality to retain unchanged list projections.
+The newer HTTP client forwards cancellation through its own signal; tests now verify cancellation behavior rather than signal identity. The regression checks preserved data and one new request per forced refresh. The wallet view and subtotal lock their unconditional dependencies. Cached display comes from `balancesByAddressAndCurrency`, so the query does not use `keepPreviousData`; its loading status follows the selected account/currency. `useSolanaWalletBalances` uses shallow equality to suppress unchanged selections during refresh and unrelated cache writes; the derived list uses deep equality to retain unchanged list projections.
 
 Validation: 25 focused tests, TypeScript and dependency checks passed. Native rendering checks remain pending.
 
