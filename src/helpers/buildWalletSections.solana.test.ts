@@ -14,7 +14,7 @@ vi.mock('./assets', async importOriginal => ({
 const solId = 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId;
 const bonkId = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263_1399811149' as SolanaAssetId;
 const unknownId = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149' as SolanaAssetId;
-const sol = { uniqueId: solId, value: '20' };
+const sol = { uniqueId: solId, native: { balance: { amount: '20', display: '' } } };
 const state = {
   sortedAssets: new Map(),
   hiddenAssets: new Set(),
@@ -50,31 +50,37 @@ describe('Solana wallet list composition', () => {
   it('sorts both networks together and applies the five-row limit and divider total', () => {
     const rows = sections({
       sortedAssets: assetMap([evm('eth', '100'), evm('base', '80'), evm('op', '60'), evm('arb', '40'), evm('usdc', '10')]),
-      solanaBalances: [sol, { uniqueId: bonkId, value: '0.5' }],
+      solanaBalances: [sol, { uniqueId: bonkId, native: { balance: { amount: '0.5', display: '' } } }],
     });
     expect(split(rows)).toMatchObject({ above: ['eth', 'base', 'op', 'arb', solId], below: ['usdc', bonkId], divider: { value: '10.5' } });
     const lowerSol = sections({
       sortedAssets: assetMap([evm('eth', '100'), evm('base', '80'), evm('op', '60'), evm('arb', '40'), evm('usdc', '10')]),
-      solanaBalances: [{ ...sol, value: '5' }],
+      solanaBalances: [{ ...sol, native: { balance: { amount: '5', display: '' } } }],
     });
     expect(split(lowerSol)).toMatchObject({ above: ['eth', 'base', 'op', 'arb', 'usdc'], below: [solId], divider: { value: '5' } });
   });
   it('moves Solana below the divider when its value drops to the threshold', () => {
     const input = { sortedAssets: assetMap([evm('eth', '100')]), solanaBalances: [sol] };
     expect(split(sections(input)).above).toEqual(['eth', solId]);
-    expect(split(sections({ ...input, solanaBalances: [{ ...sol, value: '1' }] }))).toMatchObject({ above: ['eth'], below: [solId] });
+    expect(split(sections({ ...input, solanaBalances: [{ ...sol, native: { balance: { amount: '1', display: '' } } }] }))).toMatchObject({
+      above: ['eth'],
+      below: [solId],
+    });
   });
   it('uses the selected currency threshold and treats missing prices as zero', () => {
     const rows = sections({
       nativeCurrency: 'JPY',
       sortedAssets: assetMap([evm('eth', '1000')]),
-      solanaBalances: [sol, { uniqueId: unknownId, value: undefined }],
+      solanaBalances: [sol, { uniqueId: unknownId, native: { balance: { amount: undefined, display: '' } } }],
     });
     expect(split(rows)).toMatchObject({ above: ['eth'], below: [solId, unknownId], divider: { value: '20' } });
   });
   it('shows five small holdings when there are no standard holdings', () => {
     const rows = sections({
-      solanaBalances: Array.from({ length: 6 }, (_, i) => ({ uniqueId: `sol-${i}` as SolanaAssetId, value: `0.${6 - i}` })),
+      solanaBalances: Array.from({ length: 6 }, (_, i) => ({
+        uniqueId: `sol-${i}` as SolanaAssetId,
+        native: { balance: { amount: `0.${6 - i}`, display: '' } },
+      })),
     });
     expect(split(rows)).toMatchObject({ above: ['sol-0', 'sol-1', 'sol-2', 'sol-3', 'sol-4'], below: ['sol-5'] });
   });
@@ -103,7 +109,10 @@ describe('Solana wallet list composition', () => {
 
 it('pins and hides Solana IDs with the same list rules, retaining hidden rows in edit mode', () => {
   const id = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149' as SolanaAssetId;
-  const input = { sortedAssets: assetMap([evm('eth', '100')]), solanaBalances: [{ uniqueId: id, value: '0.1' }] };
+  const input = {
+    sortedAssets: assetMap([evm('eth', '100')]),
+    solanaBalances: [{ uniqueId: id, native: { balance: { amount: '0.1', display: '' } } }],
+  };
   expect(split(sections({ ...input, pinnedCoins: { [id]: true } })).above).toEqual([id, 'eth']);
   const hidden = { ...input, hiddenAssets: new Set([id]) };
   expect(coinIds(sections(hidden))).toEqual(['eth']);
