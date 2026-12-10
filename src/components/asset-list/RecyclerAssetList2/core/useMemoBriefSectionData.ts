@@ -66,13 +66,12 @@ export default function useMemoBriefSectionData({
     const filterTypes = type ? FILTER_TYPES[type as AssetListType] : [];
     const briefSectionsDataFiltered = sectionsDataToUse
       .filter((data, arrIndex, arr) => {
-        const isCoin = data.type === CellType.COIN;
         const previousType = arr[arrIndex - 1]?.type;
         if (filterTypes && filterTypes.length !== 0 && !filterTypes.includes(data.type)) {
           return false;
         }
 
-        if (previousType === CellType.COIN && data.type !== CellType.COIN_DIVIDER && !isCoin) {
+        if (previousType === CellType.COIN && data.type !== CellType.COIN_DIVIDER && data.type !== CellType.COIN) {
           afterCoins = true;
         }
         if (afterCoins && isCoinListEdited) {
@@ -82,10 +81,10 @@ export default function useMemoBriefSectionData({
         if (data.type === CellType.PROFILE_STICKY_HEADER) {
           stickyHeaders.push(index);
         }
-        if (isCoin && !isSmallBalancesOpen && !isCoinListEdited && afterDivider) {
+        if (data.type === CellType.COIN && !isSmallBalancesOpen && !isCoinListEdited && afterDivider) {
           return false;
         }
-        if (isCoin && hiddenAssets.has((data as CoinExtraData).uniqueId) && !isCoinListEdited) {
+        if (data.type === CellType.COIN && hiddenAssets.has((data as CoinExtraData).uniqueId) && !isCoinListEdited) {
           return false;
         }
 
@@ -93,7 +92,7 @@ export default function useMemoBriefSectionData({
           afterDivider = true;
         }
 
-        if (afterDivider && isCoin) {
+        if (afterDivider && data.type === CellType.COIN) {
           numberOfSmallBalancesAllowed -= 1;
           if (numberOfSmallBalancesAllowed <= 0) {
             return false;
