@@ -44,6 +44,7 @@ type AssetRequest = {
 
 const EMPTY_DETAILS: AssetDetails = {};
 const NFT_LOOKUP_CONCURRENCY = 4;
+const TOKEN_ID_PATTERN = /#\d+/g;
 
 /**
  * Owns metadata and image loads for one preview. Rows for the same asset
@@ -148,7 +149,7 @@ export class SimulationAssets {
 
     if (name) {
       const idLabel = `#${nft.tokenId}`;
-      const hasId = name.match(/#\d+/g)?.includes(idLabel);
+      const hasId = name.match(TOKEN_ID_PATTERN)?.includes(idLabel);
       entry.setState({ name: hasId ? name : `${name} ${idLabel}` });
     }
 

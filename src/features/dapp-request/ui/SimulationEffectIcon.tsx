@@ -6,6 +6,7 @@ import ImgixImage from '@/components/images/ImgixImage';
 import type { PrepareIcon } from '../data/simulationAssets';
 
 export const SIMULATION_ICON_SIZE = 16;
+
 /** One physical pixel of bleed keeps the thumbnail’s own antialiased edge outside the mask. */
 const ARTWORK_SIZE = SIMULATION_ICON_SIZE + StyleSheet.hairlineWidth * 2;
 const MEMORY_CACHE = { cachePolicy: 'memory' } as const;

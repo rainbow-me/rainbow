@@ -27,6 +27,7 @@ import { backendNetworksActions } from '@/features/network/stores/backendNetwork
 import type { ChainId } from '@/features/network/types/backendNetworks';
 import * as i18n from '@/languages';
 
+/** The state shown on the signing card, including scanner warnings and insufficient funds. */
 export type SimulationCardStatus =
   | 'approval'
   | 'loading'

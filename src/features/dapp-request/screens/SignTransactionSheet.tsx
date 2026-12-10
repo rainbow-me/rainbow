@@ -137,6 +137,7 @@ function SigningRequest() {
     const tx = transactionDetails.payload.params?.[0];
     return { ...tx, gasLimit: tx?.gasLimit || tx?.gas, data: tx?.data || '0x' };
   }, [isMessageRequest, transactionDetails.payload]);
+
   const {
     chainId: gasChainId,
     gasLimit,
@@ -171,6 +172,7 @@ function SigningRequest() {
     const transaction = isRecordLike(raw) && !Array.isArray(raw) ? raw : undefined;
     return { ...preview, transaction, nativeAsset };
   }, [addressToUse, chainId, isMessageRequest, message, nativeAsset, provider.connection.url, transactionDetails]);
+
   const warning = useSigningWarning(simulationRequest, currency);
 
   const { asset: nativeAssetBalance, sufficient: isBalanceEnough } = useSigningBalance({

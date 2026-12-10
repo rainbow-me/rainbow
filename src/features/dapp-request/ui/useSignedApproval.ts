@@ -12,7 +12,7 @@ import { readPermit2Approval, type Permit2Approval } from '../data/permit2Approv
 import { signingTokenQuery, type SigningMessage } from './signingPreviewQueries';
 import { signingQueryContext } from './SigningQueryProvider';
 
-export type SignedApproval = { effect: Permit2AllowanceEffect; icon?: string | null };
+type SignedApproval = { effect: Permit2AllowanceEffect; icon?: string | null };
 
 type ApprovalQueries = [] | [{ queryFnData: Permit2Approval | null }, { queryFnData: SigningTokenQuery }];
 

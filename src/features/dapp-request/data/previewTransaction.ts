@@ -5,6 +5,7 @@ import { simulateTransaction } from '@/features/simulation/simulation';
 import { getSimulationTransaction } from '../utils/requestPayload';
 import { SimulationAssets, type PrepareIcon, type SimulationRow } from './simulationAssets';
 
+/** The dapp's unsigned transaction and the account and network selected for signing. */
 export type TransactionPreviewRequest = {
   address: string;
   chainId: ChainId;
@@ -13,9 +14,10 @@ export type TransactionPreviewRequest = {
   rpcUrl: string;
 };
 
-const MAX_REVEAL_WAIT_MS = 300;
-
+/** An empty row list means no wallet effects were found; a failed preview means execution reverted. */
 export type TransactionPreview = { rows: SimulationRow[] } | { failed: true };
+
+const MAX_REVEAL_WAIT_MS = 300;
 
 /**
  * If metadata is still loading 300 ms after simulation completes, onRevealDeadline receives
@@ -44,6 +46,7 @@ export async function previewTransaction(
 
   let revealTimer: ReturnType<typeof setTimeout> | undefined;
   let ready: Promise<void> | undefined;
+
   try {
     const result = await simulateTransaction({
       transaction,

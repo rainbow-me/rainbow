@@ -13,8 +13,13 @@ import { scanMessage, type MessageScan, type MessageScanRequest } from '../data/
 import type { PrepareIcon } from '../data/simulationAssets';
 import { signingQueryContext } from './SigningQueryProvider';
 
+/** A message signing request. Its RPC URL is used only to verify a Permit2 deployment. */
 export type SigningMessage = MessageScanRequest & { previewId: string; rpcUrl: string };
+
+/** The unsigned transaction and preview ID for one signing request. */
 export type SigningTransaction = TransactionPreviewRequest & { previewId: string };
+
+/** Each new request has its own preview ID, even when its payload matches an earlier request. */
 export type SigningRequest = SigningTransaction | SigningMessage;
 
 type SigningWarning = { scan?: TransactionScanResultType; failed: boolean };

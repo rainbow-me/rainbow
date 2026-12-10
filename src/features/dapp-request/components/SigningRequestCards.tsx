@@ -63,12 +63,14 @@ function TransactionCards({ request, currency, insufficientBalance }: Props<Sign
 
   const failed = !!data && 'failed' in data;
   const rows = data && 'rows' in data ? data.rows : undefined;
+
   let status: SimulationCardStatus;
   if (queryStatus === 'loading') status = 'loading';
   else if (insufficientBalance) status = 'insufficientBalance';
   else if (failed) status = 'failed';
   else if (error || !rows) status = 'unavailable';
   else status = rows.length ? 'result' : 'empty';
+
   const visibleStatus = useVisibleCardStatus(status, failed || !!error);
 
   return (

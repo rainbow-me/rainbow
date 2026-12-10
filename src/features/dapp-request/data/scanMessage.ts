@@ -7,6 +7,7 @@ import {
   type TransactionScanResultType,
 } from '@/graphql/__generated__/metadataPOST';
 
+/** A message and its signer. The domain identifies the requesting dapp, not the EIP-712 signing domain. */
 export type MessageScanRequest = { address: string; chainId: ChainId; method: string; message: string; domain: string };
 
 /** The scanner supplies raw asset quantities and a total value, not a unit price. */
@@ -44,6 +45,7 @@ export async function scanMessage(request: MessageScanRequest, currency: NativeC
   if (!simulation) return { rows: null, scan };
 
   const rows: MessageEffect[] = [];
+
   for (const grant of simulation.approvals ?? []) {
     if (grant) rows.push({ eventType: 'approve', asset: grant.asset, amount: grant.quantityAllowed });
   }
@@ -53,6 +55,7 @@ export async function scanMessage(request: MessageScanRequest, currency: NativeC
   for (const change of simulation.in ?? []) {
     if (change) rows.push({ eventType: 'receive', asset: change.asset, amount: change.quantity, valueInCurrency: change.price });
   }
+
   const measured = rows.length > 0 || (simulation.approvals?.length === 0 && simulation.out?.length === 0 && simulation.in?.length === 0);
   return { rows: measured ? rows : null, scan };
 }

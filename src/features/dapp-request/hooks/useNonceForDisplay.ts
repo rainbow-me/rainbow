@@ -9,6 +9,7 @@ import { getNextNonce } from '@/state/nonces';
  */
 export function useNonceForDisplay(address: string, chainId: ChainId): string | undefined {
   const [nonce, setNonce] = useState<string>();
+
   useEffect(() => {
     let active = true;
     getNextNonce({ address, chainId })

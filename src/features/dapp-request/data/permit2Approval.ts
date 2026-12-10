@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import { getPermit2Candidate } from '@/features/simulation/permit2';
 
+const UNSIGNED_INTEGER_PATTERN = /^(?:[0-9]+|0x[\da-f]+)$/i;
+
 const signedTypes = {
   EIP712Domain: [
     { name: 'name', type: 'string' },
@@ -28,13 +30,7 @@ const address = z.custom<Address.Address>(value => typeof value === 'string' && 
 function uint(bits: number): z.ZodType<bigint, z.ZodTypeDef, string | number> {
   const max = 2n ** BigInt(bits) - 1n;
   return z
-    .union([
-      z.number().int().safe().nonnegative(),
-      z
-        .string()
-        .max(78)
-        .regex(/^(?:[0-9]+|0x[\da-f]+)$/i),
-    ])
+    .union([z.number().int().safe().nonnegative(), z.string().max(78).regex(UNSIGNED_INTEGER_PATTERN)])
     .transform(BigInt)
     .pipe(z.bigint().max(max));
 }
@@ -51,6 +47,7 @@ const envelope = z.object({
   }),
 });
 
+/** The allowance requested by a PermitSingle message, before deployment verification. */
 export type Permit2Approval = z.output<typeof envelope>['message'];
 
 /**

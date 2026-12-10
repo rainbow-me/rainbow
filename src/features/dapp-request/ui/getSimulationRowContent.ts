@@ -15,6 +15,8 @@ import { formatApprovalExpiry } from './formatApprovalExpiry';
 import { formatTransferAmount } from './formatTransferAmount';
 
 type Approval = Extract<Effect, { spender: string | null }>;
+
+/** Text for a single wallet effect, with optional details disclosed when the row is tapped. */
 export type RowContent = {
   type: 'send' | 'receive' | 'approve' | 'revoke' | 'unavailable';
   label: string;
