@@ -1,0 +1,72 @@
+import { type Address } from '@solana/addresses';
+
+import { type ChainId } from '@/features/network/types/backendNetworks';
+import { SolanaCluster, type PreparedRouteExecution, type RouteAsset } from '@rainbow-me/solana-sdk';
+
+export const SOL = { location: 'solana', kind: 'native', cluster: SolanaCluster.Mainnet } as const;
+export const solanaToken = (mint: Address) =>
+  ({ location: 'solana', kind: 'token', cluster: SolanaCluster.Mainnet, address: mint }) as const;
+
+type SwapAssetMetadata = {
+  id: string;
+  name: string;
+  symbol: string;
+  network: string;
+  decimals: number;
+  iconUrl?: string;
+  isVerified?: boolean;
+};
+export type EvmSwapAsset = SwapAssetMetadata & {
+  chain: 'evm';
+  asset: RouteAsset<'evm'> & { chainId: ChainId };
+};
+export type SolanaSwapAsset = SwapAssetMetadata & {
+  chain: 'solana';
+  network: 'Solana';
+  asset: RouteAsset<'solana'>;
+};
+export type SwapAsset = EvmSwapAsset | SolanaSwapAsset;
+
+export type SwapReview = {
+  inputAsset: SwapAsset;
+  outputAsset: SwapAsset;
+  input: bigint;
+  prepared: PreparedRouteExecution;
+};
+
+export function isSameRouteAsset(left: RouteAsset, right: RouteAsset): boolean {
+  if (left.location === 'solana' && right.location === 'solana')
+    return (
+      left.cluster === right.cluster &&
+      (left.kind === 'native' ? right.kind === 'native' : right.kind === 'token' && left.address === right.address)
+    );
+  if (left.location === 'evm' && right.location === 'evm')
+    return (
+      left.chainId === right.chainId &&
+      (left.kind === 'native'
+        ? right.kind === 'native'
+        : right.kind === 'erc20' && left.address.toLowerCase() === right.address.toLowerCase())
+    );
+  return false;
+}
+
+export function validateSwapReview(trade: SwapReview): void {
+  const { review } = trade.prepared;
+  const expected = trade.outputAsset;
+  const output = review.output;
+  const matches = isSameRouteAsset(output.asset, expected.asset);
+  if (isSameRouteAsset(trade.inputAsset.asset, trade.outputAsset.asset) || trade.input <= 0n || review.inputAmount !== trade.input)
+    throw new Error('The quote does not match the selected swap.');
+  if (review.sponsorship !== 'full' || (trade.inputAsset.chain === 'evm' && !review.gasless))
+    throw new Error('Full provider sponsorship is required.');
+  if (
+    !matches ||
+    output.decimals !== expected.decimals ||
+    output.amount <= 0n ||
+    output.minimumAmount === undefined ||
+    output.minimumAmount <= 0n ||
+    output.minimumAmount > output.amount
+  )
+    throw new Error('The quote is missing the expected output or minimum received amount.');
+  if (review.expiresAt <= BigInt(Math.floor(Date.now() / 1000))) throw new Error('Quote expired. Review a new quote before signing.');
+}
