@@ -15,7 +15,7 @@ import {
   useUnverifiedTokenSearchStore,
 } from '@/__swaps__/screens/Swap/resources/search/searchV2';
 import { type AddressOrEth, type AssetType, type ExtendedAnimatedAssetWithColors, type ParsedSearchAsset } from '@/__swaps__/types/assets';
-import { type AssetToBuySectionId, type FavoritedAsset, type SearchAsset, type TokenToBuyListItem } from '@/__swaps__/types/search';
+import { type AssetToBuySectionId, type SearchAsset, type TokenToBuyListItem } from '@/__swaps__/types/search';
 import { type RecentSwap } from '@/__swaps__/types/swap';
 import { analytics } from '@/analytics';
 import { getUniqueId } from '@/entities/assetId';
@@ -24,7 +24,7 @@ import { useTokenSearchV2EnabledStore } from '@/features/token-search/data/token
 import { time } from '@/framework/core/utils/time';
 import { isNativeAsset } from '@/handlers/assets';
 import { addHexPrefix } from '@/handlers/web3';
-import { useFavorites } from '@/resources/favorites';
+import { getFavoriteAssets, useFavorites } from '@/resources/favorites';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 import { filterList } from '@/utils/search';
@@ -65,39 +65,27 @@ export function useSearchCurrencyLists() {
   }, [query]);
 
   const unfilteredFavorites = useMemo(() => {
-    const filtered = Object.values(favorites)
-      .filter(token => token.networks[toChainId]?.address)
-      .map<FavoritedAsset>(favToken => {
-        const networks: SearchAsset['networks'] = favToken.networks;
-        const network = networks[toChainId];
-        const address = (network?.address || favToken.address) as AddressOrEth;
-        return {
-          ...favToken,
-          address,
-          chainId: toChainId,
-          favorite: true,
-          highLiquidity: favToken?.highLiquidity ?? false,
-          isNativeAsset: isNativeAsset(address, toChainId),
-          isRainbowCurated: favToken.isRainbowCurated ?? false,
-          isVerified: favToken.isVerified ?? false,
-          mainnetAddress: (networks?.[ChainId.mainnet]?.address || favToken.mainnet_address || '') as AddressOrEth,
-          networks,
-          type: favToken.type ? (favToken.type as AssetType) : undefined,
-          uniqueId: getUniqueId(address, toChainId),
-        };
-      });
+    const filtered = getFavoriteAssets(favorites, toChainId).map<SearchAsset>(favToken => {
+      const networks = favToken.networks as SearchAsset['networks'];
+      return {
+        ...favToken,
+        address: favToken.address as AddressOrEth,
+        chainId: toChainId,
+        highLiquidity: favToken?.highLiquidity ?? false,
+        isRainbowCurated: favToken.isRainbowCurated ?? false,
+        isVerified: favToken.isVerified ?? false,
+        mainnetAddress: (networks?.[ChainId.mainnet]?.address || favToken.mainnetAddress || '') as AddressOrEth,
+        networks,
+        type: favToken.type ? (favToken.type as AssetType) : undefined,
+      };
+    });
     return filtered.length ? filtered : undefined;
   }, [favorites, toChainId]);
 
   const filteredBridgeAsset = useMemo(() => {
     if (!bridgedInputAsset) return null;
-    return filterBridgeAsset({ asset: bridgedInputAsset, filter: query, isAddress: isContractSearch })
-      ? {
-          ...bridgedInputAsset,
-          favorite: !!unfilteredFavorites?.some(fav => fav.networks?.[toChainId]?.address === bridgedInputAsset.address),
-        }
-      : null;
-  }, [bridgedInputAsset, isContractSearch, query, toChainId, unfilteredFavorites]);
+    return filterBridgeAsset({ asset: bridgedInputAsset, filter: query, isAddress: isContractSearch }) ? bridgedInputAsset : null;
+  }, [bridgedInputAsset, isContractSearch, query]);
 
   const favoritesList = useMemo(() => {
     if (query === '') return unfilteredFavorites;
@@ -194,15 +182,6 @@ function getBridgedAsset(inputAsset: ExtendedAnimatedAssetWithColors | ParsedSea
     uniqueId: getUniqueId(network.address, toChainId),
   };
 }
-
-const mergeAssetsFavoriteStatus = ({
-  assets,
-  favoritesList,
-}: {
-  assets: SearchAsset[] | undefined;
-  favoritesList: FavoritedAsset[] | undefined;
-}): FavoritedAsset[] =>
-  assets?.map(asset => ({ ...asset, favorite: favoritesList?.some(fav => fav.address === asset.address) ?? false })) || [];
 
 const filterAssetsFromBridge = ({
   assets,
@@ -315,7 +294,7 @@ const buildListSectionsData = ({
     recentSwaps: RecentSwap[] | undefined;
     popularAssets: SearchAsset[] | undefined;
   };
-  favoritesList: FavoritedAsset[] | undefined;
+  favoritesList: SearchAsset[] | undefined;
   filteredBridgeAssetAddress: string | undefined;
 }): TokenToBuyListItem[] => {
   const formattedData: TokenToBuyListItem[] = [];
@@ -328,13 +307,7 @@ const buildListSectionsData = ({
   };
 
   if (combinedData.bridgeAsset) {
-    addSection(
-      'bridge',
-      mergeAssetsFavoriteStatus({
-        assets: [combinedData.bridgeAsset],
-        favoritesList,
-      })
-    );
+    addSection('bridge', [combinedData.bridgeAsset]);
   }
 
   if (combinedData.recentSwaps?.length) {
@@ -343,13 +316,7 @@ const buildListSectionsData = ({
       filteredBridgeAssetAddress,
     });
 
-    addSection(
-      'recent',
-      mergeAssetsFavoriteStatus({
-        assets: filteredRecents,
-        favoritesList,
-      })
-    );
+    addSection('recent', filteredRecents);
   }
 
   if (combinedData.popularAssets?.length) {
@@ -358,13 +325,7 @@ const buildListSectionsData = ({
       recentSwaps: combinedData.recentSwaps,
       filteredBridgeAssetAddress,
     }).slice(0, MAX_POPULAR_RESULTS);
-    addSection(
-      'popular',
-      mergeAssetsFavoriteStatus({
-        assets: filteredPopular,
-        favoritesList,
-      })
-    );
+    addSection('popular', filteredPopular);
   }
 
   if (favoritesList?.length) {

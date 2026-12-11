@@ -1,3 +1,5 @@
+import { type Address } from 'viem';
+
 import { ChainId, ChainName } from '@/features/network/types/backendNetworks';
 import { time } from '@/framework/core/utils/time';
 
@@ -30,7 +32,7 @@ export const CASH_BUY_DESTINATION_ASSET: RampAsset = {
  * (POLYGON_USDC_ADDRESS) own theirs. Chain ids are pinned here rather than resolved
  * through the backend networks store, which never returns testnets.
  */
-export const CASH_USDC_BY_NETWORK: Record<RampAsset['network'], { chainId: ChainId; chainName: ChainName; address: string }> = {
+export const CASH_USDC_BY_NETWORK: Record<RampAsset['network'], { chainId: ChainId; chainName: ChainName; address: Address }> = {
   [RampNetwork.ArbitrumTestnet]: {
     chainId: ChainId.arbitrumSepolia,
     chainName: ChainName.arbitrumSepolia,

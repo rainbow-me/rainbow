@@ -2,7 +2,7 @@ import { Alert } from 'react-native';
 
 import { createBaseStore } from '@storesjs/stores';
 import { makeMutable, runOnUI, withTiming, type SharedValue } from 'react-native-reanimated';
-import { parseEther, type Account, type Chain, type PublicClient, type Transport, type WalletClient } from 'viem';
+import { parseEther, type Account, type Address, type Chain, type PublicClient, type Transport, type WalletClient } from 'viem';
 
 import { analytics } from '@/analytics';
 import { TIMING_CONFIGS } from '@/components/animations/animationConfigs';
@@ -360,14 +360,15 @@ export const useTokenLauncherStore = createBaseStore<TokenLauncherStore>((set, g
       const result = await TokenLauncherSDK.launchToken(params);
 
       if (result) {
-        set({ launchedTokenAddress: result.tokenAddress });
+        const tokenAddress = result.tokenAddress as Address;
+        set({ launchedTokenAddress: tokenAddress });
 
         const color = await calculateAndCacheDominantColor(imageUrl);
 
         useSuperTokenStore.getState().addSuperToken({
           name,
           symbol,
-          address: result.tokenAddress,
+          address: tokenAddress,
           chainId,
           description,
           imageUrl,
@@ -377,7 +378,7 @@ export const useTokenLauncherStore = createBaseStore<TokenLauncherStore>((set, g
         });
 
         analytics.track(analytics.event.tokenLauncherTokenCreated, {
-          address: result.tokenAddress,
+          address: tokenAddress,
           ...analyticsParams,
         });
 
@@ -389,14 +390,14 @@ export const useTokenLauncherStore = createBaseStore<TokenLauncherStore>((set, g
           status: TransactionStatus.pending,
           chainId,
           asset: {
-            address: result.tokenAddress,
+            address: tokenAddress,
             decimals: 18,
             name,
             symbol,
             chainId,
             color,
             icon_url: imageUrl,
-            uniqueId: getUniqueId(result.tokenAddress, chainId),
+            uniqueId: getUniqueId(tokenAddress, chainId),
             isNativeAsset: false,
             network: chainsName[chainId],
           } satisfies ParsedAsset,

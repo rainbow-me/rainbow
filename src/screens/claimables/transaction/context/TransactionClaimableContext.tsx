@@ -129,7 +129,7 @@ export function TransactionClaimableContextProvider({
       iconUrl: claimable.asset.icon_url,
       name: claimable.asset.name,
       symbol: claimable.asset.symbol,
-      networks: claimable.asset.networks,
+      networks: claimable.asset.networks ?? {},
       decimals: claimable.asset.decimals,
       isNativeAsset: !!claimable.asset.isNativeAsset,
     },

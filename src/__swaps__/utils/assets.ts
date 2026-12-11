@@ -258,16 +258,17 @@ export const parseSearchAsset = ({
   type: userAsset?.type || assetWithPrice?.type || searchAsset?.type,
 });
 
-export function transformRainbowTokenToParsedSearchAsset(asset: RainbowToken): ParsedSearchAsset {
-  const chainsIdByName = useBackendNetworksStore.getState().getChainsIdByName();
+export function transformRainbowTokenToParsedSearchAsset(asset: RainbowToken<ChainId>): ParsedSearchAsset {
+  const networks = asset.networks as ParsedSearchAsset['networks'];
   const chainsName = useBackendNetworksStore.getState().getChainsName();
-  const chainId = asset.chainId || chainsIdByName[asset.network];
+  const chainId = asset.chainId;
   const uniqueId = `${asset.address}_${chainId}`;
   const userAsset = useUserAssetsStore.getState().userAssets.get(uniqueId);
 
   return parseSearchAsset({
     assetWithPrice: {
       ...asset,
+      networks,
       uniqueId,
       address: asset.address as AddressOrEth,
       type: asset.type as AssetType,
@@ -285,8 +286,8 @@ export function transformRainbowTokenToParsedSearchAsset(asset: RainbowToken): P
       highLiquidity: asset.highLiquidity ?? false,
       isRainbowCurated: asset.isRainbowCurated ?? false,
       isVerified: asset.isVerified ?? false,
-      mainnetAddress: (asset.mainnet_address ?? '') as AddressOrEth,
-      networks: asset.networks ?? [],
+      mainnetAddress: (asset.mainnetAddress ?? asset.mainnet_address ?? '') as AddressOrEth,
+      networks: networks ?? {},
       type: asset.type as AssetType,
     },
     userAsset,
