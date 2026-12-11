@@ -9,7 +9,7 @@ import { ETHERSCAN_API_KEY } from 'react-native-dotenv';
 import { isAddress } from 'viem';
 
 import { type AddressOrEth, type SupportedAssetAddress } from '@/__swaps__/types/assets';
-import { getUniqueId } from '@/entities/assetId';
+import { getUniqueId, normalizeAssetId } from '@/entities/assetId';
 import { type ParsedAddressAsset } from '@/entities/tokens';
 import { type NewTransaction, type RainbowTransaction } from '@/entities/transactions';
 import { type EthereumAddress } from '@/entities/wallet';
@@ -182,7 +182,8 @@ const getExternalAssetFromCache = (uniqueId: string) => {
 const getAssetFromAllAssets = (uniqueId: string | undefined) => {
   const { chainId } = getAddressAndChainIdFromUniqueId(uniqueId ?? '');
   const isSolana = chainId === SOLANA_CHAIN_ID;
-  const normalizedUniqueId = isSolana ? (uniqueId ?? '') : (uniqueId?.toLowerCase() ?? '');
+  // Keep legacy named Solana IDs case-sensitive too; normalizeAssetId handles numeric IDs.
+  const normalizedUniqueId = isSolana ? (uniqueId ?? '') : normalizeAssetId(uniqueId ?? '');
   const accountAsset = isSolana ? undefined : userAssetsActions.getLegacyUserAsset(normalizedUniqueId);
   const externalAsset = getExternalAssetFromCache(normalizedUniqueId);
   return accountAsset ?? externalAsset;
