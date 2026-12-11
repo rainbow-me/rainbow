@@ -8,7 +8,7 @@ import { type NativeCurrencyKey } from '@/features/currency/types';
 import { useCoinEditingStore } from '@/features/wallet/data/walletScreen/base/coinEditingStore';
 import { editTokensActions } from '@/features/wallet/data/walletScreen/base/editStateStore';
 import { selectedCoinsActions } from '@/features/wallet/data/walletScreen/base/selectedCoinsStore';
-import { useCurrentWalletToggles, walletListTogglesActions } from '@/features/wallet/data/walletScreen/base/walletListTogglesStore';
+import { useShowAllTokens, walletListTogglesActions } from '@/features/wallet/data/walletScreen/base/walletListTogglesStore';
 import styled from '@/framework/ui/styled-thing';
 import { EditAction } from '@/helpers/EditAction';
 import useDimensions from '@/hooks/useDimensions';
@@ -111,7 +111,7 @@ const CoinDivider = memo(function CoinDivider({ balancesSum, defaultToEditButton
 
   const { currentAction, setHiddenCoins, setPinnedCoins } = useCoinEditingStore();
 
-  const isSmallBalancesOpen = useCurrentWalletToggles(state => state.smallBalances);
+  const isSmallBalancesOpen = useShowAllTokens();
 
   const handlePressEdit = useCallback(() => {
     editTokensActions.setIsCoinListEdited(prev => !prev);
@@ -127,7 +127,7 @@ const CoinDivider = memo(function CoinDivider({ balancesSum, defaultToEditButton
             pointerEvents={defaultToEditButton || isCoinListEdited ? 'none' : 'auto'}
             style={defaultToEditButton || isCoinListEdited ? styles.transparent : styles.opaque}
           >
-            <CoinDividerOpenButton isSmallBalancesOpen={isSmallBalancesOpen} onPress={toggleSmallBalances} />
+            <CoinDividerOpenButton isSmallBalancesOpen={isSmallBalancesOpen} onPress={walletListTogglesActions.toggleShowAllTokens} />
           </View>
           <CoinDividerButtonRow isCoinListEdited={isCoinListEdited}>
             <CoinDividerEditButton
@@ -166,10 +166,6 @@ const CoinDivider = memo(function CoinDivider({ balancesSum, defaultToEditButton
     </RNAnimated.View>
   );
 });
-
-function toggleSmallBalances(): void {
-  walletListTogglesActions.toggle('smallBalances');
-}
 
 const styles = StyleSheet.create({
   opaque: {

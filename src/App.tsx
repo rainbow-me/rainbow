@@ -16,6 +16,7 @@ import { RecoilRoot } from 'recoil';
 import { Toaster } from 'sonner-native';
 
 import { analytics } from '@/analytics';
+import { useWalletTelemetry } from '@/analytics/useWalletTelemetry';
 import { getOrCreateDeviceId } from '@/analytics/utils';
 import { ErrorBoundary } from '@/app/error-boundary/ErrorBoundary';
 import { DeeplinkHandler } from '@/app/navigation/DeeplinkHandler';
@@ -63,6 +64,7 @@ const sx = StyleSheet.create({
 });
 
 function AppComponent() {
+  useWalletTelemetry();
   const initialRoute = useApplicationSetup();
 
   const onNavigationReady = useCallback(() => {

@@ -9,7 +9,7 @@ import { useNftsStore } from '@/state/nfts/nfts';
 
 import { useEditTokensStore } from '../base/editStateStore';
 import { useCurrentPinnedCoins } from '../base/pinnedCoinsStore';
-import { useCurrentWalletToggles } from '../base/walletListTogglesStore';
+import { useShowAllTokens } from '../base/walletListTogglesStore';
 import { buildTokenRows } from './buildTokenRows';
 
 // ============ Constants ====================================================== //
@@ -42,7 +42,7 @@ export const useTokensSection = createDerivedStore(
     const pinnedCoins = $(useCurrentPinnedCoins, s => s);
 
     const editing = $(useEditTokensStore, s => s.isCoinListEdited);
-    const expanded = $(useCurrentWalletToggles, s => s.smallBalances);
+    const expanded = $(useShowAllTokens);
     const hasNfts = $(useNftsStore, s => s.collections.size > 0);
     const discoverEnabled = $(useRemoteConfigStore, s => s.getRemoteConfigKey('discover_enabled'));
 
