@@ -4,6 +4,7 @@ import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDi
 import { useHyperliquidBalance } from '@/features/perps/stores/derived/useHyperliquidBalance';
 import { usePolymarketAccountValueSummary } from '@/features/polymarket/stores/derived/usePolymarketAccountValueSummary';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
+import { useSolanaWalletBalance } from '@/features/solana/data/solanaWalletBalanceStore';
 import { useWalletAssetsStore } from '@/features/wallet/data/walletAssetsStore';
 import { add, greaterThan, multiply, subtract } from '@/helpers/utilities';
 import type { UserAssetsState } from '@/state/assets/types';
@@ -22,6 +23,7 @@ export const useLiveWalletBalance = createDerivedStore(
     const isInitialLoad = $(useUserAssetsStore, s => s.isInitialLoad());
     const hiddenAssets = $(useUserAssetsStore, s => s.hiddenAssets);
     const nativeCurrency = $(userAssetsStoreManager, s => s.currency);
+    const solanaBalance = $(useSolanaWalletBalance);
 
     const perpsBalanceNative = $(useHyperliquidBalance);
     const claimablesBalance = $(useClaimablesStore, s => s.getBalance());
@@ -32,7 +34,7 @@ export const useLiveWalletBalance = createDerivedStore(
 
     const liveAssetBalance = initialBalance ? add(initialBalance, calculateDifference(liveTokens, userAssets, hiddenAssets)) : '0';
     const otherBalances = add(add(add(positionsBalance, claimablesBalance), perpsBalanceNative), polymarketAccountValue);
-    const totalBalanceAmount = add(liveAssetBalance, otherBalances);
+    const totalBalanceAmount = add(add(liveAssetBalance, otherBalances), solanaBalance ?? '0');
 
     return convertAmountToNativeDisplay(totalBalanceAmount, nativeCurrency);
   },

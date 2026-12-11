@@ -101,7 +101,7 @@ describe('isSolanaAddress', () => {
     expect(isSolanaAddress(SOLANA_ACCOUNT + SOLANA_ACCOUNT)).toBe(false);
   });
 
-  it('rejects this lowercased address because it no longer decodes to 32 bytes', () => {
+  it('rejects a lowercased address containing characters outside the base58 alphabet', () => {
     expect(isSolanaAddress(SOLANA_ACCOUNT.toLowerCase())).toBe(false);
   });
 

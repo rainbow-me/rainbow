@@ -8,8 +8,12 @@ import { Icon } from '@/components/icons';
 import { LiveTokenText } from '@/components/live-token-text/LiveTokenText';
 import { Text } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
+import { type ParsedAddressAsset } from '@/entities/tokens';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isSolanaAssetId } from '@/features/solana/core/assetId';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { selectSolanaBalance, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { formatLiquidityCappedBalance } from '@/features/token/ui/utils/formatLiquidityCappedBalance';
 import { memoizeLast } from '@/framework/core/utils/memoizeLast';
 import { toSignificantDigits } from '@/helpers/utilities';
@@ -20,6 +24,7 @@ import Routes from '@/navigation/routesNames';
 import { select24hChange } from '@/state/liveTokens/selectors';
 import { type TokenData } from '@/state/liveTokens/types';
 import { borders, colors, padding, shadow } from '@/styles';
+import { deepEqual } from '@/worklets/comparisons';
 
 import { type ExtendedState } from '../core/RawRecyclerList';
 
@@ -81,99 +86,122 @@ interface MemoizedBalanceCoinRowProps {
   maybeCallback: React.RefObject<null | (() => void)>;
 }
 
-const MemoizedBalanceCoinRow = React.memo(
-  ({ uniqueId, nativeCurrency, theme, nativeCurrencySymbol, isHidden, maybeCallback }: MemoizedBalanceCoinRowProps) => {
-    const item = useAccountAsset(uniqueId, nativeCurrency);
-    const nativeBalanceDisplay = item?.balance?.display ?? '';
-    const chainId = item?.chainId || ChainId.mainnet;
-    const tokenBalanceAmount = item?.balance?.amount ?? '0';
-    const percentChange = item?.native?.change?.replace('%', '');
-    const priceUpdatedAt = item?.price?.changed_at ?? 0;
+function useBalanceCoinRowAsset(
+  uniqueId: string,
+  nativeCurrency: NativeCurrencyKey
+): ReturnType<typeof useAccountAsset> | Omit<Partial<ParsedAddressAsset>, 'address'> {
+  const isSolana = isSolanaAssetId(uniqueId);
+  const evmAsset = useAccountAsset(isSolana ? undefined : uniqueId, nativeCurrency);
+  const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), deepEqual);
+  if (!isSolana) return evmAsset;
+  if (!solanaBalance) return undefined;
+  return {
+    chainId: SOLANA_CHAIN_ID,
+    name: solanaBalance.name,
+    symbol: solanaBalance.symbol,
+    icon_url: solanaBalance.iconUrl,
+    balance: solanaBalance.balance,
+    native: {
+      balance: solanaBalance.native.balance,
+      change: solanaBalance.relativeChange24h?.toString(),
+    },
+  };
+}
 
-    const handlePress = useCallback(() => {
-      if (maybeCallback.current) {
-        maybeCallback.current();
-      } else {
-        if (!item) return;
-        Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset: item, address: item.address, chainId: item.chainId });
-      }
-    }, [item, maybeCallback]);
+const MemoizedBalanceCoinRow = React.memo(function BalanceCoinRow({
+  uniqueId,
+  nativeCurrency,
+  maybeCallback,
+  theme,
+  nativeCurrencySymbol,
+  isHidden,
+}: MemoizedBalanceCoinRowProps) {
+  const item = useBalanceCoinRowAsset(uniqueId, nativeCurrency);
+  const onPress = useCallback(() => {
+    if (maybeCallback.current) maybeCallback.current();
+    // shortcut: normal Solana taps wait for the expanded sheet; editing uses the shared callback.
+    else if (item && 'address' in item)
+      Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset: item, address: item.address, chainId: item.chainId });
+  }, [item, maybeCallback]);
+  const nativeBalanceDisplay = item?.balance?.display ?? '';
+  const chainId = item?.chainId || ChainId.mainnet;
+  const tokenBalanceAmount = item?.balance?.amount ?? '0';
+  const percentChange = item?.native?.change?.replace('%', '');
+  const priceUpdatedAt = item?.price?.changed_at ?? 0;
+  const tokenBalanceSelector = useMemo(
+    () =>
+      memoizeLast((token: TokenData) => {
+        const result = formatLiquidityCappedBalance(token, tokenBalanceAmount, nativeCurrency);
+        return `${result.isCapped ? '~' : ''}${result.balance}`;
+      }),
+    [nativeCurrency, tokenBalanceAmount]
+  );
 
-    const tokenBalanceSelector = useMemo(
-      () =>
-        memoizeLast((token: TokenData) => {
-          const result = formatLiquidityCappedBalance(token, tokenBalanceAmount, nativeCurrency);
-          return `${result.isCapped ? '~' : ''}${result.balance}`;
-        }),
-      [nativeCurrency, tokenBalanceAmount]
-    );
+  return (
+    <View style={sx.flex} testID={'fast-coin-info'}>
+      <ButtonPressAnimation onPress={onPress} scaleTo={0.96} testID={`balance-coin-row-${item?.name}`}>
+        <View style={[sx.container]}>
+          <View style={sx.iconContainer}>
+            <RainbowCoinIcon
+              icon={item?.underlyingStock?.iconUrl ?? item?.icon_url}
+              chainId={chainId}
+              symbol={item?.symbol || ''}
+              color={item?.colors?.primary || item?.colors?.fallback || undefined}
+            />
+          </View>
 
-    return (
-      <View style={sx.flex} testID={'fast-coin-info'}>
-        <ButtonPressAnimation onPress={handlePress} scaleTo={0.96} testID={`balance-coin-row-${item?.name}`}>
-          <View style={[sx.container]}>
-            <View style={sx.iconContainer}>
-              <RainbowCoinIcon
-                icon={item?.underlyingStock?.iconUrl ?? item?.icon_url}
-                chainId={chainId}
-                symbol={item?.symbol || ''}
-                color={item?.colors?.primary || item?.colors?.fallback || undefined}
+          <View style={[sx.innerContainer, isHidden && sx.hiddenRow]}>
+            <View style={sx.row}>
+              <View style={sx.textWrapper}>
+                <Text numberOfLines={1} color="primary (Deprecated)" size="16px / 22px (Deprecated)" weight="semibold">
+                  {item?.underlyingStock?.name ?? item?.name}
+                </Text>
+              </View>
+              <LiveTokenText
+                autoSubscribe={false}
+                selector={tokenBalanceSelector}
+                tokenId={uniqueId}
+                // Because we need to this update if the balance changes regardless of if the price is newer, we set this to 0
+                fallbackUpdatedAt={0}
+                fallback={item?.native?.balance?.display ?? `${nativeCurrencySymbol}0.00`}
+                color={{ custom: theme.colors.dark }}
+                size={'16px / 22px (Deprecated)'}
+                weight="bold"
+                align="right"
+                testID={`balance-coin-row-value-${item?.name}`}
               />
             </View>
 
-            <View style={[sx.innerContainer, isHidden && sx.hiddenRow]}>
-              <View style={sx.row}>
-                <View style={sx.textWrapper}>
-                  <Text numberOfLines={1} color="primary (Deprecated)" size="16px / 22px (Deprecated)" weight="semibold">
-                    {item?.underlyingStock?.name ?? item?.name}
-                  </Text>
-                </View>
-                <LiveTokenText
-                  autoSubscribe={false}
-                  selector={tokenBalanceSelector}
-                  tokenId={uniqueId}
-                  // Because we need to this update if the balance changes regardless of if the price is newer, we set this to 0
-                  fallbackUpdatedAt={0}
-                  fallback={item?.native?.balance?.display ?? `${nativeCurrencySymbol}0.00`}
-                  color={{ custom: theme.colors.dark }}
-                  size={'16px / 22px (Deprecated)'}
-                  weight="bold"
-                  align="right"
-                  testID={`balance-coin-row-value-${item?.name}`}
-                />
+            <View style={[sx.row, sx.bottom]}>
+              <View style={sx.textWrapper}>
+                <Text color={{ custom: theme.colors.blueGreyDark50 }} numberOfLines={1} size="14px / 19px (Deprecated)" weight="bold">
+                  {nativeBalanceDisplay}
+                </Text>
               </View>
-
-              <View style={[sx.row, sx.bottom]}>
-                <View style={sx.textWrapper}>
-                  <Text color={{ custom: theme.colors.blueGreyDark50 }} numberOfLines={1} size="14px / 19px (Deprecated)" weight="bold">
-                    {nativeBalanceDisplay}
-                  </Text>
-                </View>
-                <LiveTokenText
-                  autoSubscribe={false}
-                  selector={select24hChange}
-                  format={formatPercentChange}
-                  tokenId={uniqueId}
-                  fallbackUpdatedAt={priceUpdatedAt}
-                  fallback={formatPercentChange(percentChange)}
-                  priceChangeColors={{
-                    positive: theme.colors.green,
-                    negative: theme.colors.blueGreyDark50,
-                    neutral: theme.colors.blueGreyDark50,
-                  }}
-                  color={'label'}
-                  size="14px / 19px (Deprecated)"
-                  weight="bold"
-                  align="right"
-                />
-              </View>
+              <LiveTokenText
+                autoSubscribe={false}
+                selector={select24hChange}
+                format={formatPercentChange}
+                tokenId={uniqueId}
+                fallbackUpdatedAt={priceUpdatedAt}
+                fallback={formatPercentChange(percentChange)}
+                priceChangeColors={{
+                  positive: theme.colors.green,
+                  negative: theme.colors.blueGreyDark50,
+                  neutral: theme.colors.blueGreyDark50,
+                }}
+                color={'label'}
+                size="14px / 19px (Deprecated)"
+                weight="bold"
+                align="right"
+              />
             </View>
           </View>
-        </ButtonPressAnimation>
-      </View>
-    );
-  }
-);
+        </View>
+      </ButtonPressAnimation>
+    </View>
+  );
+});
 
 MemoizedBalanceCoinRow.displayName = 'MemoizedBalanceCoinRow';
 
