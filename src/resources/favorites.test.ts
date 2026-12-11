@@ -44,6 +44,7 @@ vi.mock('./assets/externalAssetsQuery', () => ({ externalTokenQueryKey: () => ['
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
     getState: () => ({
+      getChainsNativeAsset: () => ({ 1: { address: 'eth' }, 56: { address: 'bnb' }, 8453: { address: 'eth' } }),
       getChainsName: () => ({ 1: 'mainnet', 8453: 'base', [SOLANA_CHAIN_ID]: 'solana' }),
       getChainsIdByName: () => ({ mainnet: 1, base: 8453 }),
     }),
@@ -337,4 +338,31 @@ it.each([evm, sol])('preserves saved metadata when refresh fails on $chainId', a
   mocks.fetch.mockRejectedValue(new Error('Metadata request failed'));
   expect(await getFavorites()).toEqual({ [asset.uniqueId]: asset });
   expect(mocks.store.getState().favorites).toEqual({ [asset.uniqueId]: asset });
+});
+
+it('recomputes native identity for each favorite deployment without changing the stored record', () => {
+  const bscEth = '0x2170ed0880ac9a755fd29b2688956bd959f933f8';
+  const eth: RainbowToken = {
+    ...evm,
+    address: ETH_ADDRESS,
+    uniqueId: 'eth_1',
+    isNativeAsset: true,
+    networks: {
+      1: { address: ETH_ADDRESS, decimals: 18 },
+      56: { address: bscEth, decimals: 18 },
+      8453: { address: ETH_ADDRESS, decimals: 18 },
+    },
+  };
+  const original = structuredClone(eth);
+  expect(getFavoriteAssets({ [eth.uniqueId]: eth })).toMatchObject([
+    { address: ETH_ADDRESS, chainId: 1, isNativeAsset: true },
+    { address: bscEth, chainId: 56, isNativeAsset: false },
+    { address: ETH_ADDRESS, chainId: 8453, isNativeAsset: true },
+  ]);
+  expect(eth).toEqual(original);
+
+  const tokenizedEth: RainbowToken = { ...eth, address: bscEth, chainId: 56, uniqueId: `${bscEth}_56`, isNativeAsset: false };
+  expect(getFavoriteAssets({ [tokenizedEth.uniqueId]: tokenizedEth }, 8453)).toMatchObject([
+    { address: ETH_ADDRESS, chainId: 8453, isNativeAsset: true },
+  ]);
 });
