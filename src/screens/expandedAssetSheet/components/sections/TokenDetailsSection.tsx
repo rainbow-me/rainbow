@@ -1,4 +1,5 @@
 import React, { memo, useCallback, useMemo, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import FastImage from 'react-native-fast-image';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -21,20 +22,39 @@ import { CollapsibleSection } from '../shared/CollapsibleSection';
 
 const LAYOUT_ANIMATION = FadeIn.duration(160);
 
-function ImageIcon({ url, borderRadius }: { url: string; borderRadius: number }) {
-  return <FastImage source={{ uri: url }} style={{ width: 16, height: 16, borderRadius }} />;
+const VALUE_LOGO_SIZE = 16;
+const VALUE_LOGO_RADIUS = 5;
+
+/** The border is drawn over the logo so logos as dark as the row keep an edge */
+function ValueLogo({ url }: { url: string }) {
+  return (
+    <View style={styles.valueLogo}>
+      <FastImage source={{ uri: url }} style={StyleSheet.absoluteFill} />
+      <View style={styles.valueLogoBorder} />
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  valueLogo: { borderRadius: VALUE_LOGO_RADIUS, height: VALUE_LOGO_SIZE, overflow: 'hidden', width: VALUE_LOGO_SIZE },
+  valueLogoBorder: {
+    ...StyleSheet.absoluteFillObject,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    borderRadius: VALUE_LOGO_RADIUS,
+    borderWidth: 2 / 3,
+  },
+});
 
 function renderValueIcon(icon: TokenDetailsRowIcon | undefined) {
   if (!icon) return undefined;
-  if (icon.type === 'chain') return <ChainImage chainId={icon.chainId} position="relative" size={16} />;
-  return <ImageIcon url={icon.url} borderRadius={4} />;
+  if (icon.type === 'chain') return <ChainImage chainId={icon.chainId} position="relative" size={VALUE_LOGO_SIZE} />;
+  return <ValueLogo url={icon.url} />;
 }
 
 type LaunchpadRow = { key: string; title: string; value: string; icon: string; valueIcon: ReactNode };
 
 function launchpadIcon(url: string | null | undefined) {
-  return url ? <ImageIcon url={url} borderRadius={8} /> : undefined;
+  return url ? <ValueLogo url={url} /> : undefined;
 }
 
 const TokenDetailsContent = memo(function TokenDetailsContent({ classification }: { classification: AssetClassification }) {

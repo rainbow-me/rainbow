@@ -68,12 +68,13 @@ export function AssetInfoItem({
   const onPress = onValuePress ?? info?.onPress;
   const isTappable = !!onPress;
   const valueContent = (
-    <>
+    <Box alignItems="center" flexDirection="row" flexShrink={truncateValue ? 1 : undefined} gap={6}>
       {valueIcon}
       <Box flexShrink={truncateValue ? 1 : undefined}>
         <TextShadow blur={12} disabled={!isTappable} shadowOpacity={0.24}>
           <Text
-            align="right"
+            // A cut value leaves spare width beside its ellipsis, which belongs at the end, not between the logo and the text
+            align={truncateValue ? 'left' : 'right'}
             // Only tappable values take the accent
             color={isTappable ? { custom: accentColor } : 'label'}
             ellipsizeMode="tail"
@@ -85,7 +86,7 @@ export function AssetInfoItem({
           </Text>
         </TextShadow>
       </Box>
-    </>
+    </Box>
   );
   return (
     <Row highlighted={highlighted}>
