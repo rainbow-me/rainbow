@@ -4,7 +4,7 @@
 
 Start at `CoinRow.tsx` (2 minutes): one component accepts an asset and selection callback for EVM and Solana. The icon, balance text, explorer menu and favorite star stay together. The former CoinRowView and SolanaSwapTokenRow adapters are removed. EVM lists pass their existing assets; the SDK picker converts its descriptor in a data helper.
 
-The shared favorites API is `toggleFavorite(asset)`. It owns casing, canonical EVM identity and metadata loading, Solana metadata storage and membership. There is one store, record shape and selector; network-specific views are derived from the record's deployments. EVM metadata fetching remains inside the function because filtered search results do not guarantee complete mappings. Saving a favorite retains the selected deployment; refreshes preserve it and do not resurrect removed entries.
+The shared favorites API is `toggleFavorite(asset)`. It owns casing, canonical EVM identity and metadata loading, Solana metadata storage and membership. There is one store, record shape and selector; network-specific views are derived from the record's deployments. EVM metadata fetching remains inside the function because filtered search results do not guarantee complete mappings. Saving a favorite uses backend deployment mappings. Successful refreshes replace those mappings; failed fetches preserve cached records, and refreshes do not resurrect removed favorites.
 
 This PR now includes these shared production changes, as explicitly requested on December 8, rather than being limited to extraction. Existing production data stays compatible. Review [the stack-wide boundary audit](shared-production-boundaries.md) alongside the code.
 
