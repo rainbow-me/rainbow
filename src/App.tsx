@@ -41,7 +41,6 @@ import Routes from '@/navigation/Routes';
 import { NotificationsHandler } from '@/notifications/NotificationsHandler';
 import { persistOptions, PersistQueryClientProvider, queryClient } from '@/react-query';
 import store from '@/redux/store';
-import { BackupsSync } from '@/state/sync/BackupsSync';
 import * as ls from '@/storage';
 import { MainThemeProvider } from '@/theme/ThemeContext';
 
@@ -75,26 +74,21 @@ function AppComponent() {
     );
   }, []);
 
+  if (!initialRoute) return null;
+
   return (
     <>
       <View style={sx.container}>
-        {initialRoute && (
-          <InitialRouteContext.Provider value={initialRoute}>
-            <Routes onReady={onNavigationReady} ref={setNavigationRef} />
-          </InitialRouteContext.Provider>
-        )}
+        <InitialRouteContext.Provider value={initialRoute}>
+          <Routes onReady={onNavigationReady} ref={setNavigationRef} />
+        </InitialRouteContext.Provider>
         <OfflineToast />
         <Toaster />
       </View>
-      {initialRoute ? (
-        <>
-          <NotificationsHandler />
-          <DeeplinkHandler initialRoute={initialRoute} />
-          {IS_TEST ? <TestDeeplinkHandler /> : null}
-        </>
-      ) : null}
-      {(!IS_STORE_INSTALL || IS_TEST) && <SandboxDiagnosticsOverlay />}
-      <BackupsSync />
+      <NotificationsHandler />
+      <DeeplinkHandler initialRoute={initialRoute} />
+      {IS_TEST ? <TestDeeplinkHandler /> : null}
+      {!IS_STORE_INSTALL || IS_TEST ? <SandboxDiagnosticsOverlay /> : null}
       <AbsolutePortalRoot />
       <CashAccessRefusalSheet />
     </>

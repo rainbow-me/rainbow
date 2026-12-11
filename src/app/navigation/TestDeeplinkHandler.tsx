@@ -28,17 +28,16 @@ export function TestDeeplinkHandler() {
       const action = pathname.split('/')[1];
 
       switch (action) {
-        case 'import':
+        case 'import': {
           await savePIN('1111');
-          await createWallet({
-            seed: query.privateKey,
-            name: query.name,
-            userPin: '1111',
-          });
+          const wallet = await createWallet({ seed: query.privateKey, name: query.name, userPin: '1111' });
+          if (!wallet) return;
+
           Navigation.replace(Routes.SWIPE_LAYOUT, {
             screen: Routes.WALLET_SCREEN,
           });
           break;
+        }
         case 'setExperimentalFlag':
           useExperimentalConfigStore.getState().setFlag(query.flag as ExperimentalConfigKey, query.value === 'true');
           break;

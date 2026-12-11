@@ -112,7 +112,6 @@ beforeEach(() => {
   services.avatar.mockResolvedValue('avatar');
   services.wallets.mockResolvedValue({ wallets: { wallet } });
   services.selected.mockResolvedValue({ wallet });
-  services.address.mockResolvedValue(ADDRESS);
   services.damaged.mockResolvedValue(new Map([['wallet', false]]));
 });
 
@@ -222,17 +221,25 @@ describe('canonical selection', () => {
     expect(useWalletsStore.getState().wallets).toEqual({});
   });
 
-  it('repairs a saved address within its selected group before publishing', async () => {
-    services.address.mockResolvedValue('0x000000000000000000000000000000000000000c');
-    await useWalletsStore.getState().loadWallets();
+  it('publishes the public address before restoration and keeps it without a saved group', async () => {
+    await useWalletsStore.getState().clearWalletState();
+    services.wallets.mockResolvedValue({ wallets: {} });
+
+    const restoredAddress = useWalletsStore.getState().loadWallets(ADDRESS);
+    expect(useWalletsStore.getState().accountAddress).toBe(ADDRESS);
+    expect(await restoredAddress).toBe(ADDRESS);
+    expect(useWalletsStore.getState().accountAddress).toBe(ADDRESS);
+  });
+
+  it('recovers a visible account when its saved address is no longer in the selected group', async () => {
+    await useWalletsStore.getState().loadWallets('0x000000000000000000000000000000000000000c');
     expect(useWalletsStore.getState().accountAddress).toBe(ADDRESS);
     expect(useWalletsStore.getState().getSelectedWallet()).toBe(wallet);
   });
 
   it('chooses a visible saved address in another group when the saved group is gone', async () => {
     services.selected.mockResolvedValue({ wallet: { ...wallet, id: 'gone' } });
-    services.address.mockResolvedValue(OTHER);
-    await useWalletsStore.getState().loadWallets();
+    await useWalletsStore.getState().loadWallets(OTHER);
     expect(useWalletsStore.getState().selectedWalletId).toBe('wallet');
     expect(useWalletsStore.getState().accountAddress).toBe(OTHER);
   });

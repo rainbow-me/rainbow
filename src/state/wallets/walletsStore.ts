@@ -14,7 +14,6 @@ import {
   cleanUpWalletKeys,
   getAllWallets,
   getSelectedWallet as getSelectedWalletFromKeychain,
-  loadAddress,
   resetSelectedWallet as resetSelectedWalletInKeychain,
   saveAddress,
   saveAllWallets,
@@ -25,7 +24,7 @@ import { getVisibleWalletAddresses } from '@/features/wallet/utils/visibleWallet
 import { watchingAlert } from '@/features/wallet/utils/watchingAlert';
 import { time } from '@/framework/core/utils/time';
 import { removeWalletData } from '@/handlers/localstorage/removeWallet';
-import { ensureValidHex, isValidHex } from '@/handlers/web3';
+import { ensureValidHex } from '@/handlers/web3';
 import { removeFirstEmojiFromString, returnStringFirstEmoji } from '@/helpers/emojiHandler';
 import { getConsistentArray } from '@/helpers/getConsistentArray';
 import WalletTypes from '@/helpers/walletTypes';
@@ -83,7 +82,10 @@ export interface WalletsState {
     walletId,
   }: { address: Address; walletId: string } & Partial<Pick<RainbowAccount, 'avatar' | 'color' | 'emoji' | 'image' | 'label'>>) => void;
 
-  loadWallets: () => Promise<AllRainbowWallets | void>;
+  /**
+   * Fills a missing address before reading the saved wallets. Returns the active address after restoration, or null.
+   */
+  loadWallets: (publicAddress: Address | null) => Promise<Address | null>;
 
   setAllWalletsWithIdsAsBackedUp: (
     ids: RainbowWallet['id'][],
@@ -308,50 +310,44 @@ export const useWalletsStore = createBaseStore<WalletsState, PersistedWalletsSta
       set(() => INITIAL_WALLET_STATE);
     },
 
-    loadWallets: async () => {
+    loadWallets: async publicAddress => {
+      if (publicAddress && !get().accountAddress) set({ accountAddress: publicAddress });
+
       try {
-        const [selected, loadedAccountAddress, allWalletsResult] = await Promise.all([
-          getSelectedWalletFromKeychain(),
-          loadAddress(),
-          getAllWallets(),
-        ]);
+        const [selected, saved] = await Promise.all([getSelectedWalletFromKeychain(), getAllWallets()]);
+        if (saved?.wallets) {
+          const state = get();
+          const savedId = selected?.wallet?.id ?? null;
+          const wallets = applyWalletUpdatesFromKeychain(state.wallets, saved.wallets);
+          const selection = resolveWalletSelection(wallets, savedId, publicAddress);
 
-        if (!allWalletsResult?.wallets) return;
-        const accountAddress = isValidHex(loadedAccountAddress) ? loadedAccountAddress : null;
-        const selectedWalletId = selected?.wallet?.id ?? null;
-
-        set(state => {
-          const wallets = applyWalletUpdatesFromKeychain(state.wallets, allWalletsResult.wallets);
-          const selection = resolveWalletSelection(wallets, selectedWalletId, accountAddress);
-          if (!selection) return INITIAL_WALLET_STATE;
-          if (
-            wallets === state.wallets &&
-            selection.selectedWalletId === state.selectedWalletId &&
-            selection.accountAddress === state.accountAddress
-          ) {
-            return state;
+          if (!selection) {
+            set({ ...INITIAL_WALLET_STATE, accountAddress: publicAddress ?? INITIAL_ADDRESS });
+            return publicAddress;
           }
-          return { wallets, ...selection };
-        });
 
-        const current = get();
-        if (current.selectedWalletId === null) return current.wallets;
-        if (current.selectedWalletId !== selectedWalletId || current.accountAddress !== accountAddress) {
-          await saveSelectedWalletInKeychain(current.wallets[current.selectedWalletId], current.accountAddress);
+          if (
+            wallets !== state.wallets ||
+            selection.selectedWalletId !== state.selectedWalletId ||
+            selection.accountAddress !== state.accountAddress
+          ) {
+            set({ wallets, ...selection });
+          }
+          if (selection.selectedWalletId !== savedId || selection.accountAddress !== publicAddress) {
+            await saveSelectedWalletInKeychain(wallets[selection.selectedWalletId], selection.accountAddress);
+          }
+
+          const { accountAddress, refreshWalletInfo } = get();
+          void refreshWalletInfo({ addresses: [accountAddress] }).then(() => refreshWalletInfo({ useCachedENS: true }));
         }
-
-        const { accountAddress: newAccountAddress, refreshWalletInfo } = get();
-
-        refreshWalletInfo({ addresses: [newAccountAddress] }).then(() => {
-          refreshWalletInfo({ useCachedENS: true });
-        });
-
-        return get().wallets;
       } catch (error) {
         logger.error(new RainbowError('[walletsStore]: Exception during walletsLoadState'), {
           message: ensureError(error).message,
         });
       }
+
+      const current = get();
+      return current.getSelectedWallet() ? current.accountAddress : publicAddress;
     },
 
     setAllWalletsWithIdsAsBackedUp: async (walletIds, method, backupFile) => {
