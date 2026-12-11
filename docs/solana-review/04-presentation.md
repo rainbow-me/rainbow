@@ -37,7 +37,7 @@ Shared row tests and `features/network/utils/blockExplorer.ts` also belong to th
 
 ## Automated verification
 
-All 149 existing EVM swap tests pass both before and after extraction. Full TypeScript and dependency checks pass. These checks do not establish visual/worklet behavior on a native device; the manual EVM checks above remain pending.
+December 11 verification at `2663408cec`: 97 focused favorites and token-search tests pass, along with formatting, ESLint and dependency checks. TypeScript reports the existing local `sportsApiBaseUrl` configuration error; it does not pass in that environment. These checks do not establish visual/worklet behavior on a native device; the manual EVM checks above remain pending.
 
 ## Shared-component boundary review — December 4
 
