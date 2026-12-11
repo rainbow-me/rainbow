@@ -2,12 +2,12 @@ import { type FrontendOpenOrdersResponse } from '@nktkas/hyperliquid/api/info';
 import { createQueryStore, createStoreActions } from '@storesjs/stores';
 import { type Address } from 'viem';
 
-import { useHyperliquidClients } from '@/features/perps/services';
 import { infoClient } from '@/features/perps/services/hyperliquid-info-client';
 import { hyperliquidDexActions } from '@/features/perps/stores/hyperliquidDexStore';
 import { type OrderSide } from '@/features/perps/types';
 import { convertSide } from '@/features/perps/utils';
 import { time } from '@/framework/core/utils/time';
+import { useWalletsStore } from '@/state/wallets/walletsStore';
 
 type FrontendOpenOrder = FrontendOpenOrdersResponse[number];
 
@@ -27,7 +27,7 @@ export type HlOpenOrder = {
 };
 
 type HlOpenOrdersParams = {
-  address: Address | null;
+  address: Address;
 };
 
 type FetchHlOpenOrdersResponse = {
@@ -43,9 +43,7 @@ type HlOpenOrdersStore = HlOpenOrdersStoreState;
 async function fetchHlOpenOrders(
   { address }: HlOpenOrdersParams,
   abortController: AbortController | null
-): Promise<FetchHlOpenOrdersResponse | null> {
-  if (!address) return null;
-
+): Promise<FetchHlOpenOrdersResponse> {
   const dexIds = hyperliquidDexActions.getDexIds();
 
   const frontendOrders = await Promise.all(
@@ -82,13 +80,11 @@ async function fetchHlOpenOrders(
   };
 }
 
-export const useHlOpenOrdersStore = createQueryStore<FetchHlOpenOrdersResponse | null, HlOpenOrdersParams, HlOpenOrdersStore>(
+export const useHlOpenOrdersStore = createQueryStore<FetchHlOpenOrdersResponse, HlOpenOrdersParams, HlOpenOrdersStore>(
   {
     fetcher: fetchHlOpenOrders,
     cacheTime: time.days(1),
-    params: {
-      address: $ => $(useHyperliquidClients).address,
-    },
+    params: { address: $ => $(useWalletsStore, s => s.accountAddress) },
     staleTime: time.minutes(1),
   },
   () => ({

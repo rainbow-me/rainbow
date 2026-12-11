@@ -11,7 +11,7 @@ import { TradeExecutionType, TriggerOrderType, type HistoricalOrder, type HlTrad
 import { convertSide } from '../utils';
 
 type HlTradesParams = {
-  address: Address | null;
+  address: Address;
 };
 
 type FetchHlTradesResponse = {
@@ -37,7 +37,7 @@ type HlTradesStoreActions = {
   getTradesBySymbol: () => Record<string, HlTrade[]> | undefined;
 };
 
-export const useHlTradesStore = createQueryStore<FetchHlTradesResponse | null, HlTradesParams, HlTradesStoreActions>(
+export const useHlTradesStore = createQueryStore<FetchHlTradesResponse, HlTradesParams, HlTradesStoreActions>(
   {
     fetcher: fetchHlTrades,
     cacheTime: time.days(1),
@@ -68,9 +68,7 @@ export const useHlTradesStore = createQueryStore<FetchHlTradesResponse | null, H
 
 export const hlTradesStoreActions = createStoreActions(useHlTradesStore);
 
-async function fetchHlTrades({ address }: HlTradesParams, abortController: AbortController | null): Promise<FetchHlTradesResponse | null> {
-  if (!address) return null;
-
+async function fetchHlTrades(_: HlTradesParams, abortController: AbortController | null): Promise<FetchHlTradesResponse> {
   // Both of these return the 2,000 most recent objects. `getFilledOrders` could support pagination, but `getHistoricalOrders` cannot.
   const [historicalOrders, filledOrders] = await Promise.all([
     getHyperliquidAccountClient().getHistoricalOrders(abortController?.signal),

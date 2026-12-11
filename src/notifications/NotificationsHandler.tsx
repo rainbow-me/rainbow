@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { AppState as ApplicationState, type AppStateStatus, type NativeEventSubscription } from 'react-native';
+import { AppState as ApplicationState, type AppStateStatus } from 'react-native';
 
 import notifee, { EventType, type Event as NotifeeEvent } from '@notifee/react-native';
 import messaging, { type FirebaseMessagingTypes } from '@react-native-firebase/messaging';
-import { useDispatch } from 'react-redux';
-import { type AnyAction } from 'redux';
-import { type ThunkDispatch } from 'redux-thunk';
 
 import { useRainbowToastEnabled } from '@/components/rainbow-toast/useRainbowToastEnabled';
 import { normalizeAddress } from '@/features/address/core/address';
@@ -18,7 +15,6 @@ import {
   resolveAndTrackPushNotificationPermissionStatus,
   trackTappedPushNotification,
   trackWalletsSubscribedForNotifications,
-  type NotificationSubscriptionChangesListener,
 } from '@/notifications/analytics';
 import { NotificationStorage } from '@/notifications/deferredNotificationStorage';
 import { handleShowingForegroundNotification } from '@/notifications/foregroundHandler';
@@ -26,7 +22,7 @@ import { WalletNotificationRelationship } from '@/notifications/settings/constan
 import { initializeNotificationSettingsForAllAddresses } from '@/notifications/settings/initialization';
 import type { AddressWithRelationship } from '@/notifications/settings/types';
 import { setupAndroidChannels } from '@/notifications/setupAndroidChannels';
-import { registerTokenRefreshListener, saveFCMToken } from '@/notifications/tokens';
+import { registerTokenRefreshListener } from '@/notifications/tokens';
 import {
   NotificationTypes,
   type FixedRemoteMessage,
@@ -34,29 +30,18 @@ import {
   type MinimalNotification,
   type TransactionNotificationData,
 } from '@/notifications/types';
-import { type AppState } from '@/redux/store';
 import { fetchCachedTransaction } from '@/resources/transactions/transaction';
 import { switchWallet } from '@/state/wallets/switchWallet';
-import { getAccountAddress, getSelectedWallet, useWallets, useWalletsStore } from '@/state/wallets/walletsStore';
+import { getAccountAddress, getSelectedWallet, getWallets, useWalletsStore } from '@/state/wallets/walletsStore';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 import Routes from '@rainbow-me/routes';
 
-type Callback = () => void;
-
 export const NotificationsHandler = () => {
   const rainbowToastsEnabled = useRainbowToastEnabled();
-  const wallets = useWallets();
-  const dispatch: ThunkDispatch<AppState, unknown, AnyAction> = useDispatch();
-  const subscriptionChangesListener = useRef<NotificationSubscriptionChangesListener>(undefined);
-  const onTokenRefreshListener = useRef<Callback>(undefined);
-  const foregroundNotificationListener = useRef<Callback>(undefined);
-  const notificationOpenedListener = useRef<Callback>(undefined);
-  const appStateListener = useRef<NativeEventSubscription>(undefined);
-  const appState = useRef<AppStateStatus>(null);
-  const notifeeForegroundEventListener = useRef<Callback>(undefined);
-  const alreadyRanInitialization = useRef(false);
-
   const hasSelectedWallet = useWalletsStore(state => state.selectedWalletId !== null);
+
+  const appState = useRef<AppStateStatus>(null);
+  const alreadyRanInitialization = useRef(false);
 
   const onForegroundRemoteNotification = (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
     const type = remoteMessage?.data?.type;
@@ -183,28 +168,28 @@ export const NotificationsHandler = () => {
     };
 
     setupAndroidChannels();
-    saveFCMToken();
     trackWalletsSubscribedForNotifications();
-    subscriptionChangesListener.current = registerNotificationSubscriptionChangesListener();
-    onTokenRefreshListener.current = registerTokenRefreshListener();
-    foregroundNotificationListener.current = messaging().onMessage(onForegroundRemoteNotification);
+    const subscriptionChangesListener = registerNotificationSubscriptionChangesListener();
+    const onTokenRefreshListener = registerTokenRefreshListener();
+    const foregroundNotificationListener = messaging().onMessage(onForegroundRemoteNotification);
     messaging().getInitialNotification().then(handleAppOpenedWithNotification);
-    notificationOpenedListener.current = messaging().onNotificationOpenedApp(handleAppOpenedWithNotification);
-    appStateListener.current = ApplicationState.addEventListener('change', nextAppState => {
+    const notificationOpenedListener = messaging().onNotificationOpenedApp(handleAppOpenedWithNotification);
+    const appStateListener = ApplicationState.addEventListener('change', nextAppState => {
       if (appState.current === 'background' && nextAppState === 'active') {
         handleDeferredNotificationIfNeeded();
       }
     });
-    notifeeForegroundEventListener.current = notifee.onForegroundEvent(handleNotificationPressed);
+    const notifeeForegroundEventListener = notifee.onForegroundEvent(handleNotificationPressed);
 
     resolveAndTrackPushNotificationPermissionStatus();
 
     return () => {
-      subscriptionChangesListener.current?.remove();
-      onTokenRefreshListener.current?.();
-      foregroundNotificationListener.current?.();
-      notificationOpenedListener.current?.();
-      appStateListener.current?.remove();
+      subscriptionChangesListener.remove();
+      onTokenRefreshListener();
+      foregroundNotificationListener();
+      notificationOpenedListener();
+      appStateListener.remove();
+      notifeeForegroundEventListener();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -224,7 +209,7 @@ export const NotificationsHandler = () => {
     if (hasSelectedWallet && !alreadyRanInitialization.current) {
       const addresses: AddressWithRelationship[] = [];
 
-      Object.values(wallets || {}).forEach(wallet =>
+      Object.values(getWallets()).forEach(wallet =>
         (wallet?.addresses || []).forEach(
           ({ address, visible }: { address: string; visible: boolean }) =>
             visible &&
@@ -240,7 +225,7 @@ export const NotificationsHandler = () => {
       alreadyRanInitialization.current = true;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatch, hasSelectedWallet]);
+  }, [hasSelectedWallet]);
 
   return null;
 };
