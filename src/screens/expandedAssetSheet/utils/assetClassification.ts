@@ -40,7 +40,7 @@ const PLACEHOLDER = /%\{(\w+)\}/g;
  * Translates `keypath` and splits it at its placeholders, so the filled-in values can be styled apart from the copy.
  * Returns undefined when any placeholder has no value.
  */
-function translateParts(keypath: string, values: Record<string, string | undefined>): InfoTextPart[] | undefined {
+export function translateParts(keypath: string, values: Record<string, string | undefined>): InfoTextPart[] | undefined {
   if (Object.values(values).some(value => !value)) return undefined;
 
   const template = i18n.t(keypath, Object.fromEntries(Object.keys(values).map(name => [name, `%{${name}}`])));

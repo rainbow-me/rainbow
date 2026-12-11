@@ -3,7 +3,6 @@ import React, { memo, useMemo } from 'react';
 import Animated, { FadeIn, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
-import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { ShimmerAnimation } from '@/components/animations/ShimmerAnimation';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
 import { useLiveTokenValue } from '@/components/live-token-text/useLiveTokenValue';
@@ -65,14 +64,17 @@ export function AssetInfoItem({
   truncateValue?: boolean;
 }) {
   const { isDarkMode } = useColorMode();
-  const isTappable = !!info || !!onValuePress;
+  /** The info sheet opens from the value and its ⓘ together */
+  const onPress = onValuePress ?? info?.onPress;
+  const isTappable = !!onPress;
   const valueContent = (
-    <>
+    <Box alignItems="center" flexDirection="row" flexShrink={truncateValue ? 1 : undefined} gap={6}>
       {valueIcon}
       <Box flexShrink={truncateValue ? 1 : undefined}>
         <TextShadow blur={12} disabled={!isTappable} shadowOpacity={0.24}>
           <Text
-            align="right"
+            // A cut value leaves spare width beside its ellipsis, which belongs at the end, not between the logo and the text
+            align={truncateValue ? 'left' : 'right'}
             // Only tappable values take the accent
             color={isTappable ? { custom: accentColor } : 'label'}
             ellipsizeMode="tail"
@@ -84,7 +86,7 @@ export function AssetInfoItem({
           </Text>
         </TextShadow>
       </Box>
-    </>
+    </Box>
   );
   return (
     <Row highlighted={highlighted}>
@@ -104,34 +106,34 @@ export function AssetInfoItem({
             {title}
           </Text>
           <Box flexDirection="row" flexShrink={truncateValue ? 1 : undefined} alignItems="center" gap={4}>
-            {onValuePress ? (
+            {onPress ? (
               // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long value would overflow the row
               <GestureHandlerButton
+                // Without a label the ⓘ glyph is read as part of the value
+                accessibilityLabel={info?.accessibilityLabel ?? value}
                 hitSlop={INFO_HIT_SLOP}
-                onPressJS={onValuePress}
+                onPressJS={onPress}
                 scaleTo={0.9}
                 style={{ flexShrink: truncateValue ? 1 : undefined }}
               >
-                <Box flexDirection="row" flexShrink={truncateValue ? 1 : undefined} alignItems="center" gap={4}>
+                <Box alignItems="center" flexDirection="row" flexShrink={truncateValue ? 1 : undefined} gap={4}>
                   {valueContent}
+                  {isTappable && (
+                    <Box paddingLeft="2px">
+                      <TextIcon
+                        color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
+                        containerSize={16}
+                        size="icon 13px"
+                        weight="semibold"
+                      >
+                        {'􀅴'}
+                      </TextIcon>
+                    </Box>
+                  )}
                 </Box>
               </GestureHandlerButton>
             ) : (
               valueContent
-            )}
-            {info && (
-              <ButtonPressAnimation onPress={info.onPress} hitSlop={INFO_HIT_SLOP} scaleTo={0.8}>
-                <Box accessible accessibilityRole="button" accessibilityLabel={info.accessibilityLabel} paddingLeft="2px">
-                  <TextIcon
-                    color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
-                    containerSize={16}
-                    size="icon 13px"
-                    weight="semibold"
-                  >
-                    {'􀅴'}
-                  </TextIcon>
-                </Box>
-              </ButtonPressAnimation>
             )}
           </Box>
         </Animated.View>

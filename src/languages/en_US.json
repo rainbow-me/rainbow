@@ -690,7 +690,8 @@
         "stablecoin": "Stablecoin",
         "tokenized_stock_info": "%{token} is a token that tracks the price of %{underlying} stock.\n\nIt's issued by %{issuer} on the %{chain} network. You can buy, sell and hold it in your wallet like any other token.",
         "stablecoin_info": "A stablecoin is a token designed to hold a steady value. %{token} is designed to stay at %{peg} and is issued by %{issuer}.",
-        "peg": "1 %{currency}"
+        "peg": "1 %{currency}",
+        "perp_info": "The %{token} perp is a contract that tracks the price of %{underlying}.\n\nIt lets you trade that price in either direction, long or short, with up to %{max_leverage} leverage, without owning %{underlying} itself, and it never expires. It trades on %{venue}."
       },
       "asset": {
         "about_asset": "About %{assetName}",
@@ -766,6 +767,9 @@
           "protocol": "Protocol",
           "created_via": "Created Via",
           "what_is": "What is %{assetName}?"
+        },
+        "perp": {
+          "title": "Perp"
         },
         "token_details": {
           "title": "Token Details",
@@ -909,7 +913,6 @@
         "description": "Each of the below assets tracks the price of one share of %{underlying}.",
         "perps": "Perps",
         "top_issuers": "Top Issuers",
-        "hyperliquid": "Hyperliquid",
         "tvl": "TVL",
         "volume_24h": "24H VOL"
       },
@@ -1496,9 +1499,13 @@
         "perp": "Perp",
         "platform": "Platform",
         "market_deployer": "Market Deployer",
+        "underlying_asset": "Underlying Asset",
         "volume_24h": "24h Volume",
         "open_interest": "Open Interest",
         "funding": "Funding"
+      },
+      "spot_trade": {
+        "title": "Spot Trade"
       },
       "history": {
         "title": "History",

@@ -15,6 +15,7 @@ import {
   MarketStatsSection,
 } from './sections';
 import { NameAndLogoSection } from './sections/NameAndLogoSection';
+import { PerpSection } from './sections/PerpSection';
 import { TokenDetailsSection } from './sections/TokenDetailsSection';
 import { TopHoldersSection } from './sections/TopHoldersSection';
 import { SHEET_FOOTER_HEIGHT } from './SheetFooter';
@@ -50,6 +51,7 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
               <CollapsibleSection content={<BridgeSection />} icon="􁾫" id={SectionId.BRIDGE} primaryText="Bridge" secondaryText={'to'} />
             )} */}
               <HistorySection />
+              <PerpSection />
               <AboutSection placement={AboutPlacement.AFTER_HISTORY} />
               <DetailsSection />
             </Box>

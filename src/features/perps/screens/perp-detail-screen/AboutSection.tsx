@@ -1,20 +1,32 @@
 import React, { memo, useCallback, useMemo } from 'react';
 import { Image } from 'react-native';
 
-import { Box, Text, TextIcon, useColorMode } from '@/design-system';
+import FastImage from 'react-native-fast-image';
+
+import { analytics } from '@/analytics';
+import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
+import { Box, Text, TextIcon, TextShadow, useBackgroundColor, useColorMode } from '@/design-system';
+import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
 import { opacity } from '@/design-system/utils/opacity';
 import { formatUsd } from '@/features/currency/utils/formatUsd';
+import { ChainId } from '@/features/network/types/backendNetworks';
 import { HyperliquidLogo } from '@/features/perps/components/HyperliquidLogo';
 import { HYPERLIQUID_COLORS, PERPS_BACKGROUND_DARK, PERPS_BACKGROUND_LIGHT } from '@/features/perps/constants';
+import { usePerpsAccentColorContext } from '@/features/perps/context/PerpsAccentColorContext';
 import { useHyperliquidDexStore } from '@/features/perps/stores/hyperliquidDexStore';
+import { useHyperliquidMarketsStore } from '@/features/perps/stores/hyperliquidMarketsStore';
 import { usePerpAnnotationsStore } from '@/features/perps/stores/perpAnnotationsStore';
+import { usePerpMarketLinksStore } from '@/features/perps/stores/perpMarketLinksStore';
 import { type PerpMarket } from '@/features/perps/types';
 import { HYPERLIQUID_NAME, resolveMarketDeployer, type MarketDeployer } from '@/features/perps/utils/marketDeployers';
+import { getPerpInfoText } from '@/features/perps/utils/perpInfoText';
 import { ExpandableDescriptionCard } from '@/framework/ui/components/ExpandableDescriptionCard';
 import { multiply } from '@/helpers/utilities';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
+import { useExternalToken } from '@/resources/assets/externalAssetsQuery';
+import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { getSolidColorEquivalent } from '@/worklets/colors';
 
@@ -73,6 +85,73 @@ const LogoValue = memo(function LogoValue({ logo, name }: { logo: React.ReactNod
   );
 });
 
+function InfoIcon({ accentColor }: { accentColor: string }) {
+  const { isDarkMode } = useColorMode();
+  return (
+    <Box paddingLeft="2px">
+      <TextIcon
+        color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
+        containerSize={16}
+        size="icon 13px"
+        weight="semibold"
+      >
+        {'􀅴'}
+      </TextIcon>
+    </Box>
+  );
+}
+
+/** A `LogoValue` that opens something, taking the accent like the token sheet's tappable values */
+const PressableLogoValue = memo(function PressableLogoValue({
+  accentColor,
+  logo,
+  name,
+  onPress,
+}: {
+  accentColor: string;
+  logo: React.ReactNode;
+  name: string;
+  onPress: () => void;
+}) {
+  return (
+    // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long name would overflow the row
+    <GestureHandlerButton
+      // Without a label the ⓘ glyph is read as part of the name
+      accessibilityLabel={name}
+      hitSlop={INFO_HIT_SLOP}
+      onPressJS={onPress}
+      scaleTo={0.9}
+      style={{ flexShrink: 1 }}
+    >
+      <Box flexDirection="row" alignItems="center" gap={4} flexShrink={1}>
+        <Box flexDirection="row" alignItems="center" gap={6} flexShrink={1} paddingLeft="4px">
+          {logo}
+          <Box flexShrink={1}>
+            <TextShadow blur={12} shadowOpacity={0.24}>
+              <Text color={{ custom: accentColor }} size="17pt" weight="medium" numberOfLines={1}>
+                {name}
+              </Text>
+            </TextShadow>
+          </Box>
+        </Box>
+        <InfoIcon accentColor={accentColor} />
+      </Box>
+    </GestureHandlerButton>
+  );
+});
+
+function UnderlyingAssetLogo({ iconUrl }: { iconUrl: string }) {
+  const placeholderColor = useBackgroundColor('fillSecondary');
+  if (!iconUrl) return null;
+  // The fill holds the icon's shape while the image loads
+  return (
+    <FastImage
+      source={{ uri: iconUrl }}
+      style={{ backgroundColor: placeholderColor, borderRadius: 5, height: LOGO_SIZE, width: LOGO_SIZE }}
+    />
+  );
+}
+
 function DeployerLogo({ deployer }: { deployer: MarketDeployer }) {
   if (deployer.kind === 'hyperliquid') return <HyperliquidLogo size={LOGO_SIZE} />;
   if (!deployer.logo) return null;
@@ -106,8 +185,61 @@ const DescriptionBox = memo(function DescriptionBox({ description }: Description
   );
 });
 
+const INFO_HIT_SLOP = 14;
+
+const AssetTypeValue = memo(function AssetTypeValue({
+  accentColor,
+  onInfoPress,
+}: {
+  accentColor: string;
+  onInfoPress: (() => void) | undefined;
+}) {
+  const assetType = i18n.t(i18n.l.perps.about.perp);
+  if (!onInfoPress) {
+    return (
+      <Text color="label" size="17pt" weight="medium">
+        {assetType}
+      </Text>
+    );
+  }
+  // The info sheet opens from the value and its ⓘ together, as on the token sheet
+  return (
+    <GestureHandlerButton
+      accessibilityLabel={i18n.t(i18n.l.expanded_state.sections.token_details.about_asset_type, { assetType })}
+      hitSlop={INFO_HIT_SLOP}
+      onPressJS={onInfoPress}
+      scaleTo={0.9}
+    >
+      <Box alignItems="center" flexDirection="row" gap={4}>
+        <TextShadow blur={12} shadowOpacity={0.24}>
+          <Text color={{ custom: accentColor }} size="17pt" weight="medium">
+            {assetType}
+          </Text>
+        </TextShadow>
+        <InfoIcon accentColor={accentColor} />
+      </Box>
+    </GestureHandlerButton>
+  );
+});
+
+type AboutRow = { key: string; icon: string; label: string; value: React.ReactNode };
+
 export const AboutSection = memo(function AboutSection({ market }: { market: PerpMarket }) {
   const description = usePerpAnnotationsStore(state => state.getAnnotation()?.description);
+  const displayName = usePerpAnnotationsStore(state => state.getAnnotation()?.displayName);
+  const underlyingAsset = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.underlyingAsset);
+  const spotToken = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.spotToken);
+  const { accentColors } = usePerpsAccentColorContext();
+  const { isDarkMode } = useColorMode();
+  const marketColor = useHyperliquidMarketsStore(state => getHighContrastColor(state.getColor(market.symbol), isDarkMode));
+  const currency = userAssetsStoreManager(state => state.currency);
+  // Same query as the Spot Trade card, so this is a cache hit
+  const { data: spotTokenAsset } = useExternalToken({
+    address: spotToken?.address ?? '',
+    chainId: spotToken?.chainId ?? ChainId.mainnet,
+    currency,
+  });
+  const spotTokenColor = getHighContrastColor(spotTokenAsset?.colors?.primary, isDarkMode);
   const volume = useMemo(() => formatUsd(market.volume['24h'], { useCompactNotation: true, decimals: 2 }), [market.volume]);
   const openInterest = useMemo(
     () => formatUsd(multiply(market.openInterest, market.price), { useCompactNotation: true, decimals: 2 }),
@@ -117,37 +249,107 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
   const hyperliquidDexName = useHyperliquidDexStore(state => state.getDex(market.dex)?.fullName);
   const deployer = useMemo(() => resolveMarketDeployer(market.dex, hyperliquidDexName), [market.dex, hyperliquidDexName]);
 
+  const tokenName = displayName || market.baseSymbol;
+  const perpInfoText = useMemo(
+    () => getPerpInfoText({ tokenName, underlying: underlyingAsset?.name, maxLeverage: market.maxLeverage }),
+    [market.maxLeverage, tokenName, underlyingAsset?.name]
+  );
+  const openPerpInfo = useMemo(() => {
+    if (!perpInfoText) return undefined;
+    return () =>
+      Navigation.handleAction(Routes.ASSET_TYPE_INFO_SHEET, {
+        title: i18n.t(i18n.l.perps.about.perp),
+        infoText: perpInfoText,
+        tokenName,
+        icon: { type: 'perp', symbol: market.symbol },
+        accentColor: marketColor ?? accentColors.opacity100,
+      });
+  }, [accentColors.opacity100, market.symbol, marketColor, perpInfoText, tokenName]);
+
+  /** The spot token's color, as on its token sheet; a perp's market color can be a neutral gray */
+  const underlyingAccentColor = spotTokenColor ?? marketColor ?? accentColors.opacity100;
+  /** The Underlying Asset sheet looks its listings up by a token, so a perp without a spot token can't open it */
+  const openUnderlyingAsset = useMemo(() => {
+    if (!underlyingAsset || !spotToken) return undefined;
+    return () => {
+      analytics.track(analytics.event.perpUnderlyingAssetPressed, {
+        market: market.symbol,
+        underlyingAsset: underlyingAsset.name,
+        spotTokenAddress: spotToken.address,
+        spotTokenChainId: spotToken.chainId,
+      });
+      Navigation.handleAction(Routes.UNDERLYING_ASSET_SHEET, {
+        address: spotToken.address,
+        chainId: spotToken.chainId,
+        name: underlyingAsset.name,
+        iconUrl: underlyingAsset.iconUrl || undefined,
+        accentColor: underlyingAccentColor,
+        viewing: { type: 'perp', symbol: market.symbol },
+      });
+    };
+  }, [market.symbol, spotToken, underlyingAccentColor, underlyingAsset]);
+
+  const rows: AboutRow[] = [
+    {
+      key: 'asset_type',
+      icon: '􀬎',
+      label: i18n.t(i18n.l.perps.about.asset_type),
+      value: <AssetTypeValue accentColor={accentColors.opacity100} onInfoPress={openPerpInfo} />,
+    },
+    ...(underlyingAsset
+      ? [
+          {
+            key: 'underlying_asset',
+            icon: '􀤨',
+            label: i18n.t(i18n.l.perps.about.underlying_asset),
+            value: openUnderlyingAsset ? (
+              <PressableLogoValue
+                accentColor={accentColors.opacity100}
+                logo={<UnderlyingAssetLogo iconUrl={underlyingAsset.iconUrl} />}
+                name={underlyingAsset.name}
+                onPress={openUnderlyingAsset}
+              />
+            ) : (
+              <LogoValue logo={<UnderlyingAssetLogo iconUrl={underlyingAsset.iconUrl} />} name={underlyingAsset.name} />
+            ),
+          },
+        ]
+      : []),
+    {
+      key: 'platform',
+      icon: '􀐞',
+      label: i18n.t(i18n.l.perps.about.platform),
+      value: <LogoValue logo={<HyperliquidLogo size={LOGO_SIZE} />} name={HYPERLIQUID_NAME} />,
+    },
+    {
+      key: 'market_deployer',
+      icon: '􀉭',
+      label: i18n.t(i18n.l.perps.about.market_deployer),
+      value: <LogoValue logo={<DeployerLogo deployer={deployer} />} name={deployer.name} />,
+    },
+    { key: 'volume_24h', icon: '􀣉', label: i18n.t(i18n.l.perps.about.volume_24h), value: <StatValue value={volume} /> },
+    { key: 'open_interest', icon: '􀘾', label: i18n.t(i18n.l.perps.about.open_interest), value: <StatValue value={openInterest} /> },
+    { key: 'funding', icon: '􀓞', label: i18n.t(i18n.l.perps.about.funding), value: <StatValue value={funding} /> },
+  ];
+
   return (
     <Box gap={16}>
       {description && <DescriptionBox description={description} />}
       <Box gap={4}>
-        <StatRow icon="􀬎" label={i18n.t(i18n.l.perps.about.asset_type)} highlighted>
-          <Text color="label" size="17pt" weight="medium">
-            {i18n.t(i18n.l.perps.about.perp)}
-          </Text>
-        </StatRow>
-        <StatRow icon="􀐞" label={i18n.t(i18n.l.perps.about.platform)}>
-          <LogoValue logo={<HyperliquidLogo size={LOGO_SIZE} />} name={HYPERLIQUID_NAME} />
-        </StatRow>
-        <StatRow icon="􀉭" label={i18n.t(i18n.l.perps.about.market_deployer)} highlighted>
-          <LogoValue logo={<DeployerLogo deployer={deployer} />} name={deployer.name} />
-        </StatRow>
-        <StatRow icon="􀣉" label={i18n.t(i18n.l.perps.about.volume_24h)}>
-          <Text color="label" size="17pt" weight="medium">
-            {volume}
-          </Text>
-        </StatRow>
-        <StatRow icon="􀘾" label={i18n.t(i18n.l.perps.about.open_interest)} highlighted>
-          <Text color="label" size="17pt" weight="medium">
-            {openInterest}
-          </Text>
-        </StatRow>
-        <StatRow icon="􀓞" label={i18n.t(i18n.l.perps.about.funding)}>
-          <Text color="label" size="17pt" weight="medium">
-            {funding}
-          </Text>
-        </StatRow>
+        {rows.map((row, index) => (
+          <StatRow key={row.key} icon={row.icon} label={row.label} highlighted={index % 2 === 0}>
+            {row.value}
+          </StatRow>
+        ))}
       </Box>
     </Box>
   );
 });
+
+function StatValue({ value }: { value: string }) {
+  return (
+    <Text color="label" size="17pt" weight="medium">
+      {value}
+    </Text>
+  );
+}
