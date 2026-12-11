@@ -14,6 +14,7 @@ import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
+import { isNativeAsset } from '@/handlers/assets';
 import { logger, RainbowError } from '@/logger';
 import { createQueryKey, queryClient } from '@/react-query';
 import { ETH_ADDRESS, USDC_ADDRESS, WBTC_ADDRESS, WETH_ADDRESS } from '@/references/constants';
@@ -221,6 +222,7 @@ export function getFavoriteAssets(favorites: Favorites, chainId?: SupportedChain
         address: address as SupportedAssetAddress,
         chainId: deploymentChainId,
         decimals: deployment.decimals,
+        isNativeAsset: isNativeAsset(address, deploymentChainId),
         uniqueId: getUniqueId(address, deploymentChainId),
       });
     }
