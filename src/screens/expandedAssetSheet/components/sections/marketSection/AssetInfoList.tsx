@@ -109,7 +109,8 @@ export function AssetInfoItem({
             {onPress ? (
               // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long value would overflow the row
               <GestureHandlerButton
-                accessibilityLabel={info?.accessibilityLabel}
+                // Without a label the ⓘ glyph is read as part of the value
+                accessibilityLabel={info?.accessibilityLabel ?? value}
                 hitSlop={INFO_HIT_SLOP}
                 onPressJS={onPress}
                 scaleTo={0.9}
