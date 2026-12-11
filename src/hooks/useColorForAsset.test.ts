@@ -61,6 +61,10 @@ it('reads Solana metadata with the original mint casing and current currency', (
   expect(useColorForAsset(asset)).toBe('#123456');
   expect(useColorForAsset({ address: solanaAddress(SOLANA_MINT), chainId: SOLANA_CHAIN_ID })).toBe('#123456');
   expect(mocks.imageColor).toHaveBeenCalledWith('https://example.com/sol.png');
+  expect(ethereumUtils.getAssetFromAllAssets(`${SOLANA_MINT}_solana`)).toEqual({
+    colors: { primary: '#123456' },
+    icon_url: 'https://example.com/sol.png',
+  });
   expect(mocks.accountAsset).not.toHaveBeenCalled();
   expect(ethereumUtils.getAssetFromAllAssets(`${SOLANA_MINT.toLowerCase()}_${SOLANA_CHAIN_ID}`)).toBeUndefined();
   mocks.currency = 'EUR';
