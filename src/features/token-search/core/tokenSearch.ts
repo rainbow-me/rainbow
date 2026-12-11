@@ -106,15 +106,15 @@ function parseInstance(instance: TokenSearchInstance, nativeAssetByChain: Native
 
 type ParsedToken = { token: TokenSearchToken; symbol: string; instances: ParsedInstance[] };
 
+export function isSupportedSearchToken(token: TokenSearchToken | undefined): token is TokenSearchToken & { symbol: string } {
+  return !!token?.symbol && token.verification !== 'VERIFICATION_STATUS_SCAM' && token.risk?.level !== 'RISK_LEVEL_HIGH';
+}
+
 /**
  * Parses a search item, keeping one deployment per chain, the first listed. Returns `null` for anything the app must not
  * show: an item that isn't a token, a scam or high-risk token (such as a spoof of a protected symbol), a token with no
  * symbol, or a token with no deployment the app can open.
  */
-export function isSupportedSearchToken(token: TokenSearchToken | undefined): token is TokenSearchToken & { symbol: string } {
-  return !!token?.symbol && token.verification !== 'VERIFICATION_STATUS_SCAM' && token.risk?.level !== 'RISK_LEVEL_HIGH';
-}
-
 function parseToken(item: TokenSearchItem, nativeAssetByChain: NativeAssetByChain): ParsedToken | null {
   const { token } = item;
   if (!isSupportedSearchToken(token)) return null;
