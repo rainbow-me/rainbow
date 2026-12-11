@@ -114,7 +114,11 @@ it('only offers owned, parsed balances for input searches and masks the entire l
 
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
-    getState: () => ({ getChainsLabel: () => ({ 1: 'Ethereum', 8453: 'Base' }), getSupportedChainIds: () => [1, 8453] }),
+    getState: () => ({
+      getChainsLabel: () => ({ 1: 'Ethereum', 8453: 'Base' }),
+      getSupportedChainIds: () => [1, 8453],
+      getChainsNativeAsset: () => ({ 1: { address: 'eth' }, 8453: { address: 'eth' } }),
+    }),
   },
 }));
 vi.mock('@/state/assets/userAssets', () => {
