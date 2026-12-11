@@ -366,3 +366,18 @@ it('recomputes native identity for each favorite deployment without changing the
     { address: ETH_ADDRESS, chainId: 8453, isNativeAsset: true },
   ]);
 });
+
+it('replaces deployments on successful refresh while retaining a favorite whose fetch fails', async () => {
+  const saved = { ...evm, networks: { ...evm.networks, 8453: { address: '0x1234', decimals: 18 } } };
+  mocks.store.setState({ favorites: { [evmKey]: saved, [solKey]: sol } });
+  mocks.fetch.mockImplementation(async ({ chainId }) => {
+    if (chainId === SOLANA_CHAIN_ID) throw new Error('Metadata request failed');
+    return evm;
+  });
+
+  const favorites = await getFavorites();
+  expect(favorites[evmKey].networks).toEqual(evm.networks);
+  expect(favorites[solKey]).toEqual(sol);
+  expect(getFavoriteAssets(favorites, 8453)).toEqual([]);
+  expect(mocks.store.getState().favorites).toEqual(favorites);
+});
