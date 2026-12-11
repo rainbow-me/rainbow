@@ -142,12 +142,11 @@ export async function getFavorites() {
       Array.from(favoritesByChain, ([chainId, addresses]) => fetchMetadata(addresses, chainId))
     );
 
-    // Merge with existing favorites data
+    // Refresh metadata only for favorites that are still saved.
     const newFavorites = { ...(useFavoritesStore.getState().favorites ?? favorites) };
     for (const metadata of updatedMetadataByChain) {
       for (const [id, token] of Object.entries(metadata)) {
-        const existing = newFavorites[id];
-        if (existing) newFavorites[id] = { ...token, networks: { ...existing.networks, ...token.networks } };
+        if (newFavorites[id]) newFavorites[id] = token;
       }
     }
     useFavoritesStore.setState({ favorites: newFavorites });
