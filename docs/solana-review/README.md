@@ -21,6 +21,13 @@ The reviewed snapshot is `d0118d9c2b96f44b14662f3d416fad67b55211fc`, based on de
 
 `wallet identity → balances → shared presentation → shared controller → SDK execution → SDK screen wiring` is the reading order, not a complete call graph. The shared presentation and controller PRs precede the preview SDK, so their EVM behavior can be reviewed independently. Branch and guide filenames retain their original numbering; use the table above for the current order. PR 2 deliberately includes the small network badge changes alongside its first visible consumer.
 
+## Follow-up layers — December 1, 2026
+
+| Order | PR / branch                                                                                     | Base                                  | Scope                                               |
+| ----- | ----------------------------------------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------- |
+| 6     | [#7975](https://github.com/rainbow-me/rainbow/pull/7975), `jin/solana-review-6-wallet-switcher` | `jin/solana-review-5-swap-flow`       | Cached Solana balances in the wallet switcher       |
+| 7     | `jin/solana-review-7-metadata`                                                                  | `jin/solana-review-6-wallet-switcher` | [Metadata and expanded asset sheet](07-metadata.md) |
+
 ## Review and merge procedure
 
 1. Review one PR against its stated base. Start with the guide, then use GitHub Files changed. Do not review every branch against develop: that repeats earlier layers.

@@ -56,6 +56,7 @@ export type SolanaBalance = {
   balance: { amount: string; display: string };
   native: { balance: { amount?: string; display: string } };
   decimals: number;
+  price?: number;
 };
 export type SolanaBalances = {
   address: SolanaAddress;
@@ -87,6 +88,7 @@ export function parseSolanaBalances(response: unknown, address: SolanaAddress, c
       balance: { amount, display: convertAmountToBalanceDisplay(amount, asset) },
       native: { balance: { amount: item.value, display: convertAmountToNativeDisplay(item.value ?? '0', currency) } },
       decimals: asset.decimals,
+      price: asset.price?.value,
     });
   }
   balances.sort(

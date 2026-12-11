@@ -6,6 +6,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { DropdownMenu, type MenuConfig, type MenuItem } from '@/components/DropdownMenu';
 import { Box, TextIcon } from '@/design-system';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { buildTokenDeeplink } from '@/handlers/deeplinks';
 import { EditAction } from '@/helpers/EditAction';
 import useCoinListEditOptions, { useCoinListFinishEditingOptions } from '@/hooks/useCoinListEditOptions';
@@ -13,6 +14,7 @@ import * as i18n from '@/languages';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import ethereumUtils from '@/utils/ethereumUtils';
+import { openInBrowser } from '@/utils/openInBrowser';
 
 import { useExpandedAssetSheetContext } from '../context/ExpandedAssetSheetContext';
 
@@ -36,6 +38,8 @@ type ContextMenuAction = (typeof ContextMenuActions)[keyof typeof ContextMenuAct
 export function AssetContextMenu() {
   const { accentColors, basicAsset: asset, assetMetadata } = useExpandedAssetSheetContext();
 
+  const isSolana = asset.chainId === SOLANA_CHAIN_ID;
+
   const { clearSelectedCoins, pushSelectedCoin, removePinnedCoin, addPinnedCoin } = useCoinListEditOptions();
   const setHiddenAssets = useUserAssetsStore(state => state.setHiddenAssets);
 
@@ -58,7 +62,7 @@ export function AssetContextMenu() {
       menuItems.push({
         actionKey: ContextMenuActions.BlockExplorer,
         actionTitle: i18n.t(i18n.l.expanded_state.asset.menu.view_on, {
-          blockExplorerName: ethereumUtils.getBlockExplorer({ chainId: asset.chainId }),
+          blockExplorerName: isSolana ? 'Solscan' : ethereumUtils.getBlockExplorer({ chainId: asset.chainId }),
         }),
         icon: {
           iconType: 'SYSTEM',
@@ -79,14 +83,15 @@ export function AssetContextMenu() {
       });
     }
 
-    menuItems.push({
-      actionKey: ContextMenuActions.Share,
-      actionTitle: i18n.t(i18n.l.expanded_state.asset.menu.share),
-      icon: {
-        iconType: 'SYSTEM',
-        iconValue: 'square.and.arrow.up',
-      },
-    });
+    if (!isSolana)
+      menuItems.push({
+        actionKey: ContextMenuActions.Share,
+        actionTitle: i18n.t(i18n.l.expanded_state.asset.menu.share),
+        icon: {
+          iconType: 'SYSTEM',
+          iconValue: 'square.and.arrow.up',
+        },
+      });
 
     if (currentAction === EditAction.unhide) {
       menuItems.push({
@@ -131,7 +136,7 @@ export function AssetContextMenu() {
     return {
       menuItems,
     };
-  }, [asset, currentAction]);
+  }, [asset, currentAction, isSolana]);
 
   const handlePressMenuItem = (actionKey: ContextMenuAction) => {
     switch (actionKey) {
@@ -157,7 +162,8 @@ export function AssetContextMenu() {
         break;
       }
       case ContextMenuActions.BlockExplorer:
-        ethereumUtils.openTokenEtherscanURL({ address: asset.address, chainId: asset.chainId });
+        if (isSolana) openInBrowser(`https://solscan.io/token/${asset.address}`);
+        else ethereumUtils.openTokenEtherscanURL({ address: asset.address, chainId: asset.chainId });
         break;
       case ContextMenuActions.Pin:
         addPinnedCoin(asset.uniqueId);

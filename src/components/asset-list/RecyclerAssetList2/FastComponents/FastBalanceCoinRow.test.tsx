@@ -107,10 +107,17 @@ it('selects Solana by its case-sensitive ID through both the checkbox and row', 
   expect(state.toggle).toHaveBeenCalledWith(id);
   expect(state.navigate).not.toHaveBeenCalled();
 });
-it('does not send a Solana row tap into the EVM expanded sheet', () => {
+it('opens the shared expanded sheet with the case-sensitive mint and holding', () => {
   const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
   (row.find(item => item.type === 'Button')?.props.onPress as () => void)();
-  expect(state.navigate).not.toHaveBeenCalled();
+  expect(state.navigate).toHaveBeenCalledWith(
+    'ExpandedAssetSheet',
+    expect.objectContaining({
+      address: id.split('_')[0],
+      chainId: SOLANA_CHAIN_ID,
+      asset: expect.objectContaining({ decimals: 6, uniqueId: id, balance: { amount: '2', display: '2.00 USDC' } }),
+    })
+  );
 });
 it('preserves EVM lookup, normal navigation and edit selection', () => {
   const asset = { name: 'Ethereum', address: '0x1', chainId: 1 };
