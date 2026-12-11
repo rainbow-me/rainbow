@@ -1,9 +1,10 @@
+import { address } from '@solana/addresses';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { getBlockExplorer, openAddressInBlockExplorer, openTokenInBlockExplorer } from '@/features/network/utils/blockExplorer';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { setClipboard } from '@/hooks/useClipboard';
-import { toggleFavorite } from '@/resources/favorites';
+import { toggleFavorite, useIsFavorite } from '@/resources/favorites';
 
 import { CoinRow } from './CoinRow';
 
@@ -28,7 +29,7 @@ vi.mock('@/design-system', () => ({
 }));
 vi.mock('./BalancePill', () => ({ BalancePill: 'BalancePill' }));
 vi.mock('./CoinRowButton', () => ({ CoinRowButton: 'CoinRowButton' }));
-vi.mock('@/resources/favorites', () => ({ useIsFavorite: () => state.favorite, toggleFavorite: vi.fn() }));
+vi.mock('@/resources/favorites', () => ({ useIsFavorite: vi.fn(() => state.favorite), toggleFavorite: vi.fn() }));
 vi.mock('@/state/assets/userAssets', () => ({ useUserAssetsStore: vi.fn() }));
 vi.mock('@/hooks/useClipboard', () => ({ setClipboard: vi.fn() }));
 vi.mock('@/features/network/utils/blockExplorer', () => ({
@@ -50,6 +51,15 @@ beforeEach(() => {
 });
 
 const asset = { uniqueId: 'eth_1', address: 'eth' as const, chainId: 1 as const, name: 'Ethereum', symbol: 'ETH', decimals: 18 };
+const solanaMint = address('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263');
+const solanaAsset = {
+  uniqueId: `${solanaMint}_${SOLANA_CHAIN_ID}`,
+  address: solanaMint,
+  chainId: SOLANA_CHAIN_ID,
+  name: 'Bonk',
+  symbol: 'BONK',
+  decimals: 5,
+};
 function actions(props: Partial<Parameters<typeof CoinRow>[0]> = {}) {
   const row = CoinRow({ asset, output: true, onPress: vi.fn(), ...props });
   const column = row.props.children.props.children[1];
@@ -69,15 +79,16 @@ function infoMenu(props: {
   });
   return info.type(info.props);
 }
-it('renders favorite state and saves the same asset object for both ecosystems', () => {
+it.each([asset, solanaAsset])('renders favorite state and forwards the exact $symbol asset', selectedAsset => {
   state.favorite = true;
-  const [, star] = actions();
+  const [, star] = actions({ asset: selectedAsset });
+  expect(vi.mocked(useIsFavorite).mock.calls[0][0]).toBe(selectedAsset);
   expect(star.props.color).toBe('#FFCB0F');
   star.props.onPress();
-  expect(toggleFavorite).toHaveBeenCalledWith(asset);
+  expect(vi.mocked(toggleFavorite).mock.calls[0][0]).toBe(selectedAsset);
   state.favorite = false;
-  expect(actions()[1].props.color).toBeUndefined();
-  expect(actions({ hideFavoriteButton: true })[1]).toBe(false);
+  expect(actions({ asset: selectedAsset })[1].props.color).toBeUndefined();
+  expect(actions({ asset: selectedAsset, hideFavoriteButton: true })[1]).toBe(false);
 });
 it('omits output actions for input rows and disables a native token contract action', () => {
   expect(actions({ output: false })).toBeUndefined();
