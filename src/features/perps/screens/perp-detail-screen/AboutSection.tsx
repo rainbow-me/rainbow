@@ -85,6 +85,22 @@ const LogoValue = memo(function LogoValue({ logo, name }: { logo: React.ReactNod
   );
 });
 
+function InfoIcon({ accentColor }: { accentColor: string }) {
+  const { isDarkMode } = useColorMode();
+  return (
+    <Box paddingLeft="2px">
+      <TextIcon
+        color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
+        containerSize={16}
+        size="icon 13px"
+        weight="semibold"
+      >
+        {'􀅴'}
+      </TextIcon>
+    </Box>
+  );
+}
+
 /** A `LogoValue` that opens something, taking the accent like the token sheet's tappable values */
 const PressableLogoValue = memo(function PressableLogoValue({
   accentColor,
@@ -100,15 +116,18 @@ const PressableLogoValue = memo(function PressableLogoValue({
   return (
     // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long name would overflow the row
     <GestureHandlerButton hitSlop={INFO_HIT_SLOP} onPressJS={onPress} scaleTo={0.9} style={{ flexShrink: 1 }}>
-      <Box flexDirection="row" alignItems="center" gap={6} flexShrink={1} paddingLeft="4px">
-        {logo}
-        <Box flexShrink={1}>
-          <TextShadow blur={12} shadowOpacity={0.24}>
-            <Text color={{ custom: accentColor }} size="17pt" weight="medium" numberOfLines={1}>
-              {name}
-            </Text>
-          </TextShadow>
+      <Box flexDirection="row" alignItems="center" gap={4} flexShrink={1}>
+        <Box flexDirection="row" alignItems="center" gap={6} flexShrink={1} paddingLeft="4px">
+          {logo}
+          <Box flexShrink={1}>
+            <TextShadow blur={12} shadowOpacity={0.24}>
+              <Text color={{ custom: accentColor }} size="17pt" weight="medium" numberOfLines={1}>
+                {name}
+              </Text>
+            </TextShadow>
+          </Box>
         </Box>
+        <InfoIcon accentColor={accentColor} />
       </Box>
     </GestureHandlerButton>
   );
@@ -168,7 +187,6 @@ const AssetTypeValue = memo(function AssetTypeValue({
   accentColor: string;
   onInfoPress: (() => void) | undefined;
 }) {
-  const { isDarkMode } = useColorMode();
   const assetType = i18n.t(i18n.l.perps.about.perp);
   if (!onInfoPress) {
     return (
@@ -191,16 +209,7 @@ const AssetTypeValue = memo(function AssetTypeValue({
             {assetType}
           </Text>
         </TextShadow>
-        <Box paddingLeft="2px">
-          <TextIcon
-            color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
-            containerSize={16}
-            size="icon 13px"
-            weight="semibold"
-          >
-            {'􀅴'}
-          </TextIcon>
-        </Box>
+        <InfoIcon accentColor={accentColor} />
       </Box>
     </GestureHandlerButton>
   );

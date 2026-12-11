@@ -117,7 +117,7 @@ export function AssetInfoItem({
               >
                 <Box alignItems="center" flexDirection="row" flexShrink={truncateValue ? 1 : undefined} gap={4}>
                   {valueContent}
-                  {info && (
+                  {isTappable && (
                     <Box paddingLeft="2px">
                       <TextIcon
                         color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
