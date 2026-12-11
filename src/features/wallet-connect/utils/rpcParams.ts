@@ -34,7 +34,8 @@ export function parseRPCParams({ method, params }: RPCPayload): {
 } {
   switch (method) {
     case RPCMethod.PersonalSign: {
-      const [address, message] = params.sort(a => (isAddress(a) ? -1 : 1));
+      const [first, second] = params;
+      const [address, message] = isAddress(second) ? [second, first] : [first, second];
       const isHex = isHexString(message);
 
       let decodedMessage = message;

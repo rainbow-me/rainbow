@@ -1,19 +1,18 @@
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 import { formatJsonRpcError } from '@json-rpc-tools/utils';
 import type { SignClientTypes } from '@walletconnect/types';
 
 import { analytics } from '@/analytics';
+import { isSigningMethod } from '@/features/dapp-request/utils/requestMethods';
 import { handleWalletConnectRequest } from '@/features/dapp-request/utils/requestNavigationHandlers';
-import { getRequestDisplayDetails } from '@/features/dapp-request/utils/requests';
-import { fetchDappMetadata } from '@/features/dapp/resources/dapp';
+import { getCachedDappMetadata } from '@/features/dapp/resources/dapp';
 import { maybeSignUri } from '@/handlers/imgix';
 import WalletTypes from '@/helpers/walletTypes';
 import * as i18n from '@/languages';
 import { logger, RainbowError } from '@/logger';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
-import store from '@/redux/store';
 import { getWallets, getWalletWithAccount } from '@/state/wallets/walletsStore';
 
 import { showErrorSheet } from '../components/showErrorSheet';
@@ -53,8 +52,8 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
     });
     return;
   }
-  if (isSupportedMethod(method)) {
-    const isSigningMethod = isSupportedSigningMethod(method);
+
+  if (isSupportedMethod(method) && isSigningMethod(method)) {
     const { address, message } = parseRPCParams({
       method,
       params,
@@ -72,7 +71,7 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
       logger.DebugContext.walletconnect
     );
 
-    if (isSigningMethod) {
+    if (isSupportedSigningMethod(method)) {
       logger.debug(`[walletConnect]: validating session_request signing method`);
 
       if (!address || !message) {
@@ -154,17 +153,15 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
       return;
     }
 
-    const { nativeCurrency } = store.getState().settings;
     const chainId = Number(event.params.chainId.split(':')[1]);
 
     logger.debug(`[walletConnect]: getting session for topic`, { session });
 
     logger.debug(`[walletConnect]: handling request`, {}, logger.DebugContext.walletconnect);
 
-    const displayDetails = await getRequestDisplayDetails(event.params.request, nativeCurrency, chainId);
     const peerMeta = session.peer.metadata;
 
-    const metadata = await fetchDappMetadata({ url: peerMeta.url, status: true });
+    const metadata = getCachedDappMetadata(peerMeta.url);
     const dappName = metadata?.appName || peerMeta.name || i18n.t(i18n.l.walletconnect.unknown_url);
     const dappImage = metadata?.appLogo || peerMeta?.icons?.[0];
 
@@ -175,7 +172,6 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
       dappName,
       dappScheme: 'unused in WC v2', // only used for deeplinks from WC v1
       dappUrl: peerMeta.url || 'Unknown URL',
-      displayDetails,
       imageUrl: maybeSignUri(dappImage, { w: 200 }),
       address,
       chainId,
@@ -228,11 +224,11 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
       });
     }
 
-    showErrorSheet({
-      title: i18n.t(T.errors.generic_title),
-      body: i18n.t(T.errors.request_unsupported_methods),
-      sheetHeight: 250,
-      onClose: maybeGoBackAndClearHasPendingRedirect,
-    });
+    Alert.alert(
+      i18n.t(T.errors.generic_title),
+      i18n.t(T.errors.request_unsupported_methods),
+      [{ text: i18n.t(T.errors.go_back), onPress: () => maybeGoBackAndClearHasPendingRedirect() }],
+      { cancelable: true, onDismiss: maybeGoBackAndClearHasPendingRedirect }
+    );
   }
 }

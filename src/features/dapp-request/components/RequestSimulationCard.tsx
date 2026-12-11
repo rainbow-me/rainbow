@@ -1,6 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { type ReactNode } from 'react';
 
-import { isEmpty } from 'lodash';
 import Animated, {
   interpolate,
   useAnimatedReaction,
@@ -21,182 +20,92 @@ import {
   timingConfig,
 } from '@/components/Transactions/constants';
 import { EventIcon, IconContainer } from '@/components/Transactions/TransactionIcons';
+import type { EventType } from '@/components/Transactions/types';
 import { Box, Inline, Stack, Text } from '@/design-system';
-import { type TextColor } from '@/design-system/color/palettes';
+import type { TextColor } from '@/design-system/color/palettes';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
-import { type ChainId } from '@/features/network/types/backendNetworks';
-import {
-  TransactionScanResultType,
-  type TransactionErrorType,
-  type TransactionSimulationResult,
-} from '@/graphql/__generated__/metadataPOST';
+import type { ChainId } from '@/features/network/types/backendNetworks';
 import * as i18n from '@/languages';
 
-import { SimulatedEventRow } from './SimulatedEventRow';
+export type SimulationCardStatus =
+  | 'approval'
+  | 'loading'
+  | 'insufficientBalance'
+  | 'personalSign'
+  | 'unavailable'
+  | 'failed'
+  | 'WARNING'
+  | 'MALICIOUS'
+  | 'empty'
+  | 'result';
 
-export type SimulationUnavailableReason = 'personalSign' | 'unsupportedChain' | 'failed';
+type Heading = { title: string; color: TextColor; icon?: EventType; message?: string };
 
-const UNAVAILABLE_MESSAGE_KEY = {
-  personalSign: i18n.l.walletconnect.simulation.simulation_card.messages.unavailable_personal_sign,
-  unsupportedChain: i18n.l.walletconnect.simulation.simulation_card.messages.tx_api_error,
-  failed: i18n.l.walletconnect.simulation.simulation_card.messages.tx_api_error,
-} satisfies Record<SimulationUnavailableReason, string>;
+const { titles, messages } = i18n.l.walletconnect.simulation.simulation_card;
+const headings: Record<SimulationCardStatus, Heading> = {
+  approval: { title: i18n.l.walletconnect.simulation.simulation_card.event_row.approval_details, color: 'label' },
+  loading: { title: titles.simulating, color: 'label' },
+  result: { title: titles.simulation_result, color: 'label' },
+  empty: { title: messages.no_changes, color: 'labelQuaternary' },
+  personalSign: { title: titles.simulation_unavailable, color: 'labelQuaternary', message: messages.unavailable_personal_sign },
+  unavailable: { title: titles.simulation_unavailable, color: 'labelQuaternary', message: messages.tx_api_error },
+  insufficientBalance: {
+    title: titles.not_enough_native_balance,
+    color: 'blue',
+    icon: 'insufficientBalance',
+    message: messages.need_more_native,
+  },
+  failed: { title: titles.likely_to_fail, color: 'red', icon: 'failed' },
+  WARNING: { title: titles.proceed_carefully, color: 'orange', icon: 'WARNING', message: messages.warning },
+  MALICIOUS: { title: titles.suspicious_transaction, color: 'red', icon: 'MALICIOUS', message: messages.malicious },
+};
 
-interface RequestSimulationCardProps {
+type Props = {
+  status: SimulationCardStatus;
+  failed?: boolean;
+  nativeSymbol?: string;
   chainId: ChainId;
   expandedCardBottomInset: number;
-  isBalanceEnough: boolean | undefined;
-  isLoading: boolean;
-  simulationUnavailableReason: SimulationUnavailableReason | undefined;
-  noChanges: boolean;
-  simulation: TransactionSimulationResult | undefined;
-  simulationError: TransactionErrorType | undefined;
-  simulationScanResult: TransactionScanResultType | undefined;
-  nativeAsset: ReturnType<ReturnType<typeof useBackendNetworksStore.getState>['getChainsNativeAsset']>[ChainId];
-}
+  children?: ReactNode;
+};
 
-export const RequestSimulationCard = ({
-  chainId,
-  expandedCardBottomInset,
-  isBalanceEnough,
-  isLoading,
-  simulationUnavailableReason,
-  noChanges,
-  simulation,
-  simulationError,
-  simulationScanResult,
-  nativeAsset,
-}: RequestSimulationCardProps) => {
+/**
+ * Reveals the rows within the card's animated bounds. A scanner warning can accompany a simulation failure.
+ */
+export function RequestSimulationCard({ status, failed, nativeSymbol, chainId, expandedCardBottomInset, children }: Props) {
   const cardHeight = useSharedValue(COLLAPSED_CARD_HEIGHT);
   const contentHeight = useSharedValue(COLLAPSED_CARD_HEIGHT - CARD_BORDER_WIDTH * 2);
-  const spinnerRotation = useSharedValue(0);
+  const rotation = useSharedValue(0);
+
+  const loading = status === 'loading';
+  const expanded = !loading && status !== 'personalSign' && status !== 'empty';
+  const shortfall = status === 'insufficientBalance';
+  const heading = headings[status];
+  const network =
+    shortfall && nativeSymbol ? { symbol: nativeSymbol, network: useBackendNetworksStore.getState().getChainsName()[chainId] } : undefined;
 
   const listStyle = useAnimatedStyle(() => ({
-    opacity: noChanges
-      ? withTiming(1, timingConfig)
-      : interpolate(
-          cardHeight.value,
-          [
-            COLLAPSED_CARD_HEIGHT,
-            contentHeight.value + CARD_BORDER_WIDTH * 2 > MAX_CARD_HEIGHT ? MAX_CARD_HEIGHT : contentHeight.value + CARD_BORDER_WIDTH * 2,
-          ],
-          [0, 1]
-        ),
+    opacity: interpolate(
+      cardHeight.value,
+      [COLLAPSED_CARD_HEIGHT, Math.min(MAX_CARD_HEIGHT, contentHeight.value + CARD_BORDER_WIDTH * 2)],
+      [0, 1],
+      'clamp'
+    ),
   }));
 
-  const spinnerStyle = useAnimatedStyle(() => {
-    return {
-      transform: [{ rotate: `${spinnerRotation.value}deg` }],
-    };
-  });
+  const spinnerStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${rotation.value}deg` }] }));
 
   useAnimatedReaction(
-    () => ({ isLoading, isPersonalSignRequest: simulationUnavailableReason === 'personalSign' }),
-    ({ isLoading, isPersonalSignRequest }, previous = { isLoading: false, isPersonalSignRequest: false }) => {
-      if (isLoading && !previous?.isLoading) {
-        spinnerRotation.value = withRepeat(withTiming(360, rotationConfig), -1, false);
-      } else if (
-        (!isLoading && previous?.isLoading) ||
-        (isPersonalSignRequest && !previous?.isPersonalSignRequest && previous?.isLoading)
-      ) {
-        spinnerRotation.value = withTiming(360, timingConfig);
+    () => loading,
+    (spinning, wasSpinning) => {
+      if (spinning) {
+        rotation.value = 0;
+        rotation.value = withRepeat(withTiming(360, rotationConfig), -1);
+      } else if (wasSpinning) {
+        rotation.value = withTiming(rotation.value === 0 ? 0 : 360, timingConfig);
       }
-    },
-    [isLoading, simulationUnavailableReason]
+    }
   );
-  const renderSimulationEventRows = useMemo(() => {
-    if (isBalanceEnough === false) return null;
-
-    return (
-      <>
-        {simulation?.approvals?.map(change => {
-          return (
-            <SimulatedEventRow
-              key={`${change?.asset?.assetCode}-${change?.quantityAllowed}`}
-              amount={change?.quantityAllowed || '10'}
-              asset={change?.asset}
-              eventType="approve"
-            />
-          );
-        })}
-        {simulation?.out?.map(change => {
-          return (
-            <SimulatedEventRow
-              key={`${change?.asset?.assetCode}-${change?.quantity}`}
-              amount={change?.quantity || '10'}
-              asset={change?.asset}
-              price={change?.price}
-              eventType="send"
-            />
-          );
-        })}
-        {simulation?.in?.map(change => {
-          return (
-            <SimulatedEventRow
-              key={`${change?.asset?.assetCode}-${change?.quantity}`}
-              amount={change?.quantity || '10'}
-              asset={change?.asset}
-              price={change?.price}
-              eventType="receive"
-            />
-          );
-        })}
-      </>
-    );
-  }, [isBalanceEnough, simulation]);
-
-  const titleColor: TextColor = useMemo(() => {
-    if (isLoading) {
-      return 'label';
-    }
-    if (isBalanceEnough === false) {
-      return 'blue';
-    }
-    if (noChanges || simulationUnavailableReason) {
-      return 'labelQuaternary';
-    }
-    if (simulationScanResult === TransactionScanResultType.Warning) {
-      return 'orange';
-    }
-    if (simulationError || simulationScanResult === TransactionScanResultType.Malicious) {
-      return 'red';
-    }
-    return 'label';
-  }, [isBalanceEnough, isLoading, noChanges, simulationError, simulationScanResult, simulationUnavailableReason]);
-
-  const titleText = useMemo(() => {
-    if (isLoading) {
-      return i18n.t(i18n.l.walletconnect.simulation.simulation_card.titles.simulating);
-    }
-    if (isBalanceEnough === false) {
-      return i18n.t(i18n.l.walletconnect.simulation.simulation_card.titles.not_enough_native_balance, { symbol: nativeAsset.symbol });
-    }
-    if (simulationUnavailableReason) {
-      return i18n.t(i18n.l.walletconnect.simulation.simulation_card.titles.simulation_unavailable);
-    }
-    if (simulationScanResult === TransactionScanResultType.Warning) {
-      return i18n.t(i18n.l.walletconnect.simulation.simulation_card.titles.proceed_carefully);
-    }
-    if (simulationScanResult === TransactionScanResultType.Malicious) {
-      return i18n.t(i18n.l.walletconnect.simulation.simulation_card.titles.suspicious_transaction);
-    }
-    if (noChanges) {
-      return i18n.t(i18n.l.walletconnect.simulation.simulation_card.messages.no_changes);
-    }
-    if (simulationError) {
-      return i18n.t(i18n.l.walletconnect.simulation.simulation_card.titles.likely_to_fail);
-    }
-    return i18n.t(i18n.l.walletconnect.simulation.simulation_card.titles.simulation_result);
-  }, [isLoading, isBalanceEnough, simulationUnavailableReason, simulationScanResult, noChanges, simulationError, nativeAsset.symbol]);
-
-  const isExpanded = useMemo(() => {
-    if (isLoading || simulationUnavailableReason === 'personalSign') {
-      return false;
-    }
-    const shouldExpandOnLoad =
-      isBalanceEnough === false || (!isEmpty(simulation) && !noChanges) || !!simulationError || !!simulationUnavailableReason;
-    return shouldExpandOnLoad;
-  }, [isBalanceEnough, isLoading, noChanges, simulation, simulationError, simulationUnavailableReason]);
 
   return (
     <FadedScrollCard
@@ -204,107 +113,49 @@ export const RequestSimulationCard = ({
       contentHeight={contentHeight}
       expandedCardBottomInset={expandedCardBottomInset}
       expandedCardTopInset={EXPANDED_CARD_TOP_INSET}
-      isExpanded={isExpanded}
+      isExpanded={expanded}
     >
-      <Stack space={simulationError || isBalanceEnough === false ? '16px' : '24px'}>
-        <Box alignItems="center" flexDirection="row" justifyContent="space-between" height={{ custom: CARD_ROW_HEIGHT }}>
+      <Stack space={failed || shortfall ? '16px' : '24px'}>
+        <Box justifyContent="center" height={{ custom: CARD_ROW_HEIGHT }}>
           <Inline alignVertical="center" space="12px">
-            {!isLoading &&
-            (simulationError ||
-              isBalanceEnough === false ||
-              ((!simulationUnavailableReason || simulationUnavailableReason === 'personalSign') &&
-                simulationScanResult !== TransactionScanResultType.Ok)) ? (
-              <EventIcon
-                eventType={
-                  simulationScanResult && simulationScanResult !== TransactionScanResultType.Ok
-                    ? simulationScanResult
-                    : simulationError
-                      ? 'failed'
-                      : 'insufficientBalance'
-                }
-              />
+            {heading.icon ? (
+              <EventIcon eventType={heading.icon} />
             ) : (
               <IconContainer>
-                {!isLoading && noChanges && simulationUnavailableReason !== 'personalSign' ? (
-                  <Text align="center" color="labelQuaternary" size="icon 17px" weight="bold">
-                    {/* The extra space avoids icon clipping */}
-                    {'􀻾 '}
+                {status === 'empty' ? (
+                  <Text align="center" color={heading.color} size="icon 17px" style={{ alignSelf: 'stretch' }} weight="bold">
+                    􀻾
                   </Text>
                 ) : (
                   <Animated.View style={spinnerStyle}>
-                    <Text
-                      align="center"
-                      color={isLoading ? 'label' : simulationUnavailableReason ? 'labelQuaternary' : 'label'}
-                      size="icon 15px"
-                      weight="bold"
-                    >
+                    <Text align="center" color={heading.color} size="icon 15px" weight="bold">
                       􀬨
                     </Text>
                   </Animated.View>
                 )}
               </IconContainer>
             )}
-            <Text color={titleColor} size="17pt" weight="bold">
-              {titleText}
+            <Text color={heading.color} size="17pt" weight="bold">
+              {i18n.t(heading.title, network)}
             </Text>
           </Inline>
-          {/* TODO: Unhide once we add explainer sheets */}
-          {/* <Animated.View style={listStyle}>
-            <TouchableWithoutFeedback>
-              <ButtonPressAnimation disabled={!isExpanded && !noChanges}>
-                <IconContainer hitSlop={14} size={16} opacity={0.6}>
-                  <Text
-                    align="center"
-                    color="labelQuaternary"
-                    size="icon 15px"
-                    weight="semibold"
-                  >
-                    􀁜
-                  </Text>
-                </IconContainer>
-              </ButtonPressAnimation>
-            </TouchableWithoutFeedback>
-          </Animated.View> */}
         </Box>
         <Animated.View style={listStyle}>
           <Stack space="20px">
-            {isBalanceEnough === false ? (
+            {failed && !shortfall && (
               <Text color="labelQuaternary" size="13pt" weight="semibold">
-                {i18n.t(i18n.l.walletconnect.simulation.simulation_card.messages.need_more_native, {
-                  symbol: nativeAsset.symbol,
-                  network: useBackendNetworksStore.getState().getChainsName()[chainId],
-                })}
+                {i18n.t(messages.failed_to_simulate)}
               </Text>
-            ) : (
-              <>
-                {simulationUnavailableReason && (
-                  <Box style={simulationUnavailableReason === 'personalSign' ? { opacity: 0.6 } : undefined}>
-                    <Text color="labelQuaternary" size="13pt" weight="semibold">
-                      {i18n.t(UNAVAILABLE_MESSAGE_KEY[simulationUnavailableReason])}
-                    </Text>
-                  </Box>
-                )}
-                {simulationError && (
-                  <Text color="labelQuaternary" size="13pt" weight="semibold">
-                    {i18n.t(i18n.l.walletconnect.simulation.simulation_card.messages.failed_to_simulate)}
-                  </Text>
-                )}
-                {simulationScanResult === TransactionScanResultType.Warning && (
-                  <Text color="labelQuaternary" size="13pt" weight="semibold">
-                    {i18n.t(i18n.l.walletconnect.simulation.simulation_card.messages.warning)}{' '}
-                  </Text>
-                )}
-                {simulationScanResult === TransactionScanResultType.Malicious && (
-                  <Text color="labelQuaternary" size="13pt" weight="semibold">
-                    {i18n.t(i18n.l.walletconnect.simulation.simulation_card.messages.malicious)}
-                  </Text>
-                )}
-              </>
             )}
-            {renderSimulationEventRows}
+            {heading.message && (
+              <Text color="labelQuaternary" size="13pt" weight="semibold">
+                {i18n.t(heading.message, network)}
+              </Text>
+            )}
+            {children}
           </Stack>
         </Animated.View>
       </Stack>
     </FadedScrollCard>
   );
-};
+}

@@ -223,6 +223,8 @@ export interface BackendNetwork {
   };
   nativeAsset: {
     address: AddressOrEth;
+    /** ERC-20 contract that accesses the native balance without wrapping. */
+    erc20Address?: Address;
     name: string;
     symbol: string;
     decimals: number;

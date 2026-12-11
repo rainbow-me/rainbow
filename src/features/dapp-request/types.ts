@@ -6,21 +6,6 @@ export enum RequestSource {
   MOBILE_WALLET_PROTOCOL = 'mobile-wallet-protocol',
 }
 
-/**
- * Display details loaded for a request.
- */
-export interface RequestDisplayDetails {
-  /**
-   * Data loaded for the request, depending on the type of request.
-   */
-  request: any;
-
-  /**
-   * The timestamp for the request.
-   */
-  timestampInMs: number;
-}
-
 export interface RequestData {
   dappName: string;
   imageUrl: string | undefined;
@@ -31,5 +16,4 @@ export interface RequestData {
     method: string;
     params?: any[];
   };
-  displayDetails: RequestDisplayDetails | null | Record<string, never>;
 }
