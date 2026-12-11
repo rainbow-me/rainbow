@@ -8,6 +8,7 @@ import {
   ExternalENSProfileScrollViewWithRef,
   ExternalSelectNFTScrollViewWithRef,
 } from '@/features/ens/components/ExternalENSProfileScrollView';
+import { walletListTogglesActions } from '@/features/wallet/data/walletScreen/base/walletListTogglesStore';
 import { useOnChange } from '@/hooks/useOnChange';
 import { useStableValue } from '@/hooks/useStableValue';
 import { useOnTabReselect } from '@/navigation/tabEvents';
@@ -60,6 +61,7 @@ export const RawMemoRecyclerAssetList = React.memo(function RawRecyclerAssetList
     useWalletsStore,
     state => state.accountAddress,
     () => {
+      if (type === 'wallet') walletListTogglesActions.setShowAllTokens(false);
       ref.current?.scrollToTop();
       y?.setValue(0);
     }
