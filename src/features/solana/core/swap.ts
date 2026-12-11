@@ -1,5 +1,6 @@
 import { type Address } from '@solana/addresses';
 
+import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import { SolanaCluster, type PreparedRouteExecution, type RouteAsset } from '@rainbow-me/solana-sdk';
 
@@ -18,6 +19,7 @@ type SwapAssetMetadata = {
 };
 export type EvmSwapAsset = SwapAssetMetadata & {
   chain: 'evm';
+  mainnetAddress?: AddressOrEth;
   asset: RouteAsset<'evm'> & { chainId: ChainId };
 };
 export type SolanaSwapAsset = SwapAssetMetadata & {
