@@ -5,6 +5,7 @@ import {
   convertAmountFromNativeValue,
   convertBipsToPercentage,
   convertNumberToString,
+  convertRawAmountToDecimalFormat,
   handleSignificantDecimals,
   updatePrecisionToDisplay,
 } from './utilities';
@@ -151,4 +152,11 @@ it('addDisplay with left-aligned currency', () => {
 it('addDisplay with right-aligned currency', () => {
   const result = addDisplay('150.50₽', '912.21₽');
   expect(result).toBe('1,062.71₽');
+});
+
+it('normalizes raw token units without rounding whole balances or changing division precision', () => {
+  expect(convertRawAmountToDecimalFormat('0x20000000000001', 6)).toBe('9007199254.740993');
+  expect(convertRawAmountToDecimalFormat('125', 22)).toBe('0.00000000000000000001');
+  expect(convertRawAmountToDecimalFormat('1.25e3', 0)).toBe('1250');
+  expect(convertRawAmountToDecimalFormat('1', -2)).toBe('100');
 });

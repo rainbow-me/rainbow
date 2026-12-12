@@ -1,13 +1,20 @@
 import { type ParsedSearchAsset, type UniqueId } from '@/__swaps__/types/assets';
 import { getUniqueId } from '@/entities/assetId';
 import type { ParsedAddressAsset, UnderlyingStock } from '@/entities/tokens';
-import { convertAmountAndPriceToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
+import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
+import { convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { appSettingsActions } from '@/features/settings/data/appSettingsStore';
 import { time } from '@/framework/core/utils/time';
 import { isNativeAsset } from '@/handlers/assets';
-import { add, convertAmountToBalanceDisplay, convertRawAmountToDecimalFormat, greaterThan } from '@/helpers/utilities';
+import {
+  add,
+  convertAmountToBalanceDisplay,
+  convertNumberToString,
+  convertRawAmountToDecimalFormat,
+  greaterThan,
+} from '@/helpers/utilities';
 import { logger, RainbowError } from '@/logger';
 import { isStaging } from '@/resources/addys/client';
 import { fetchAnvilUserAssets } from '@/resources/assets/anvilAssets';
@@ -120,7 +127,11 @@ export function setUserAssets({
     for (const asset of state.userAssets.values()) if (!chains.has(asset.chainId)) allAssets.push(asset);
   }
 
-  for (const asset of userAssets) allAssets.push(transformUserAssetToParsedSearchAsset(asset));
+  const currency = appSettingsActions.getCurrency();
+  for (const asset of userAssets) {
+    const id = getUniqueId(asset.asset.address, asset.asset.chainId);
+    allAssets.push(transformUserAssetToParsedSearchAsset(asset, id, currency, state.userAssets.get(id)));
+  }
   allAssets.sort((a, b) => (Number(b.native.balance.amount) || 0) - (Number(a.native.balance.amount) || 0));
 
   const parsedAssets = new Map<UniqueId, ParsedSearchAsset>();
@@ -147,14 +158,21 @@ function getChainBalances(userAssets: UserAssetsState['userAssets']): UserAssets
   return new Map([...chainBalances].sort(([, a], [, b]) => b - a));
 }
 
-function transformUserAssetToParsedSearchAsset(userAsset: UserAsset): ParsedSearchAsset {
-  const currency = appSettingsActions.getCurrency();
+function transformUserAssetToParsedSearchAsset(
+  userAsset: UserAsset,
+  uniqueId: UniqueId,
+  currency: SupportedCurrencyKey,
+  previous: ParsedSearchAsset | undefined
+): ParsedSearchAsset {
   const asset = userAsset.asset;
-  const uniqueId = getUniqueId(asset.address, asset.chainId);
-
   const { decimals = 0, symbol = '', price } = asset;
   const amount = convertRawAmountToDecimalFormat(userAsset.quantity, decimals);
-  const nativeBalance = convertAmountAndPriceToNativeDisplay(1, userAsset.value, currency);
+  const balance =
+    previous?.balance.amount === amount && previous.decimals === decimals && previous.symbol === symbol
+      ? previous.balance
+      : { amount, display: convertAmountToBalanceDisplay(amount, { decimals, symbol }) };
+  const value = convertNumberToString(userAsset.value);
+
   const networks: ParsedSearchAsset['networks'] = {};
 
   for (const chain in asset.networks) {
@@ -188,12 +206,9 @@ function transformUserAssetToParsedSearchAsset(userAsset: UserAsset): ParsedSear
       isBridgeable: asset.bridging?.bridgeable ?? false,
       networks: asset.bridging?.networks ?? {},
     },
-    balance: {
-      amount,
-      display: convertAmountToBalanceDisplay(amount, { decimals, symbol }),
-    },
+    balance,
     native: {
-      balance: nativeBalance,
+      balance: { amount: value, display: convertAmountToNativeDisplayWorklet(value, currency) },
       price: {
         change: String(price.relativeChange24h ?? 0),
         amount: price.value ?? 0,

@@ -150,6 +150,21 @@ describe('user assets', () => {
     expect(resolveInitialDepositAsset(config)).toBeNull();
   });
 
+  it('keeps wallet holdings when a position changes value but not its receipt token', ({ onTestFinished }) => {
+    userAssetsActions.updateAssets([asset(LP, '100'), asset(TOKEN, '20', ChainId.optimism), asset(SMALL, '1')]);
+    userAssetsActions.setHiddenAssets([SMALL_ID]);
+    setPosition(LP);
+    onTestFinished(useWalletAssetsStore.subscribe(vi.fn()));
+    const holdings = useWalletAssetsStore.getState();
+
+    setPosition(LP, '101');
+    expect(useWalletAssetsStore.getState()).toBe(holdings);
+
+    setPosition(SMALL);
+    expect([...useWalletAssetsStore.getState().assets.keys()]).toEqual([LP_ID, TOKEN_ID]);
+    expect(useWalletAssetsStore.getState().hiddenAssets).toHaveLength(0);
+  });
+
   it('excludes position tokens from the matching chain’s wallet rows while keeping them spendable', () => {
     const optimismLpId = getUniqueId(LP, ChainId.optimism);
     userAssetsActions.updateAssets([asset(LP, '100'), asset(LP, '50', ChainId.optimism)]);
@@ -285,11 +300,11 @@ describe('Anvil holdings', () => {
   });
 });
 
-function setPosition(poolAddress: Address): void {
+function setPosition(poolAddress: Address, value = '100'): void {
   const data = createMockPositionsData({
     positions: {
       pool: createMockRainbowPosition('pool', {
-        pools: [createMockPool('LP', '1', '100', { poolAddress })],
+        pools: [createMockPool('LP', '1', value, { poolAddress })],
       }),
     },
   });

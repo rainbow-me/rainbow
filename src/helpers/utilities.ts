@@ -425,10 +425,12 @@ export const convertRawAmountToRoundedDecimal = (value: BigNumberish, decimals =
 };
 
 /**
- * @desc convert from raw amount to decimal format
+ * Divides by the token's base unit using BigNumber's configured division precision.
  */
-export const convertRawAmountToDecimalFormat = (value: BigNumberish, decimals = 18): string =>
-  new BigNumber(value).dividedBy(new BigNumber(10).pow(decimals)).toFixed();
+export function convertRawAmountToDecimalFormat(value: BigNumberish, decimals = 18): string {
+  const unit = Number.isSafeInteger(decimals) && decimals >= 0 ? `1e${decimals}` : new BigNumber(10).pow(decimals);
+  return new BigNumber(value).dividedBy(unit).toFixed();
+}
 
 export const fromWei = (number: BigNumberish): string => convertRawAmountToDecimalFormat(number, 18);
 
