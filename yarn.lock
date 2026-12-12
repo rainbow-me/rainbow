@@ -6670,18 +6670,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@react-native/virtualized-lists@npm:^0.72.4":
-  version: 0.72.8
-  resolution: "@react-native/virtualized-lists@npm:0.72.8"
-  dependencies:
-    invariant: "npm:^2.2.4"
-    nullthrows: "npm:^1.1.1"
-  peerDependencies:
-    react-native: "*"
-  checksum: 10c0/1fe43afeacf5aacec270d7f64b9ce6c69afe1c65d1e487fff75e647d1f57114527f2223602d546b95fc982b348a6f1773db66184a2e90ba434f4f013f3991bac
-  languageName: node
-  linkType: hard
-
 "@react-navigation/core@npm:6.4.16":
   version: 6.4.16
   resolution: "@react-navigation/core@npm:6.4.16"
@@ -8008,13 +7996,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/events@npm:*":
-  version: 3.0.3
-  resolution: "@types/events@npm:3.0.3"
-  checksum: 10c0/3a56f8c51eb4ebc0d05dcadca0c6636c816acc10216ce36c976fad11e54a01f4bb979a07211355686015884753b37f17d74bfdc7aaf4ebb027c1e8a501c7b21d
-  languageName: node
-  linkType: hard
-
 "@types/graceful-fs@npm:^4.1.3":
   version: 4.1.9
   resolution: "@types/graceful-fs@npm:4.1.9"
@@ -8178,16 +8159,6 @@ __metadata:
   version: 6.9.7
   resolution: "@types/qs@npm:6.9.7"
   checksum: 10c0/157eb05f4c75790b0ebdcf7b0547ff117feabc8cda03c3cac3d3ea82bb19a1912e76a411df3eb0bdd01026a9770f07bc0e7e3fbe39ebb31c1be4564c16be35f1
-  languageName: node
-  linkType: hard
-
-"@types/react-native@npm:*":
-  version: 0.72.8
-  resolution: "@types/react-native@npm:0.72.8"
-  dependencies:
-    "@react-native/virtualized-lists": "npm:^0.72.4"
-    "@types/react": "npm:*"
-  checksum: 10c0/2dde171c2331ac8f6102f9b7a88616c695d158d3140e7b7aee3a393e3645f2aaa202b3411ae371fbbcd28386459fca8d47bd5d3801a0adfdd8815a8ba5c0d5fe
   languageName: node
   linkType: hard
 
@@ -9673,7 +9644,6 @@ __metadata:
     react-native-change-icon: "npm:5.0.0"
     react-native-cloud-fs: "rainbow-me/react-native-cloud-fs#d73f055c441566e5a57eebd621da8df3cf2499bb"
     react-native-crypto: "npm:2.2.0"
-    react-native-dark-mode: "npm:0.2.2"
     react-native-device-info: "npm:15.0.2"
     react-native-dotenv: "npm:2.4.2"
     react-native-edge-to-edge: "npm:1.6.2"
@@ -14456,7 +14426,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"events@npm:3.3.0, events@npm:^3.0.0, events@npm:^3.2.0, events@npm:^3.3.0":
+"events@npm:3.3.0, events@npm:^3.2.0, events@npm:^3.3.0":
   version: 3.3.0
   resolution: "events@npm:3.3.0"
   checksum: 10c0/d6b6f2adbccbcda74ddbab52ed07db727ef52e31a61ed26db9feb7dc62af7fc8e060defa65e5f8af9449b86b52cc1a1f6a79f2eafcf4e62add2b7a1fa4a432f6
@@ -22218,22 +22188,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-native-dark-mode@npm:0.2.2":
-  version: 0.2.2
-  resolution: "react-native-dark-mode@npm:0.2.2"
-  dependencies:
-    "@types/events": "npm:*"
-    "@types/react": "npm:*"
-    "@types/react-native": "npm:*"
-    events: "npm:^3.0.0"
-    toolkit.ts: "npm:^0.0.2"
-  peerDependencies:
-    react: ^16.8.3
-    react-native: ^0.59.9 || ^0.60.0 || ^0.61.0
-  checksum: 10c0/2be8cf4a39283c76824d1276e5dc2073e019ab968e1c75190f028a3e1a328731666f0990a9a74f6dd661ba806b066e2c475bcb7ce7168c1cc113a7ce0608d9c1
-  languageName: node
-  linkType: hard
-
 "react-native-device-info@npm:15.0.2, react-native-device-info@npm:^15.0.2":
   version: 15.0.2
   resolution: "react-native-device-info@npm:15.0.2"
@@ -25710,13 +25664,6 @@ __metadata:
     "@tokenizer/token": "npm:^0.3.0"
     ieee754: "npm:^1.2.1"
   checksum: 10c0/e9a4a139deba9515770cd7ac36a8f53f953b9d035d309e88a66d706760dba0df420753f2b8bdee6b9f3cbff8d66b24e69571e8dea27baa7b378229ab1bcca399
-  languageName: node
-  linkType: hard
-
-"toolkit.ts@npm:^0.0.2":
-  version: 0.0.2
-  resolution: "toolkit.ts@npm:0.0.2"
-  checksum: 10c0/ab148d8b810448cd0baa396fbcf2a150bcc83c6a9b5e16b128f280f25d7039b3b6a13facc3911d8a5e91760d65693783e66788b3cd9530983a6c52fe591bf6f9
   languageName: node
   linkType: hard
 

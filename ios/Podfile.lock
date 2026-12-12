@@ -4333,8 +4333,6 @@ PODS:
     - React-perflogger (= 0.81.6)
     - React-utils (= 0.81.6)
     - SocketRocket
-  - ReactNativeDarkMode (0.2.2):
-    - React
   - ReactNativeMeasureText (0.1.8):
     - ExpoModulesCore
   - ReactNativePasskeys (0.4.1):
@@ -5066,7 +5064,6 @@ DEPENDENCIES:
   - ReactAppDependencyProvider (from `build/generated/ios`)
   - ReactCodegen (from `build/generated/ios`)
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
-  - ReactNativeDarkMode (from `../node_modules/react-native-dark-mode`)
   - "ReactNativeMeasureText (from `../node_modules/@domir/react-native-measure-text/ios`)"
   - ReactNativePasskeys (from `../node_modules/react-native-passkeys/ios`)
   - "ReactNativePerformance (from `../node_modules/@shopify/react-native-performance`)"
@@ -5402,8 +5399,6 @@ EXTERNAL SOURCES:
     :path: build/generated/ios
   ReactCommon:
     :path: "../node_modules/react-native/ReactCommon"
-  ReactNativeDarkMode:
-    :path: "../node_modules/react-native-dark-mode"
   ReactNativeMeasureText:
     :path: "../node_modules/@domir/react-native-measure-text/ios"
   ReactNativePasskeys:
@@ -5640,7 +5635,6 @@ SPEC CHECKSUMS:
   ReactAppDependencyProvider: 50d5506ddd091d4ed24b88b661ce9a0e17347357
   ReactCodegen: b4ff5f79e481567c6f14115f8314399b64e70268
   ReactCommon: 8fafefb37d562f9e4bbbc9081ca4501f178a97ec
-  ReactNativeDarkMode: 24151d23f70a51eea4b8db0166e79d28b6f2ae57
   ReactNativeMeasureText: 715dcf137d43c76ce2ed8104212abffcc2af428e
   ReactNativePasskeys: dd0174b0fde61df59cd2aad2312bce31c5e90296
   ReactNativePerformance: fa4952a58739e1a1f6b90a4e9777657d463499a3

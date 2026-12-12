@@ -1,7 +1,6 @@
-import { Appearance, Platform } from 'react-native';
+import { Appearance } from 'react-native';
 
 import { createBaseStore, createDerivedStore } from '@storesjs/stores';
-import { eventEmitter } from 'react-native-dark-mode';
 
 import { useAppSettingsStore } from '@/features/settings/data/appSettingsStore';
 import { darkModeThemeColors, lightModeThemeColors, type Colors } from '@/styles/colors';
@@ -22,32 +21,24 @@ export type ThemeState = {
 const lightTheme: ThemeState = { colorMode: 'light', colors: lightModeThemeColors, isDarkMode: false };
 const darkTheme: ThemeState = { colorMode: 'dark', colors: darkModeThemeColors, isDarkMode: true };
 
-const nativeAppearanceStore = createBaseStore(readNativeDarkMode);
+const nativeAppearanceStore = createBaseStore(Appearance.getColorScheme);
 
 /** The effective theme, derived from the saved preference and native appearance. */
 export const useThemeStore = createDerivedStore<ThemeState>($ => {
   const preference = $(useAppSettingsStore, s => s.theme);
-  const isDarkMode = preference === Themes.SYSTEM ? $(nativeAppearanceStore, s => s) : preference === Themes.DARK;
-  return isDarkMode ? darkTheme : lightTheme;
+  const colorScheme = preference === Themes.SYSTEM ? $(nativeAppearanceStore, s => s) : preference;
+  return colorScheme === Themes.DARK ? darkTheme : lightTheme;
 });
 
 // ============ Global Theme Tracking ========================================== //
 
-if (Platform.OS === 'ios') {
-  eventEmitter.on('currentModeChanged', mode => nativeAppearanceStore.setState(mode === Themes.DARK));
-} else {
-  Appearance.addChangeListener(({ colorScheme }) => nativeAppearanceStore.setState(colorScheme === Themes.DARK));
-}
+Appearance.addChangeListener(({ colorScheme }) => nativeAppearanceStore.setState(colorScheme));
 
 useAppSettingsStore.subscribe(
   s => s.theme,
   theme => {
     Appearance.setColorScheme(theme === Themes.SYSTEM ? null : theme);
-    nativeAppearanceStore.setState(readNativeDarkMode());
+    nativeAppearanceStore.setState(Appearance.getColorScheme());
   },
   { fireImmediately: true }
 );
-
-function readNativeDarkMode(): boolean {
-  return (Platform.OS === 'ios' ? eventEmitter.currentMode : Appearance.getColorScheme()) === Themes.DARK;
-}
