@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuthenticationCancelledError } from '@/features/local-auth/authenticationCancelledError';
 import * as kc from '@/features/local-auth/keychain';
 import { base58Encode } from '@/features/solana/core/address';
 import { deriveSolanaAccountNode } from '@/features/solana/core/derivation';
 
-import { readSolanaKey, saveSolanaKey, SolanaAuthenticationCancelled } from './solanaKeychain';
+import { readSolanaKey, saveSolanaKey } from './solanaKeychain';
 
 vi.mock('@/features/local-auth/keychain', () => ({
   ErrorType: { UserCanceled: -1, Unavailable: -3 },
@@ -92,7 +93,7 @@ describe('Solana keychain isolation', () => {
 
   it('propagates authentication cancellation when reading', async () => {
     vi.mocked(kc.getObject).mockResolvedValue({ value: undefined, error: kc.ErrorType.UserCanceled });
-    await expect(readSolanaKey(record.address)).rejects.toBeInstanceOf(SolanaAuthenticationCancelled);
+    await expect(readSolanaKey(record.address)).rejects.toBeInstanceOf(AuthenticationCancelledError);
     expect(kc.setObject).not.toHaveBeenCalled();
     await expect(readSolanaKey(`solana:mainnet:${record.address}`)).rejects.toThrow();
   });
