@@ -1,20 +1,12 @@
-import { createQueryStore, getQueryKey, type SetDataParams } from '@storesjs/stores';
+import { createQueryStore, getQueryKey, shallowEqual, type SetDataParams } from '@storesjs/stores';
 
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { time } from '@/framework/core/utils/time';
 import { arcClient } from '@/graphql';
 import { parseUniqueAsset } from '@/resources/nfts/utils';
 
-import { NFTS_PAGE_SIZE, NFTS_PAGINATION_STALE_TIME, NFTS_STALE_TIME } from './constants';
-import {
-  type Collection,
-  type CollectionNfts,
-  type NftParams,
-  type NftRequest,
-  type NftResponse,
-  type NftsState,
-  type NftsStoreType,
-} from './types';
+import { NFTS_PAGE_SIZE, NFTS_STALE_TIME } from './constants';
+import { type CollectionNfts, type CollectionPage, type NftParams, type NftResponse, type NftsState, type NftsStoreType } from './types';
 
 // ============ Query Keys and Limits ========================================== //
 
@@ -29,13 +21,16 @@ const FIRST_PAGE_KEY = getQueryKey(FIRST_PAGE);
  * inactive wallet use a disabled instance and do not start a request.
  */
 export function createNftsStore(address: string, enabled = !!address): NftsStoreType {
+  let appending: Promise<NftResponse | null> | undefined;
+
   const store: NftsStoreType = createQueryStore<NftResponse, NftParams, NftsState>(
     {
       enabled,
       keepPreviousData: true,
       params: FIRST_PAGE,
       staleTime: NFTS_STALE_TIME,
-      fetcher: ({ request }, abortController) => fetchNfts(address, request, abortController),
+      fetcher: ({ request }, abortController) =>
+        request.type === 'page' ? fetchSummaries(request.pageKey, abortController) : fetchMembers(address, request.id, abortController),
       setData: setNftData,
       onFetched: ({ data }) => {
         if (data.type === 'page') void store.getState().fetchOpenCollections();
@@ -66,19 +61,18 @@ export function createNftsStore(address: string, enabled = !!address): NftsStore
         collections: new Map(),
         collectionNfts: new Map(),
         nextPageKey: null,
-        lastPageFetchedAt: 0,
         openCollections: new Set(['showcase']),
 
         fetchNextPage: async () => {
-          const state = get();
-          if (!state.nextPageKey) return;
-          if (!state.getCacheEntry(FIRST_PAGE_KEY)?.lastFetchedAt || Date.now() - state.lastPageFetchedAt > NFTS_PAGINATION_STALE_TIME) {
-            const firstPage = await state.fetch(FIRST_PAGE, { force: true });
-            if (!firstPage) return;
-          }
+          if (get().status === 'loading') await get().fetch(FIRST_PAGE);
 
-          const pageKey = get().nextPageKey;
-          if (pageKey) await state.fetch({ request: { type: 'page', pageKey } }, { force: true });
+          const { nextPageKey, fetch } = get();
+          if (!nextPageKey) return;
+
+          appending ??= fetch({ request: { type: 'page', pageKey: nextPageKey } }, { force: true }).finally(() => {
+            appending = undefined;
+          });
+          await appending;
         },
 
         fetchOpenCollections: async (force = false) => {
@@ -122,39 +116,95 @@ export function createNftsStore(address: string, enabled = !!address): NftsStore
     address
       ? {
           storageKey: `accountNfts_${address}`,
-          partialize: ({ collections, collectionNfts, openCollections, nextPageKey, lastPageFetchedAt }) => ({
+          partialize: ({ collections, collectionNfts, openCollections, nextPageKey }) => ({
             collections,
             collectionNfts,
             openCollections,
             nextPageKey,
-            lastPageFetchedAt,
           }),
         }
       : undefined
   );
 
   return store;
+
+  async function fetchSummaries(pageKey: string | null, abortController: AbortController | null): Promise<NftResponse> {
+    const refreshing = pageKey === null;
+    if (refreshing && appending) await appending;
+
+    const page = await fetchCollectionPage(address, pageKey, abortController);
+    const previous = store.getState();
+    const loaded = previous.collections;
+
+    if (!page) return { type: 'page', collections: refreshing ? new Map() : loaded, nextPageKey: null };
+
+    const collections = new Map(refreshing ? undefined : loaded);
+    let nextPageKey = mergePage(page);
+
+    if (refreshing && loaded.size > 0) {
+      const wasFullyLoaded = previous.nextPageKey === null;
+      while (nextPageKey && collections.size < loaded.size) await appendPage(nextPageKey);
+
+      if (nextPageKey && hasMissingOpenCollection(previous, collections)) await appendPage(nextPageKey);
+      if (nextPageKey && wasFullyLoaded) await appendPage(nextPageKey);
+    }
+
+    return { type: 'page', collections, nextPageKey };
+
+    async function appendPage(cursor: string): Promise<void> {
+      const page = await fetchCollectionPage(address, cursor, abortController);
+      nextPageKey = page ? mergePage(page) : null;
+    }
+
+    function mergePage(page: CollectionPage): string | null {
+      for (const collection of page.data) {
+        if (!collection) continue;
+
+        const id = collection.id.toLowerCase();
+        const existing = loaded.get(id);
+        collections.set(id, existing && shallowEqual(existing, collection) ? existing : collection);
+      }
+      return page.nextPageKey || null;
+    }
+  }
 }
 
 // ============ Fetching and Publication ======================================== //
 
-async function fetchNfts(walletAddress: string, request: NftRequest, abortController: AbortController | null): Promise<NftResponse> {
-  if (request.type === 'page') {
-    const { nftCollections } = await arcClient.getNftCollections(
-      { walletAddress, limit: NFTS_PAGE_SIZE, pageKey: request.pageKey },
+async function fetchCollectionPage(
+  address: string,
+  pageKey: string | null,
+  abortController: AbortController | null
+): Promise<CollectionPage | null> {
+  let cursor = pageKey;
+  do {
+    const { nftCollections: page } = await arcClient.getNftCollections(
+      { walletAddress: address, limit: NFTS_PAGE_SIZE, pageKey: cursor },
       { abortController }
     );
-    return { type: 'page', page: nftCollections, pageKey: request.pageKey };
-  }
+    if (page.data.some(Boolean)) return page;
+    cursor = page.nextPageKey ?? null;
+  } while (cursor);
 
-  const { nftsByCollection } = await arcClient.getNftsByCollection({ walletAddress, collectionId: request.id }, { abortController });
+  return null;
+}
+
+function hasMissingOpenCollection(previous: NftsState, collections: NftsState['collections']): boolean {
+  for (const id of previous.openCollections) {
+    if (previous.collections.has(id) && !collections.has(id)) return true;
+  }
+  return false;
+}
+
+async function fetchMembers(walletAddress: string, id: string, abortController: AbortController | null): Promise<NftResponse> {
+  const { nftsByCollection } = await arcClient.getNftsByCollection({ walletAddress, collectionId: id }, { abortController });
   const chainIds = useBackendNetworksStore.getState().getChainsIdByName();
   const assets: CollectionNfts = new Map();
   for (const nft of nftsByCollection) {
     const asset = parseUniqueAsset(nft, chainIds);
     assets.set(asset.uniqueId, asset);
   }
-  return { type: 'collection', id: request.id, assets };
+  return { type: 'collection', id, assets };
 }
 
 function setNftData({ data, set }: SetDataParams<NftResponse, NftParams, NftsState>): void {
@@ -163,13 +213,7 @@ function setNftData({ data, set }: SetDataParams<NftResponse, NftParams, NftsSta
     return;
   }
 
-  set(state => {
-    const collections = data.pageKey ? new Map(state.collections) : new Map<string, Collection>();
-    for (const collection of data.page.data) {
-      if (collection) collections.set(collection.id.toLowerCase(), collection);
-    }
-    return { collections, nextPageKey: data.page.nextPageKey || null, lastPageFetchedAt: Date.now() };
-  });
+  set({ collections: data.collections, nextPageKey: data.nextPageKey });
 }
 
 function collectionRequest(id: string): NftParams {
