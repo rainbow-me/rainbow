@@ -100,6 +100,7 @@ function useBalanceCoinRowAsset(
     name: solanaBalance.name,
     symbol: solanaBalance.symbol,
     icon_url: solanaBalance.iconUrl,
+    colors: solanaBalance.colors,
     balance: solanaBalance.balance,
     native: {
       balance: solanaBalance.native.balance,
