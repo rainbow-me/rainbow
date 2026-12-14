@@ -12,7 +12,7 @@ import { type ExtendedState } from '../core/RawRecyclerList';
 import FastBalanceCoinRow from './FastBalanceCoinRow';
 
 const spies = vi.hoisted(() => ({
-  icon: vi.fn((_props: { chainId: number; symbol: string }) => null),
+  icon: vi.fn((_props: { chainId: number; symbol: string; color?: string }) => null),
   liveText: vi.fn((_props: { fallback: string }) => null),
   navigate: vi.fn(),
 }));
@@ -112,9 +112,9 @@ it('reuses one mounted row across EVM, Solana, missing data and back to EVM', ()
 it('updates a mounted Solana icon when only its backend colors change', () => {
   solanaStore.setState({ data: { balances: new Map([[solId, { ...sol, colors: { primary: '#9945FF' } }]]) } });
   render(solId);
-  expect(displayed().icon.color).toBe('#9945FF');
+  expect(displayed().icon?.color).toBe('#9945FF');
   act(() => solanaStore.setState({ data: { balances: new Map([[solId, { ...sol, colors: { primary: '#2775CA' } }]]) } }));
-  expect(displayed().icon.color).toBe('#2775CA');
+  expect(displayed().icon?.color).toBe('#2775CA');
   act(() => solanaStore.setState({ data: { balances: new Map([[solId, sol]]) } }));
-  expect(displayed().icon.color).toBeUndefined();
+  expect(displayed().icon?.color).toBeUndefined();
 });
