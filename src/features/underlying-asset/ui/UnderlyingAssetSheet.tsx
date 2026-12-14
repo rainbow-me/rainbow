@@ -83,7 +83,6 @@ function PerpListing({
   const { isDarkMode } = useColorMode();
   const backgroundColor = useBackgroundColor('fillQuaternary');
   const borderColor = useForegroundColor('separatorSecondary');
-  const chevronColor = useForegroundColor('labelQuaternary');
   const accent = useMemo(
     () => ({
       color: accentColor,
@@ -98,7 +97,6 @@ function PerpListing({
       accent={accent}
       backgroundColor={backgroundColor}
       borderColor={borderColor}
-      chevronColor={chevronColor}
       market={market}
       onPress={() => {
         analytics.track(analytics.event.linkedMarketCardPressed, {

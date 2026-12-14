@@ -13,10 +13,10 @@ const CARD_PADDING_VERTICAL = 12;
 /** Matches a loaded card, whose border is drawn over it and takes no layout space, so cards replace skeletons without shifting the list */
 export const MARKET_CARD_SKELETON_HEIGHT = CARD_PADDING_VERTICAL * 2 + MARKET_CARD_ICON_SLOT;
 
-/** Omitted, the card takes the neutral fill and border with no chevron */
-type MarketCardColors = { background: string; border: string; chevron: string };
+/** Omitted, the card takes the neutral fill and border; the chevron shows only when its color is given */
+type MarketCardColors = { background: string; border: string; chevron?: string };
 
-/** A tappable market (a token, a perp, an issuer's listing): icon, content rows, and a chevron when colored */
+/** A tappable market (a token, a perp, an issuer's listing): icon, content rows, and an optional chevron */
 export function MarketCard({
   accessibilityLabel,
   children,
@@ -54,7 +54,7 @@ export function MarketCard({
         <Box flexGrow={1} flexShrink={1} gap={12}>
           {children}
         </Box>
-        {colors && (
+        {colors?.chevron && (
           <TextIcon color={{ custom: colors.chevron }} containerSize={12} size="icon 13px" weight="heavy">
             {'􀆊'}
           </TextIcon>

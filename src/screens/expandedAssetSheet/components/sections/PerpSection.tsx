@@ -37,7 +37,6 @@ const PerpCard = memo(function PerpCard({ market }: { market: PerpMarket }) {
       accent={accentColors}
       backgroundColor={accentColors.surfaceSecondary}
       borderColor={accentColors.borderSecondary}
-      chevronColor={accentColors.opacity24}
       market={market}
       onPress={onPress}
     />

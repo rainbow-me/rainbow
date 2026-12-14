@@ -44,6 +44,8 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
               <ClaimSection />
               <TokenDetailsSection />
               <AboutSection placement={AboutPlacement.AFTER_CLAIM} />
+              {/* Directly below a tokenized stock's company description, whether or not the wallet holds it */}
+              <PerpSection />
               <MarketStatsSection />
               <TopHoldersSection />
               {/* BACKLOGGED */}
@@ -51,7 +53,6 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
               <CollapsibleSection content={<BridgeSection />} icon="􁾫" id={SectionId.BRIDGE} primaryText="Bridge" secondaryText={'to'} />
             )} */}
               <HistorySection />
-              <PerpSection />
               <AboutSection placement={AboutPlacement.AFTER_HISTORY} />
               <DetailsSection />
             </Box>
