@@ -5,6 +5,7 @@ import { type SolanaAssetId } from '@/__swaps__/types/assets';
 import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { type SolanaAddress } from '@/features/solana/core/address';
+import { type TokenColors } from '@/graphql/__generated__/metadata';
 import { convertAmountToBalanceDisplay } from '@/helpers/utilities';
 import { logger, RainbowError } from '@/logger';
 
@@ -27,6 +28,8 @@ const balanceSchema = z.object({
     symbol: z.string().optional(),
     iconUrl: z.string().optional(),
     decimals: z.number(),
+    // Proto3 omits empty strings; restore the primary string expected by shared token metadata.
+    colors: z.object({ primary: z.string().default(''), fallback: z.string().optional(), shadow: z.string().optional() }).optional(),
     price: z
       .object({
         value: z.number().optional(),
@@ -52,6 +55,7 @@ export type SolanaBalance = {
   name?: string;
   symbol?: string;
   iconUrl?: string;
+  colors?: TokenColors;
   relativeChange24h?: number;
   balance: { amount: string; display: string };
   native: { balance: { amount?: string; display: string } };
@@ -83,6 +87,7 @@ export function parseSolanaBalances(response: unknown, address: SolanaAddress, c
       name: asset.name,
       symbol: asset.symbol,
       iconUrl: asset.iconUrl,
+      colors: asset.colors,
       relativeChange24h: asset.price?.relativeChange24h,
       balance: { amount, display: convertAmountToBalanceDisplay(amount, asset) },
       native: { balance: { amount: item.value, display: convertAmountToNativeDisplay(item.value ?? '0', currency) } },

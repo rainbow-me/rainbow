@@ -163,3 +163,13 @@ it.each([
   const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
   expect(row.filter(item => item.type === 'LiveText').map(item => item.props.fallback)).toEqual(['USD 2', expected]);
 });
+
+it.each([
+  [{ primary: '#9945FF', fallback: '#14F195' }, '#9945FF'],
+  [{ primary: '', fallback: '#2775CA' }, '#2775CA'],
+  [undefined, undefined],
+] as const)('passes Solana colors %j to the shared wallet icon', (colors, color) => {
+  state.balances = [{ ...balance, colors }];
+  const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
+  expect(row.find(item => item.type === 'Icon')?.props.color).toBe(color);
+});
