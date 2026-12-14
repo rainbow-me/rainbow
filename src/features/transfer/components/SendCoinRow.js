@@ -104,7 +104,7 @@ export const SendCoinRow = ({ children, disablePressAnimation, item, onPress, ro
         {...item}
         {...props}
         mainnetAddress={item?.mainnet_address}
-        icon={item?.icon_url}
+        icon={item?.underlyingStock?.iconUrl ?? item?.icon_url}
         colors={item?.colors}
         bottomRowRender={BottomRow}
         containerStyles={selected ? containerSelectedStyles : containerStyles}
