@@ -3,23 +3,13 @@ import React, { memo, useEffect, useState } from 'react';
 import { EXPANDED_CARD_BOTTOM_INSET, GAS_BUTTON_SPACE } from '@/components/Transactions/constants';
 import { Box } from '@/design-system';
 import type { NativeCurrencyKey } from '@/features/currency/types';
-import { TransactionScanResultType } from '@/graphql/__generated__/metadataPOST';
 
-import { getMessageCardStatus } from '../ui/getMessageCardStatus';
 import { getApprovalRow } from '../ui/getSimulationRowContent';
-import {
-  useMessageScan,
-  useTransactionPreview,
-  type SigningMessage,
-  type SigningRequest,
-  type SigningTransaction,
-} from '../ui/signingPreviewQueries';
-import { SimulationEffectIcon, useSimulationIcons } from '../ui/SimulationEffectIcon';
+import { useTransactionPreview, type SigningMessage, type SigningRequest, type SigningTransaction } from '../ui/signingPreviewQueries';
+import { useSimulationIcons } from '../ui/SimulationEffectIcon';
 import { EffectRow, SimulationRow } from '../ui/SimulationRow';
 import { useSignedApproval } from '../ui/useSignedApproval';
 import { useSigningTarget } from '../ui/useSigningTarget';
-import { PERSONAL_SIGN } from '../utils/requestMethods';
-import { MessageEffectRow } from './MessageEffectRow';
 import { RequestDetailsCard } from './RequestDetailsCard';
 import { RequestSimulationCard, type SimulationCardStatus } from './RequestSimulationCard';
 import { SignedMessageCard } from './SignedMessageCard';
@@ -42,11 +32,7 @@ export const SigningRequestCards = memo(function SigningRequestCards({ request, 
     <Box gap={14} style={{ zIndex: 2 }}>
       {'method' in request ? (
         <>
-          {request.method === PERSONAL_SIGN ? (
-            <RequestSimulationCard chainId={request.chainId} expandedCardBottomInset={EXPANDED_CARD_BOTTOM_INSET} status="personalSign" />
-          ) : (
-            <TypedMessagePreview request={request} currency={currency} />
-          )}
+          <MessagePreview request={request} />
           <SignedMessageCard expandedCardBottomInset={EXPANDED_CARD_BOTTOM_INSET} message={request.message} method={request.method} />
         </>
       ) : (
@@ -81,7 +67,6 @@ function TransactionCards({ request, currency, insufficientBalance }: Props<Sign
         expandedCardBottomInset={TRANSACTION_BOTTOM_INSET}
         status={visibleStatus}
         nativeSymbol={request.nativeAsset.symbol}
-        failed={failed}
       >
         {visibleStatus === 'result'
           ? rows?.map((row, index) => {
@@ -104,44 +89,27 @@ function TransactionCards({ request, currency, insufficientBalance }: Props<Sign
   );
 }
 
-function TypedMessagePreview({ request, currency }: { request: SigningMessage; currency: NativeCurrencyKey }) {
-  const { data, error, pending } = useMessageScan(request, currency);
-  const local = useSignedApproval(request);
+function MessagePreview({ request }: { request: SigningMessage }) {
+  const { approval, pending } = useSignedApproval(request);
 
-  const failed = !!data && 'failed' in data;
-  const approval = !failed ? local.approval : undefined;
-  const rows = data && 'rows' in data ? data.rows : null;
+  let status: SimulationCardStatus;
+  if (pending) status = 'loading';
+  else if (approval) status = 'approval';
+  else status = 'messageUnavailable';
 
-  const status = getMessageCardStatus(data, !!approval, local.pending || pending);
-  const visibleStatus = useVisibleCardStatus(
-    status,
-    failed || (!approval && !!error) || status === TransactionScanResultType.Warning || status === TransactionScanResultType.Malicious
-  );
+  const visibleStatus = useVisibleCardStatus(status);
 
   return (
-    <RequestSimulationCard
-      chainId={request.chainId}
-      expandedCardBottomInset={EXPANDED_CARD_BOTTOM_INSET}
-      status={visibleStatus}
-      failed={failed}
-    >
-      {visibleStatus === 'loading' ? null : approval ? (
-        <EffectRow
-          content={getApprovalRow(approval.effect)}
-          nft={false}
-          icon={approval.icon ? <SimulationEffectIcon url={approval.icon} /> : null}
-        />
-      ) : (
-        rows?.map((row, index) => <MessageEffectRow key={index} effect={row} currency={currency} />)
-      )}
+    <RequestSimulationCard chainId={request.chainId} expandedCardBottomInset={EXPANDED_CARD_BOTTOM_INSET} status={visibleStatus}>
+      {visibleStatus === 'approval' && approval ? <EffectRow content={getApprovalRow(approval.effect)} iconUrl={approval.icon} /> : null}
     </RequestSimulationCard>
   );
 }
 
 /**
- * Holds a visible spinner briefly, never the request or a warning.
+ * Holds the spinner briefly without delaying the request or hiding a transaction failure.
  */
-function useVisibleCardStatus(status: SimulationCardStatus, immediate: boolean): SimulationCardStatus {
+function useVisibleCardStatus(status: SimulationCardStatus, immediate = false): SimulationCardStatus {
   const [revealAt, setRevealAt] = useState(() => (status === 'loading' ? performance.now() + MIN_SIMULATING_MS : 0));
   const waiting = status !== 'loading' && !immediate && performance.now() < revealAt;
 

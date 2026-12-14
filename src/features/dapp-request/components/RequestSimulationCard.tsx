@@ -27,16 +27,14 @@ import { backendNetworksActions } from '@/features/network/stores/backendNetwork
 import type { ChainId } from '@/features/network/types/backendNetworks';
 import * as i18n from '@/languages';
 
-/** The state shown on the signing card, including scanner warnings and insufficient funds. */
+/** The preview or explanation shown above the transaction details or signed message. */
 export type SimulationCardStatus =
   | 'approval'
   | 'loading'
   | 'insufficientBalance'
-  | 'personalSign'
+  | 'messageUnavailable'
   | 'unavailable'
   | 'failed'
-  | 'WARNING'
-  | 'MALICIOUS'
   | 'empty'
   | 'result';
 
@@ -48,7 +46,7 @@ const headings: Record<SimulationCardStatus, Heading> = {
   loading: { title: titles.simulating, color: 'label' },
   result: { title: titles.simulation_result, color: 'label' },
   empty: { title: messages.no_changes, color: 'labelQuaternary' },
-  personalSign: { title: titles.simulation_unavailable, color: 'labelQuaternary', message: messages.unavailable_personal_sign },
+  messageUnavailable: { title: titles.simulation_unavailable, color: 'labelQuaternary' },
   unavailable: { title: titles.simulation_unavailable, color: 'labelQuaternary', message: messages.tx_api_error },
   insufficientBalance: {
     title: titles.not_enough_native_balance,
@@ -56,14 +54,11 @@ const headings: Record<SimulationCardStatus, Heading> = {
     icon: 'insufficientBalance',
     message: messages.need_more_native,
   },
-  failed: { title: titles.likely_to_fail, color: 'red', icon: 'failed' },
-  WARNING: { title: titles.proceed_carefully, color: 'orange', icon: 'WARNING', message: messages.warning },
-  MALICIOUS: { title: titles.suspicious_transaction, color: 'red', icon: 'MALICIOUS', message: messages.malicious },
+  failed: { title: titles.likely_to_fail, color: 'red', icon: 'failed', message: messages.failed_to_simulate },
 };
 
 type Props = {
   status: SimulationCardStatus;
-  failed?: boolean;
   nativeSymbol?: string;
   chainId: ChainId;
   expandedCardBottomInset: number;
@@ -71,15 +66,15 @@ type Props = {
 };
 
 /**
- * Reveals the rows within the card's animated bounds. A scanner warning can accompany a simulation failure.
+ * Reveals the rows within the card's animated bounds.
  */
-export function RequestSimulationCard({ status, failed, nativeSymbol, chainId, expandedCardBottomInset, children }: Props) {
+export function RequestSimulationCard({ status, nativeSymbol, chainId, expandedCardBottomInset, children }: Props) {
   const cardHeight = useSharedValue(COLLAPSED_CARD_HEIGHT);
   const contentHeight = useSharedValue(COLLAPSED_CARD_HEIGHT - CARD_BORDER_WIDTH * 2);
   const rotation = useSharedValue(0);
 
   const loading = status === 'loading';
-  const expanded = !loading && status !== 'personalSign' && status !== 'empty';
+  const expanded = !loading && status !== 'messageUnavailable' && status !== 'empty';
   const shortfall = status === 'insufficientBalance';
   const heading = headings[status];
   const network =
@@ -116,7 +111,7 @@ export function RequestSimulationCard({ status, failed, nativeSymbol, chainId, e
       expandedCardTopInset={EXPANDED_CARD_TOP_INSET}
       isExpanded={expanded}
     >
-      <Stack space={failed || shortfall ? '16px' : '24px'}>
+      <Stack space={status === 'failed' || shortfall ? '16px' : '24px'}>
         <Box justifyContent="center" height={{ custom: CARD_ROW_HEIGHT }}>
           <Inline alignVertical="center" space="12px">
             {heading.icon ? (
@@ -143,11 +138,6 @@ export function RequestSimulationCard({ status, failed, nativeSymbol, chainId, e
         </Box>
         <Animated.View style={listStyle}>
           <Stack space="20px">
-            {failed && !shortfall && (
-              <Text color="labelQuaternary" size="13pt" weight="semibold">
-                {i18n.t(messages.failed_to_simulate)}
-              </Text>
-            )}
             {heading.message && (
               <Text color="labelQuaternary" size="13pt" weight="semibold">
                 {i18n.t(heading.message, network)}

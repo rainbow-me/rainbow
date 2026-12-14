@@ -1,4 +1,4 @@
-import React, { type ReactNode } from 'react';
+import React from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from 'react-native-reanimated';
@@ -48,14 +48,14 @@ export function SimulationRow({
   const metadata = useDetails();
   const content = getSimulationRowContent(effect, currency, metadata, contractName);
   const nft = effect.asset.kind === 'nft' || effect.asset.kind === 'collection';
-  const icon = metadata.icon ? <SimulationEffectIcon url={metadata.icon} /> : null;
-  return <EffectRow content={content} nft={nft} icon={icon} />;
+
+  return <EffectRow content={content} nft={nft} iconUrl={metadata.icon} />;
 }
 
 /**
- * Keeps labels, artwork and disclosure in the same positions for scanned messages and local transactions.
+ * Shows a transaction effect or a signed approval, with full approval details on press.
  */
-export function EffectRow({ content, nft, icon }: { content: RowContent; nft: boolean; icon: ReactNode }) {
+export function EffectRow({ content, nft, iconUrl }: { content: RowContent; nft?: boolean; iconUrl?: string | null }) {
   const info = infoForEventType[content.type];
   const title = content.action ?? info?.label;
 
@@ -86,7 +86,11 @@ export function EffectRow({ content, nft, icon }: { content: RowContent; nft: bo
         </Inline>
         <Box flexDirection="row" alignItems="center" flexShrink={1} gap={6}>
           <View style={nft ? [styles.iconSlot, styles.nftSlot] : styles.iconSlot}>
-            {icon ? <Animated.View entering={fadeIn}>{icon}</Animated.View> : null}
+            {iconUrl ? (
+              <Animated.View entering={fadeIn}>
+                <SimulationEffectIcon url={iconUrl} />
+              </Animated.View>
+            ) : null}
           </View>
           <Animated.View key={content.label} entering={fadeIn} exiting={fadeOut} style={styles.assetLabel}>
             <Text color={info.textColor} numberOfLines={1} size="17pt" weight="bold">

@@ -14,14 +14,14 @@ import { analytics } from '@/analytics';
 import { ContactAvatar } from '@/components/contacts';
 import ImageAvatar from '@/components/contacts/ImageAvatar';
 import { SheetActionButton } from '@/components/sheet';
-import { infoForEventType, SCREEN_BOTTOM_INSET, SCREEN_FOR_REQUEST_SOURCE } from '@/components/Transactions/constants';
+import { SCREEN_BOTTOM_INSET, SCREEN_FOR_REQUEST_SOURCE } from '@/components/Transactions/constants';
 import { VerifiedBadge } from '@/components/Transactions/TransactionIcons';
 import { Bleed, Box, Columns, globalColors, Inline, Inset, Stack, Text, useBackgroundColor, useForegroundColor } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { getUniqueId } from '@/entities/assetId';
 import { TransactionStatus, type NewTransaction } from '@/entities/transactions';
 import { abbreviateAddress } from '@/features/address/core/formatAddress';
-import { useSigningWarning } from '@/features/dapp-request/ui/signingPreviewQueries';
+import { useTransactionReverted } from '@/features/dapp-request/ui/signingPreviewQueries';
 import { SigningQueryProvider } from '@/features/dapp-request/ui/SigningQueryProvider';
 import { useSigningBalance } from '@/features/dapp-request/ui/useSigningBalance';
 import { useSigningDapp } from '@/features/dapp-request/ui/useSigningDapp';
@@ -32,7 +32,6 @@ import { ChainImage } from '@/features/network/components/ChainImage';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId, type Network } from '@/features/network/types/backendNetworks';
 import { loadWallet } from '@/features/wallet/data/loadWallet';
-import { TransactionScanResultType } from '@/graphql/__generated__/metadataPOST';
 import { maybeSignUri } from '@/handlers/imgix';
 import { getProvider } from '@/handlers/web3';
 import { buildTransaction } from '@/helpers/buildTransaction';
@@ -165,7 +164,7 @@ function SigningRequest() {
 
     if (isMessageRequest) {
       const method = transactionDetails.payload.method;
-      return { ...preview, method, message: getDisplayMessage(method, message ?? ''), domain: transactionDetails.dappUrl };
+      return { ...preview, method, message: getDisplayMessage(method, message ?? '') };
     }
 
     const raw: unknown = transactionDetails.payload.params?.[0];
@@ -173,7 +172,7 @@ function SigningRequest() {
     return { ...preview, transaction, nativeAsset };
   }, [addressToUse, chainId, isMessageRequest, message, nativeAsset, provider.connection.url, transactionDetails]);
 
-  const warning = useSigningWarning(simulationRequest, currency);
+  const transactionReverted = useTransactionReverted(simulationRequest.previewId, currency);
 
   const { asset: nativeAssetBalance, sufficient: isBalanceEnough } = useSigningBalance({
     previewId: simulationRequest.previewId,
@@ -492,8 +491,7 @@ function SigningRequest() {
     return i18n.t(i18n.l.walletconnect.simulation.buttons.confirm);
   }, [isAuthorizing, isBalanceEnough, nativeAsset.symbol]);
 
-  const buttonColor = warning?.scan === TransactionScanResultType.Warning ? colors.orange : warning ? colors.red : colors.appleBlue;
-  const primaryActionButtonColor = opacity(buttonColor, canPressConfirm ? 1 : 0.6);
+  const primaryActionButtonColor = opacity(transactionReverted ? colors.red : colors.appleBlue, canPressConfirm ? 1 : 0.6);
 
   const onPressCancel = useCallback(() => onCancel(), [onCancel]);
 
@@ -542,12 +540,7 @@ function SigningRequest() {
                     </Box>
                     <Stack space="12px">
                       <Inline alignVertical="center" space={{ custom: 5 }} wrap={false}>
-                        <Text
-                          color={warning?.scan ? infoForEventType[warning.scan].textColor : 'label'}
-                          numberOfLines={1}
-                          size="20pt"
-                          weight="heavy"
-                        >
+                        <Text color="label" numberOfLines={1} size="20pt" weight="heavy">
                           {signingDapp?.name || transactionDetails.dappName}
                         </Text>
                         {signingDapp?.verified ? <VerifiedBadge /> : null}
@@ -665,7 +658,7 @@ function SigningRequest() {
                   chainId={chainId}
                   theme={'dark'}
                   marginBottom={0}
-                  fallbackColor={warning?.failed ? colors.red : undefined}
+                  fallbackColor={transactionReverted ? colors.red : undefined}
                 />
               </Box>
             )}
