@@ -228,3 +228,15 @@ it.each([
     native: { balance: { amount: '12.3456789', display: '€12.35' } },
   });
 });
+
+it.each([undefined, {}, { primary: '#9945FF', fallback: '#14F195', shadow: '#331155' }, { fallback: '#2775CA' }])(
+  'preserves supplied backend colors %j without inventing token colors',
+  colors => {
+    const data = parseSolanaBalances(response([{ ...sol, asset: { ...sol.asset, colors } }]), address, 'USD');
+    expect(data.balances[0].colors).toEqual(colors && { primary: '', ...colors });
+  }
+);
+
+it.each([{ primary: 123 }, { fallback: false }, { shadow: [] }, 'purple'])('rejects malformed backend color metadata %j', colors => {
+  expect(() => parseSolanaBalances(response([{ ...sol, asset: { ...sol.asset, colors } }]), address, 'USD')).toThrow();
+});
