@@ -1,7 +1,7 @@
 import { type SignClientTypes, type Verify } from '@walletconnect/types';
 import { type Address } from 'viem';
 
-import { type RequestData, type RequestDisplayDetails, type RequestSource } from '@/features/dapp-request/types';
+import { type RequestData, type RequestSource } from '@/features/dapp-request/types';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 
 /**
@@ -27,11 +27,6 @@ export interface WalletconnectRequestData extends RequestData {
    * The URL scheme to use for re-opening the dapp, or null.
    */
   dappScheme: string | null;
-
-  /**
-   * The display details loaded for the request.
-   */
-  displayDetails: RequestDisplayDetails | null | Record<string, never>;
 
   /**
    * Adds additional data to the request and serves as a notice that this

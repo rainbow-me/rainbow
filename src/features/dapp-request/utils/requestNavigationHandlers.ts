@@ -5,14 +5,12 @@ import {
   isHandshakeAction,
   type AppMetadata,
   type EthereumAction,
-  type PersonalSignAction,
   type RequestMessage,
   type useMobileWalletProtocolHost,
 } from '@coinbase/mobile-wallet-protocol-host';
 import { BigNumber } from '@ethersproject/bignumber';
-import { toUtf8String } from '@ethersproject/strings';
 import { noop } from 'lodash';
-import { type Address } from 'viem';
+import { toHex, type Address } from 'viem';
 
 import { hideWalletConnectToast } from '@/components/toasts/WalletConnectToast';
 import { enableActionsOnReadOnlyWallet } from '@/config/debug';
@@ -32,12 +30,10 @@ import walletTypes from '@/helpers/walletTypes';
 import { logger, RainbowError } from '@/logger';
 import Navigation, { getActiveRoute } from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
-import store from '@/redux/store';
 import { getAccountAddress, getIsReadOnlyWallet, getWalletWithAccount } from '@/state/wallets/walletsStore';
 
 import { RequestSource, type RequestData } from '../types';
-import { SEND_TRANSACTION } from './requestMethods';
-import { getRequestDisplayDetails } from './requests';
+import { isSigningMethod, SEND_TRANSACTION } from './requestMethods';
 
 // Mobile Wallet Protocol
 
@@ -61,11 +57,22 @@ const constructEthereumActionPayload = (action: EthereumAction) => {
     ];
   }
 
-  return Object.values(action.params);
+  if (action.method === 'personal_sign') {
+    const message: unknown = action.params.message;
+    if (message && typeof message === 'object' && 'type' in message && message.type === 'Buffer' && 'data' in message) {
+      const bytes: unknown = message.data;
+      if (Array.isArray(bytes) && bytes.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255)) {
+        return [toHex(Uint8Array.from(bytes)), action.params.address];
+      }
+    }
+    return [message, action.params.address];
+  }
+
+  if (action.method === 'eth_signTypedData_v4') return [action.params.address, action.params.typedDataJson];
+  return [];
 };
 
 const supportedMobileWalletProtocolActions: string[] = [
-  'eth_requestAccounts',
   'eth_sendTransaction',
   'eth_signTypedData_v4',
   'personal_sign',
@@ -153,6 +160,19 @@ export const handleMobileWalletProtocolRequest = async ({
       });
     } else if (isEthereumAction(action)) {
       logger.debug(`Processing ethereum action: ${action.method}`);
+      const previousAction = request.actions[currentIndex - 1];
+      if (action.method === 'eth_requestAccounts' && previousAction && isHandshakeAction(previousAction)) {
+        logger.debug('Approving eth_requestAccounts');
+        await approveAction(action, {
+          value: JSON.stringify({
+            chain: request.account?.chain ?? 'eth',
+            networkId: chainIdToUse,
+            address: addressToUse,
+          }),
+        });
+        return true;
+      }
+
       if (!supportedMobileWalletProtocolActions.includes(action.method)) {
         logger.error(new RainbowError(`[handleMobileWalletProtocolRequest]: Unsupported action type ${action.method}`));
         await rejectAction(action, {
@@ -179,44 +199,19 @@ export const handleMobileWalletProtocolRequest = async ({
         return true;
       }
 
-      // NOTE: This is a workaround to approve the eth_requestAccounts action if the previous action was a handshake action.
-      const previousAction = request.actions[currentIndex - 1];
-      if (previousAction && isHandshakeAction(previousAction)) {
-        logger.debug('Approving eth_requestAccounts');
-        await approveAction(action, {
-          value: JSON.stringify({
-            chain: request.account?.chain ?? 'eth',
-            networkId: chainIdToUse,
-            address: addressToUse,
-          }),
-        });
-        return true;
-      }
-
-      const nativeCurrency = store.getState().settings.nativeCurrency;
-
-      // @ts-expect-error - coinbase host protocol types are NOT correct e.g. {"data": [72, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100], "type": "Buffer"}
-      if ((action as PersonalSignAction).params.message && (action as PersonalSignAction).params.message.type === 'Buffer') {
-        // @ts-expect-error - coinbase host protocol types are NOT correct e.g. {"data": [72, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100], "type": "Buffer"}
-        const messageFromBuffer = toUtf8String(Buffer.from((action as PersonalSignAction).params.message.data, 'hex'));
-        (action as PersonalSignAction).params.message = messageFromBuffer;
-      }
-
       const payload = {
         method: action.method,
         params: constructEthereumActionPayload(action),
       };
 
-      const displayDetails = await getRequestDisplayDetails(payload, nativeCurrency, request.account?.networkId ?? ChainId.mainnet);
-      const address = (action as PersonalSignAction).params.address || request.account?.address || accountAddress;
-      const requestWithDetails: RequestData = {
+      const address = ('address' in action.params && action.params.address) || request.account?.address || accountAddress;
+      const signingRequest: RequestData = {
         dappName: session?.dappName ?? session?.dappId ?? '',
         dappUrl: session?.dappURL ?? '',
         imageUrl: session?.dappImageURL ?? '',
         address,
         chainId: request.account?.networkId ?? ChainId.mainnet,
         payload,
-        displayDetails,
       };
 
       return new Promise((resolve, reject) => {
@@ -245,7 +240,7 @@ export const handleMobileWalletProtocolRequest = async ({
         };
 
         Navigation.handleAction(Routes.CONFIRM_REQUEST, {
-          transactionDetails: requestWithDetails,
+          transactionDetails: signingRequest,
           onSuccess,
           onCancel,
           onCloseScreen: noop,
@@ -351,16 +346,9 @@ const findWalletForAddress = async (address: string) => {
   return selectedWallet;
 };
 
-export const handleDappBrowserRequest = async (request: Omit<RequestData, 'displayDetails'>): Promise<string | Error> => {
+export const handleDappBrowserRequest = async (request: RequestData): Promise<string | Error> => {
+  if (!isSigningMethod(request.payload.method)) throw new Error(`Unsupported signing method: ${request.payload.method}`);
   await findWalletForAddress(request.address);
-
-  const nativeCurrency = store.getState().settings.nativeCurrency;
-  const displayDetails = await getRequestDisplayDetails(request.payload, nativeCurrency, request.chainId);
-
-  const requestWithDetails: RequestData = {
-    ...request,
-    displayDetails,
-  };
 
   return new Promise((resolve, reject) => {
     const onSuccess = (result: string) => {
@@ -375,16 +363,11 @@ export const handleDappBrowserRequest = async (request: Omit<RequestData, 'displ
       }
     };
 
-    const onCloseScreen = (canceled: boolean) => {
-      // This function might not be necessary for the promise logic,
-      // but you can still use it for cleanup or logging if needed.
-    };
-
     Navigation.handleAction(Routes.CONFIRM_REQUEST, {
-      transactionDetails: requestWithDetails,
+      transactionDetails: request,
       onSuccess,
       onCancel,
-      onCloseScreen,
+      onCloseScreen: noop,
       chainId: request.chainId,
       address: request.address,
       source: RequestSource.BROWSER,
