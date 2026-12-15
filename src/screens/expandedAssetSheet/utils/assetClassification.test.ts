@@ -8,7 +8,8 @@ import { getAssetClassification, type AssetClassification, type AssetClassificat
 const NVDA_ICON = 'https://example.com/nvda.png';
 const ROBINHOOD_ICON = 'https://example.com/robinhood.png';
 
-const nvidia = { name: 'NVIDIA Corporation', ticker: 'NVDA', iconUrl: NVDA_ICON };
+const NVDA_DESCRIPTION = 'NVIDIA designs GPUs.\n\nIt is based in Santa Clara.';
+const nvidia = { name: 'NVIDIA Corporation', ticker: 'NVDA', iconUrl: NVDA_ICON, description: NVDA_DESCRIPTION };
 const stock: AssetClassificationInput = {
   assetClass: AssetClass.TokenizedEquity,
   issuer: { name: 'Robinhood', iconUrl: ROBINHOOD_ICON },
@@ -19,7 +20,7 @@ const stockToken = { name: 'NVIDIA • Robinhood Token', symbol: 'NVDA', chainId
 const stablecoin = (currency: string | null): AssetClassificationInput => ({
   assetClass: AssetClass.Stablecoin,
   issuer: { name: 'Circle', iconUrl: '' },
-  underlyingAsset: currency === null ? null : { name: currency, ticker: 'X', iconUrl: '' },
+  underlyingAsset: currency === null ? null : { name: currency, ticker: 'X', iconUrl: '', description: 'A currency.' },
 });
 const stablecoinToken = { name: 'USD Coin', symbol: 'USDC', chainId: ChainId.mainnet, chainLabel: 'Ethereum' };
 
@@ -166,6 +167,24 @@ describe('getAssetClassification', () => {
     ['a stablecoin with an underlying asset', stablecoin('US Dollar'), undefined],
   ])('header for %s', (_, asset, header) => {
     expect(getAssetClassification(asset, stockToken)?.header).toEqual(header);
+  });
+
+  test.each<[string, AssetClassificationInput, string | undefined]>([
+    ['a stock', stock, NVDA_DESCRIPTION],
+    [
+      'a stock with a padded description',
+      { ...stock, underlyingAsset: { ...nvidia, description: '  NVIDIA designs GPUs.\n' } },
+      'NVIDIA designs GPUs.',
+    ],
+    ['a stock with a whitespace-only description', { ...stock, underlyingAsset: { ...nvidia, description: ' \n ' } }, undefined],
+    ['a stock with an empty description', { ...stock, underlyingAsset: { ...nvidia, description: '' } }, undefined],
+    ['a stock without an underlying asset', { ...stock, underlyingAsset: null }, undefined],
+    ['a stablecoin with an underlying description', stablecoin('US Dollar'), undefined],
+  ])('company description for %s', (_, asset, companyDescription) => {
+    const result = getAssetClassification(asset, stockToken);
+
+    expect(result?.label).toBeDefined();
+    expect(result?.companyDescription).toBe(companyDescription);
   });
 
   test('no output ever shows a placeholder', () => {

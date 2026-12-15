@@ -4,7 +4,7 @@ import * as i18n from '@/languages';
 
 export type AssetClassificationInput = Pick<TokenAsset, 'assetClass'> & {
   issuer?: { name: string; iconUrl: string } | null;
-  underlyingAsset?: { name: string; ticker: string; iconUrl: string } | null;
+  underlyingAsset?: { name: string; ticker: string; iconUrl: string; description: string } | null;
 };
 
 type TokenInfo = {
@@ -32,6 +32,7 @@ export type AssetClassification = {
   infoText: InfoTextPart[] | undefined;
   /** Shown in the sheet header instead of the token's own name and icon */
   header?: { name: string; iconUrl: string | undefined };
+  companyDescription?: string;
 };
 
 const PLACEHOLDER = /%\{(\w+)\}/g;
@@ -137,6 +138,7 @@ export function getAssetClassification(
           chain: token.chainLabel,
         }),
         header: underlyingName ? { name: underlyingName, iconUrl: nonEmpty(asset.underlyingAsset?.iconUrl) } : undefined,
+        companyDescription: nonEmpty(asset.underlyingAsset?.description.trim()),
       };
     }
     case AssetClass.Stablecoin: {

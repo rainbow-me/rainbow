@@ -128,12 +128,12 @@ function truncate(text: string) {
 
     return shorterOne;
   } catch (error) {
-    logger.warn('[AboutSection]: Error truncating text', { error, text });
+    logger.warn('[Description]: Error truncating text', { error, text });
     return text;
   }
 }
 
-const Description = memo(function Description({ text }: { text: string }) {
+export const Description = memo(function Description({ text }: { text: string }) {
   const { accentColors } = useExpandedAssetSheetContext();
 
   const truncatedText = useMemo(() => truncate(text), [text]);
