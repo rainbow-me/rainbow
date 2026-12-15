@@ -9,7 +9,7 @@ import { analytics } from '@/analytics';
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
 import { PANEL_BOTTOM_OFFSET, PanelSheet } from '@/components/PanelSheet/PanelSheet';
-import { Bleed, Box, Separator, Text, useBackgroundColor, useColorMode, useForegroundColor } from '@/design-system';
+import { Bleed, Box, Separator, Text, useColorMode } from '@/design-system';
 import { type UnderlyingStock } from '@/entities/tokens';
 import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { MARKET_CARD_SKELETON_HEIGHT, MarketCardSkeleton } from '@/features/market/ui/components/MarketCard';
@@ -81,9 +81,6 @@ function PerpListing({
 }) {
   const market = useHyperliquidMarketsStore(state => state.getMarket(symbol));
   const { isDarkMode } = useColorMode();
-  const backgroundColor = useBackgroundColor('fillQuaternary');
-  const borderColor = useForegroundColor('separatorSecondary');
-  const chevronColor = useForegroundColor('labelQuaternary');
   const accent = useMemo(
     () => ({
       color: accentColor,
@@ -96,9 +93,6 @@ function PerpListing({
   return (
     <PerpMarketCard
       accent={accent}
-      backgroundColor={backgroundColor}
-      borderColor={borderColor}
-      chevronColor={chevronColor}
       market={market}
       onPress={() => {
         analytics.track(analytics.event.linkedMarketCardPressed, {

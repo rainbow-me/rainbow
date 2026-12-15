@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parsePerpMarketLinks, type GetPerpMarketsResponse } from '@/features/perps/utils/perpMarketLinks';
 
 const NVDA_ADDRESS = '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec';
-const nvidia = { name: 'NVIDIA Corporation', iconUrl: 'https://example.com/nvda.png' };
+const nvidia = { name: 'NVIDIA Corporation', ticker: 'NVDA', iconUrl: 'https://example.com/nvda.png' };
 const deployer = { dex: 'xyz', name: 'trade[XYZ]', iconUrl: 'https://example.com/xyz.png' };
 
 describe('parsePerpMarketLinks', () => {
@@ -16,7 +16,7 @@ describe('parsePerpMarketLinks', () => {
         'xyz:NVDA': {
           market: 'xyz:NVDA',
           deployer,
-          underlyingAsset: { ...nvidia, ticker: 'NVDA' },
+          underlyingAsset: nvidia,
           spotToken: { id: `${NVDA_ADDRESS}:4663`, address: NVDA_ADDRESS, chainId: 4663 },
         },
       },

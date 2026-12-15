@@ -769,7 +769,7 @@
           "what_is": "What is %{assetName}?"
         },
         "perp": {
-          "title": "Perp"
+          "title": "Trade Perps"
         },
         "token_details": {
           "title": "Token Details",
@@ -1508,7 +1508,7 @@
         "funding": "Funding"
       },
       "spot_trade": {
-        "title": "Spot Trade"
+        "title": "Trade Spot"
       },
       "history": {
         "title": "History",

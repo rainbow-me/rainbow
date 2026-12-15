@@ -1,17 +1,21 @@
 import React, { memo, useEffect } from 'react';
 
-import { globalColors, useColorMode } from '@/design-system';
+import { Box, globalColors, Text, useColorMode } from '@/design-system';
 import { getValueForColorMode } from '@/design-system/color/palettes';
 import { opacity } from '@/design-system/utils/opacity';
 import { MarketIcon } from '@/features/discover/components/markets/cards/MarketIcon';
-import { MARKET_CARD_ICON_SLOT } from '@/features/market/ui/components/MarketCard';
-import { LinkedMarketCard } from '@/features/perps/components/LinkedMarketCard';
+import { ListingFigure } from '@/features/market/ui/components/ListingFigure';
+import { MARKET_CARD_ICON_SLOT, MarketCard } from '@/features/market/ui/components/MarketCard';
+import { HyperliquidLogo } from '@/features/perps/components/HyperliquidLogo';
+import { LivePrice } from '@/features/perps/components/LivePrice';
 import { useHyperliquidMarketsStore } from '@/features/perps/stores/hyperliquidMarketsStore';
 import { usePerpAnnotationsStore } from '@/features/perps/stores/perpAnnotationsStore';
 import { type PerpMarket } from '@/features/perps/types';
-import { convertStoredPerpPriceChangeToPercent, getHyperliquidTokenId } from '@/features/perps/utils';
+import { getHyperliquidTokenId } from '@/features/perps/utils';
 import { formatPerpAssetPrice } from '@/features/perps/utils/formatPerpsAssetPrice';
 import { hasDisplayablePrice } from '@/features/perps/utils/hasDisplayablePrice';
+import { HYPERLIQUID_NAME } from '@/features/perps/utils/marketDeployers';
+import { formatNumber } from '@/helpers/strings';
 import * as i18n from '@/languages';
 import { selectMidPrice } from '@/state/liveTokens/selectors';
 
@@ -20,7 +24,7 @@ const BADGE_COLORS = {
   light: { border: opacity(globalColors.grey100, 0.07), shadowOpacity: 0.25 },
 };
 
-const formatChange = (change: string) => String(convertStoredPerpPriceChangeToPercent(change));
+const HYPERLIQUID_LOGO_SIZE = 16;
 
 type Accent = { color: string; textOnAccent: string };
 
@@ -32,11 +36,10 @@ const PerpIcon = memo(function PerpIcon({ accent, market }: { accent: Accent; ma
     <MarketIcon
       accentColor={accent.color}
       badgeBorderColor={badge.border}
-      badgePosition="top-left"
       badgeShadowColor={isDarkMode ? globalColors.grey100 : accent.color}
       badgeShadowOpacity={badge.shadowOpacity}
       badgeTextColor={accent.textOnAccent}
-      borderColor={opacity(accent.color, 0.4)}
+      borderColor={accent.color}
       fallbackText={market.baseSymbol}
       fallbackTextSize="17pt"
       iconUrl={iconUrl}
@@ -46,19 +49,16 @@ const PerpIcon = memo(function PerpIcon({ accent, market }: { accent: Accent; ma
   );
 });
 
-/** A perp market as a `LinkedMarketCard`, shared by every screen that links to a perp */
+/** A perp market's card, shared by every screen that links to a perp */
 export const PerpMarketCard = memo(function PerpMarketCard({
   accent,
-  backgroundColor,
-  borderColor,
-  chevronColor,
+  colors,
   market,
   onPress,
 }: {
   accent: Accent;
-  backgroundColor: string;
-  borderColor: string;
-  chevronColor: string;
+  /** Omitted, the card takes the neutral market card fill and border */
+  colors?: { background: string; border: string };
   market: PerpMarket;
   onPress: () => void;
 }) {
@@ -68,25 +68,40 @@ export const PerpMarketCard = memo(function PerpMarketCard({
   }, [market.symbol]);
   const name = displayName || market.baseSymbol;
   const price = market.midPrice ?? market.price;
+  const volume = formatNumber(market.volume['24h'], { useOrderSuffix: true, decimals: 1, style: '$' });
 
   return (
-    <LinkedMarketCard
+    <MarketCard
       accessibilityLabel={`${i18n.t(i18n.l.expanded_state.sections.perp.title)}, ${name}`}
-      backgroundColor={backgroundColor}
-      borderColor={borderColor}
-      chevronColor={chevronColor}
+      colors={colors}
       icon={<PerpIcon accent={accent} market={market} />}
-      name={name}
       onPress={onPress}
-      quote={
-        hasDisplayablePrice(price)
-          ? {
-              tokenId: getHyperliquidTokenId(market.symbol),
-              price: { fallback: formatPerpAssetPrice(price), format: formatPerpAssetPrice, selector: selectMidPrice },
-              change: { fallback: formatChange(market.priceChange['24h']), format: formatChange },
-            }
-          : undefined
-      }
-    />
+    >
+      <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={8}>
+        <Text color="label" numberOfLines={1} size="17pt" style={{ flexShrink: 1 }} weight="bold">
+          {name}
+        </Text>
+        {hasDisplayablePrice(price) && (
+          <LivePrice
+            fallback={formatPerpAssetPrice(price)}
+            format={formatPerpAssetPrice}
+            selector={selectMidPrice}
+            tokenId={getHyperliquidTokenId(market.symbol)}
+          />
+        )}
+      </Box>
+      <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={8}>
+        <Box flexDirection="row" alignItems="center" flexShrink={1} gap={4}>
+          <HyperliquidLogo size={HYPERLIQUID_LOGO_SIZE} />
+          <Text color="labelSecondary" numberOfLines={1} size="13pt" style={{ flexShrink: 1 }} weight="bold">
+            {HYPERLIQUID_NAME}
+          </Text>
+        </Box>
+        {/* Keeps the volume and its K/M/B suffix whole; "Hyperliquid" truncates first on narrow screens */}
+        <Box flexShrink={0}>
+          <ListingFigure label={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.volume_24h)} value={volume} />
+        </Box>
+      </Box>
+    </MarketCard>
   );
 });
