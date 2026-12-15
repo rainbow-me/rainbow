@@ -77,20 +77,9 @@ const TopRow = ({ item, name, selected }) => {
   );
 };
 
-export const SendCoinRow = ({
-  children,
-  disablePressAnimation,
-  item,
-  native,
-  onPress,
-  rowHeight,
-  selected,
-  showNativeValue,
-  testID,
-  ...props
-}) => {
+export const SendCoinRow = ({ children, disablePressAnimation, item, onPress, rowHeight, selected, showNativeValue, testID, ...props }) => {
   const theme = useTheme();
-  const fiatValue = native?.balance?.display;
+  const fiatValue = item?.native?.balance?.display;
   const chopCents = fiatValue && fiatValue.split('.')[0].replace(/\D/g, '') > 100;
   // TODO i18n: relying on dots and commas for currency separator does not
   // scale to other locales than US-en.
