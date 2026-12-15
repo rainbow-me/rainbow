@@ -8,7 +8,7 @@ import { SheetSeparator } from '@/screens/expandedAssetSheet/components/shared/S
 
 import { SectionId, useExpandedAssetSheetContext } from '../../context/ExpandedAssetSheetContext';
 import { CollapsibleSection, LAYOUT_ANIMATION } from '../shared/CollapsibleSection';
-import { Description } from './DetailsSection';
+import { Description } from '../shared/Description';
 
 const ENTERING = FadeIn.duration(160);
 
