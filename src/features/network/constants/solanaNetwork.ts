@@ -1,5 +1,4 @@
-import { address } from '@solana/addresses';
-
+import { NATIVE_SOL_ADDRESS, WRAPPED_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { SOLANA_NETWORK_COLOR } from '@/features/solana/constants/networkAssets';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 
@@ -24,7 +23,7 @@ export const SOLANA_NETWORK: BackendNetwork<typeof SOLANA_CHAIN_ID> = {
   defaultRPC: undefined,
   gasUnits: undefined,
   nativeAsset: {
-    address: address('So11111111111111111111111111111111111111111'),
+    address: NATIVE_SOL_ADDRESS,
     name: 'Solana',
     symbol: 'SOL',
     decimals: 9,
@@ -32,7 +31,7 @@ export const SOLANA_NETWORK: BackendNetwork<typeof SOLANA_CHAIN_ID> = {
     colors: { primary: '#9945FF', fallback: '#9945FF', shadow: '#25E6B2' },
   },
   nativeWrappedAsset: {
-    address: address('So11111111111111111111111111111111111111112'),
+    address: WRAPPED_SOL_ADDRESS,
     name: 'Wrapped SOL',
     symbol: 'WSOL',
     decimals: 9,
