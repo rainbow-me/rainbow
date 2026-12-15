@@ -223,7 +223,7 @@ export class SendAssetList extends React.Component {
 
   balancesRenderLastItem = item => (
     <Fragment>
-      <SendCoinRow {...item} onPress={() => this.props.onSelectAsset(item)} rowHeight={rowHeight} testID="send-asset" />
+      <SendCoinRow {...item} item={item} onPress={() => this.props.onSelectAsset(item)} rowHeight={rowHeight} testID="send-asset" />
       <SendAssetListDivider />
     </Fragment>
   );
