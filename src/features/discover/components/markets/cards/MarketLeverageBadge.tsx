@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -41,7 +41,9 @@ export const MarketLeverageBadge = memo(function MarketLeverageBadge({
       paddingVertical={{ custom: 5 }}
       style={StyleSheet.flatten([styles.shadow, { shadowColor, shadowOpacity }, style])}
     >
-      <LinearGradient colors={HIGHLIGHT_COLORS} pointerEvents="none" style={styles.highlight} />
+      <View pointerEvents="none" style={styles.highlightClip}>
+        <LinearGradient colors={HIGHLIGHT_COLORS} style={styles.highlight} />
+      </View>
       <Text
         align="center"
         color={{ custom: textColor }}
@@ -61,15 +63,12 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0.5, height: 0.5 },
     textShadowRadius: 0,
   },
-  highlight: {
-    borderTopLeftRadius: BORDER_RADIUS,
-    borderTopRightRadius: BORDER_RADIUS,
-    height: 8,
-    left: 0,
+  highlight: { height: 8 },
+  highlightClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderCurve: 'continuous',
+    borderRadius: BORDER_RADIUS,
     overflow: 'hidden',
-    position: 'absolute',
-    right: 0,
-    top: 0,
   },
   lightTextShadow: {
     textShadowColor: opacity(globalColors.grey100, 0.3),

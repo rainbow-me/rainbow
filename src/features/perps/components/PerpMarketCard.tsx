@@ -36,7 +36,6 @@ const PerpIcon = memo(function PerpIcon({ accent, market }: { accent: Accent; ma
     <MarketIcon
       accentColor={accent.color}
       badgeBorderColor={badge.border}
-      badgePosition="top-right"
       badgeShadowColor={isDarkMode ? globalColors.grey100 : accent.color}
       badgeShadowOpacity={badge.shadowOpacity}
       badgeTextColor={accent.textOnAccent}
