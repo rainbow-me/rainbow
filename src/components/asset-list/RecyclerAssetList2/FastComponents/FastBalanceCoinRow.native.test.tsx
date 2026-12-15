@@ -5,6 +5,7 @@ import { type ReactNativeType } from 'react-native/types_generated/Libraries/Ren
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { type ParsedAddressAsset } from '@/entities/tokens';
+import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { type SolanaBalance } from '@/features/solana/core/balances';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 
@@ -58,7 +59,7 @@ const extendedState = {
   pinnedCoins: {},
   isCoinListEdited: false,
 } as unknown as ExtendedState;
-const solId = `So11111111111111111111111111111111111111111_${SOLANA_CHAIN_ID}` as SolanaBalance['uniqueId'];
+const solId = `${NATIVE_SOL_ADDRESS}_${SOLANA_CHAIN_ID}` as SolanaBalance['uniqueId'];
 const sol: SolanaBalance = {
   assetId: solId,
   uniqueId: solId,
