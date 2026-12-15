@@ -1,6 +1,5 @@
 import { type TransactionRequest } from '@ethersproject/abstract-provider';
 import { type Signer } from '@ethersproject/abstract-signer';
-import { arrayify } from '@ethersproject/bytes';
 import { type Provider, type StaticJsonRpcProvider } from '@ethersproject/providers';
 import { type Transaction } from '@ethersproject/transactions';
 import { Wallet } from '@ethersproject/wallet';
@@ -17,6 +16,7 @@ import type { LedgerSigner } from '@/features/hardware-wallet/utils/LedgerSigner
 import * as kc from '@/features/local-auth/keychain';
 import { oldSeedPhraseMigratedKey, seedPhraseKey } from '@/features/local-auth/keychainConstants';
 import * as keychain from '@/features/local-auth/legacyKeychain';
+import { getPersonalSignPayload } from '@/features/wallet/core/personalMessage';
 import {
   type EthereumWallet,
   type EthereumWalletFromSeed,
@@ -45,7 +45,7 @@ import {
   type RainbowAccount,
   type RainbowWallet,
 } from '@/features/wallet/types';
-import { addHexPrefix, isHexString } from '@/handlers/web3';
+import { addHexPrefix } from '@/handlers/web3';
 import { WrappedAlert as Alert } from '@/helpers/alert';
 import { createSignature } from '@/helpers/signingWallet';
 import walletTypes, { EthereumWalletType } from '@/helpers/walletTypes';
@@ -272,9 +272,7 @@ export const signPersonalMessage = async (
     }
     try {
       if (!wallet) return null;
-      const result = await wallet.signMessage(
-        typeof message === 'string' && isHexString(addHexPrefix(message)) ? arrayify(addHexPrefix(message)) : message
-      );
+      const result = await wallet.signMessage(getPersonalSignPayload(message));
       return { result };
     } catch (error) {
       if (isHardwareWallet) {

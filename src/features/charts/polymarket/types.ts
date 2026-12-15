@@ -14,14 +14,14 @@ export enum EntranceAnimation {
 // ============ Interval Types ================================================= //
 
 /**
- * Time intervals supported by the Polymarket CLOB API.
- * These map directly to the `interval` query parameter.
+ * Time range requested from the Polymarket Data API. The chart passes these
+ * values directly as `interval`: `1m` means one month and `max` spans the market's lifetime.
  */
 export type PolymarketInterval = '1h' | '6h' | '1d' | '1w' | '1m' | 'max';
 
 /**
- * Fidelity (resolution in minutes) for each interval.
- * Higher fidelity = more data points.
+ * Default bucket width in minutes for each chart interval.
+ * Max uses daily buckets unless the event's age calls for a finer resolution.
  */
 export const FIDELITY_MAP: Readonly<Record<PolymarketInterval, number>> = {
   '1h': 1,
@@ -29,7 +29,6 @@ export const FIDELITY_MAP: Readonly<Record<PolymarketInterval, number>> = {
   '1d': 15,
   '1w': 60,
   '1m': 240,
-  // Use daily buckets for max to unlock the full history (fidelity is minutes)
   'max': 1440,
 };
 
@@ -45,17 +44,12 @@ export const INTERVAL_LABELS: Readonly<Record<PolymarketInterval, string>> = {
 
 // ============ API Response Types ============================================= //
 
-/** A single price point from the CLOB prices-history endpoint. */
+/** A single observation from the Data API's price history for an outcome token. */
 export type PricePoint = {
-  /** Unix timestamp in seconds */
-  t: number;
-  /** Price/probability (0.00 to 1.00) */
-  p: number;
-};
-
-/** Response from the CLOB prices-history endpoint. */
-export type ClobPriceHistoryResponse = {
-  history: PricePoint[];
+  /** Outcome price as a probability from 0 to 1. */
+  price: number;
+  /** Unix timestamp in seconds. */
+  timestamp: number;
 };
 
 // ============ Chart Data Types =============================================== //

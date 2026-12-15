@@ -198,14 +198,7 @@ export class SendAssetList extends React.Component {
     ));
 
   balancesRenderItem = item => (
-    <SendCoinRow
-      {...item}
-      item={item}
-      key={item.uniqueId}
-      onPress={() => this.props.onSelectAsset(item)}
-      rowHeight={rowHeight}
-      testID="send-asset"
-    />
+    <SendCoinRow item={item} key={item.uniqueId} onPress={() => this.props.onSelectAsset(item)} rowHeight={rowHeight} testID="send-asset" />
   );
 
   mapShitcoins = shitcoins =>
@@ -217,13 +210,12 @@ export class SendAssetList extends React.Component {
         testID="send-shitcoin"
         top={0}
         item={token}
-        {...token}
       />
     ));
 
   balancesRenderLastItem = item => (
     <Fragment>
-      <SendCoinRow {...item} onPress={() => this.props.onSelectAsset(item)} rowHeight={rowHeight} testID="send-asset" />
+      <SendCoinRow item={item} onPress={() => this.props.onSelectAsset(item)} rowHeight={rowHeight} testID="send-asset" />
       <SendAssetListDivider />
     </Fragment>
   );

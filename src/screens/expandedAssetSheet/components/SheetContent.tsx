@@ -14,6 +14,7 @@ import {
   HistorySection,
   MarketStatsSection,
 } from './sections';
+import { CompanyDescriptionSection } from './sections/CompanyDescriptionSection';
 import { NameAndLogoSection } from './sections/NameAndLogoSection';
 import { PerpSection } from './sections/PerpSection';
 import { TokenDetailsSection } from './sections/TokenDetailsSection';
@@ -43,8 +44,8 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
               <BalanceSection />
               <ClaimSection />
               <TokenDetailsSection />
+              <CompanyDescriptionSection />
               <AboutSection placement={AboutPlacement.AFTER_CLAIM} />
-              {/* Same slot whether or not the wallet holds the token: right after the token's own details, above market stats */}
               <PerpSection />
               <MarketStatsSection />
               <TopHoldersSection />

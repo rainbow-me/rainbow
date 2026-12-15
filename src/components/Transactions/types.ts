@@ -1,6 +1,6 @@
 import { type TextColor } from '@/design-system/color/palettes';
 
-export type EventType = 'send' | 'receive' | 'approve' | 'revoke' | 'failed' | 'insufficientBalance' | 'MALICIOUS' | 'WARNING';
+export type EventType = 'send' | 'receive' | 'approve' | 'revoke' | 'failed' | 'insufficientBalance';
 
 export type EventInfo = {
   amountPrefix: string;

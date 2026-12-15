@@ -1,8 +1,22 @@
 # https://metadata.p.rainbow.me/v1/graph
 
-query getContractFunction($chainID: Int!, $hex: String!) {
-  contractFunction(chainID: $chainID, hex: $hex) {
-    text
+query signingToken($address: String!, $chainId: Int!) {
+  token(address: $address, chainID: $chainId) {
+    symbol
+    decimals
+    iconUrl
+  }
+}
+
+query signingContractDetails($chainID: Int!, $address: String!, $selector: String!, $hasSelector: Boolean!) {
+  contract(chainID: $chainID, address: $address) {
+    name
+    typeLabel
+    sourceCodeVerified
+    created
+  }
+  contractFunction(chainID: $chainID, address: $address, hex: $selector) @include(if: $hasSelector) {
+    humanText
   }
 }
 
@@ -203,41 +217,6 @@ query simulateTransactions($chainId: Int!, $transactions: [Transaction!], $domai
   }
 }
 
-query simulateMessage($address: String!, $chainId: Int!, $message: Message!, $domain: String!) {
-  simulateMessage(address: $address, chainID: $chainId, message: $message, domain: $domain) {
-    error {
-      ...simulationError
-    }
-    scanning {
-      result
-      description
-    }
-    simulation {
-      in {
-        ...change
-      }
-      out {
-        ...change
-      }
-      approvals {
-        asset {
-          ...transactionSimulationAsset
-        }
-        spender {
-          ...target
-        }
-        quantityAllowed
-        quantityAtRisk
-      }
-      meta {
-        to {
-          ...target
-        }
-      }
-    }
-  }
-}
-
 fragment TokenAllTimeFragment on TokenAllTime {
   highDate
   highValue
@@ -343,6 +322,7 @@ query tokenMetadata($address: String!, $chainId: Int!, $currency: String) {
         name
         ticker
         iconUrl
+        description
       }
     }
     circulatingSupply
