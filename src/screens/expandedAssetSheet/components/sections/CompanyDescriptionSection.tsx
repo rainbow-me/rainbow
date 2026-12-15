@@ -7,10 +7,10 @@ import * as i18n from '@/languages';
 import { SheetSeparator } from '@/screens/expandedAssetSheet/components/shared/Separator';
 
 import { SectionId, useExpandedAssetSheetContext } from '../../context/ExpandedAssetSheetContext';
-import { CollapsibleSection } from '../shared/CollapsibleSection';
+import { CollapsibleSection, LAYOUT_ANIMATION } from '../shared/CollapsibleSection';
 import { Description } from './DetailsSection';
 
-const LAYOUT_ANIMATION = FadeIn.duration(160);
+const ENTERING = FadeIn.duration(160);
 
 export const CompanyDescriptionSection = memo(function CompanyDescriptionSection() {
   const { assetClassification } = useExpandedAssetSheetContext();
@@ -19,7 +19,7 @@ export const CompanyDescriptionSection = memo(function CompanyDescriptionSection
   if (!description) return null;
 
   return (
-    <Box as={Animated.View} layout={LAYOUT_ANIMATION} gap={28}>
+    <Box as={Animated.View} entering={ENTERING} layout={LAYOUT_ANIMATION} gap={28}>
       <CollapsibleSection
         // Remounts on a new description so its expanded state doesn't carry over
         content={<Description key={description} text={description} />}
