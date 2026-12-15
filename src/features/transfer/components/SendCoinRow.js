@@ -104,6 +104,8 @@ export const SendCoinRow = ({ children, disablePressAnimation, item, onPress, ro
         {...item}
         {...props}
         mainnetAddress={item?.mainnet_address}
+        // The last list row passes its asset spread into props without `item`
+        name={item?.underlyingStock?.name ?? props.name ?? item?.name}
         icon={item?.underlyingStock?.iconUrl ?? item?.icon_url}
         colors={item?.colors}
         bottomRowRender={BottomRow}
