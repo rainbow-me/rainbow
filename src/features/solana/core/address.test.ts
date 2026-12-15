@@ -1,6 +1,8 @@
 import { type Address } from '@solana/addresses';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
+import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
+
 import { assertIsSolanaAddress, base58Decode, base58Encode, isSolanaAddress, SOLANA_ADDRESS_BYTE_LENGTH } from './address';
 
 /**
@@ -10,14 +12,13 @@ import { assertIsSolanaAddress, base58Decode, base58Encode, isSolanaAddress, SOL
  */
 const SOLANA_ACCOUNT = '7nYabs9dUhvxYwdTnrWVBL9MYviKSfrEbdWCUbcarwQj';
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-const NATIVE_SOL_REFERENCE = 'So11111111111111111111111111111111111111111';
 const SOLANA_CAIP2_REFERENCE = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 
 describe('base58Decode', () => {
   it('decodes Rainbow-documented Solana addresses to 32 bytes', () => {
     expect(base58Decode(SOLANA_ACCOUNT)).toHaveLength(SOLANA_ADDRESS_BYTE_LENGTH);
     expect(base58Decode(USDC_MINT)).toHaveLength(SOLANA_ADDRESS_BYTE_LENGTH);
-    expect(base58Decode(NATIVE_SOL_REFERENCE)).toHaveLength(SOLANA_ADDRESS_BYTE_LENGTH);
+    expect(base58Decode(NATIVE_SOL_ADDRESS)).toHaveLength(SOLANA_ADDRESS_BYTE_LENGTH);
   });
 
   it('decodes a leading 1 to a leading zero byte', () => {
@@ -49,7 +50,7 @@ describe('base58Encode', () => {
   const SYSTEM_PROGRAM = '1'.repeat(32);
 
   it('round-trips Rainbow-documented Solana addresses', () => {
-    for (const address of [SOLANA_ACCOUNT, USDC_MINT, NATIVE_SOL_REFERENCE]) {
+    for (const address of [SOLANA_ACCOUNT, USDC_MINT, NATIVE_SOL_ADDRESS]) {
       expect(base58Encode(base58Decode(address) as Uint8Array)).toBe(address);
     }
   });
@@ -145,14 +146,14 @@ describe('isSolanaAddress', () => {
    */
   it('rejects a homoglyph-prefixed address that a skipping decoder would accept', () => {
     const cyrillicA = 'А';
-    const forged = `${cyrillicA}${NATIVE_SOL_REFERENCE}`;
+    const forged = `${cyrillicA}${NATIVE_SOL_ADDRESS}`;
     expect(forged).toHaveLength(44);
     expect(isSolanaAddress(forged)).toBe(false);
     expect(base58Decode(forged)).toBeNull();
   });
 
   it('rejects a zero-width space and an emoji inside an otherwise valid address', () => {
-    expect(base58Decode(`​${NATIVE_SOL_REFERENCE}`)).toBeNull();
+    expect(base58Decode(`​${NATIVE_SOL_ADDRESS}`)).toBeNull();
     expect(base58Decode(`${SOLANA_ACCOUNT.slice(0, 20)}\u{1f600}${SOLANA_ACCOUNT.slice(20)}`)).toBeNull();
   });
 });
