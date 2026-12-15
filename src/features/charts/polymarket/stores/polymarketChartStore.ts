@@ -9,7 +9,7 @@ import { isDrawMarket } from '@/features/polymarket/utils/sports';
 import { time } from '@/framework/core/utils/time';
 import { type ResponseByTheme } from '@/theme/types';
 
-import { fetchPriceHistory } from '../api/clobClient';
+import { fetchPriceHistory } from '../api/dataClient';
 import { fetchGammaEvent } from '../api/gammaClient';
 import {
   FIDELITY_MAP,
@@ -105,8 +105,8 @@ async function buildChartData(
   const { colors, labels, markets, tokenIds } = inputs;
   if (!tokenIds.length) return { interval, series: EMPTY_SERIES };
 
-  const resolvedFidelity = resolveFidelity(interval, fidelity, markets);
-  const histories = await Promise.all(tokenIds.map(id => fetchPriceHistory(abortController, interval, id, resolvedFidelity)));
+  const bucketSeconds = resolveFidelity(interval, fidelity, markets) * 60;
+  const histories = await Promise.all(tokenIds.map(id => fetchPriceHistory(id, interval, bucketSeconds, abortController)));
   const series = buildSeries(tokenIds, labels, histories, colors);
 
   return { interval, series };
@@ -115,7 +115,7 @@ async function buildChartData(
 function buildSeries(
   tokenIds: string[],
   labels: string[],
-  histories: (PricePoint[] | null)[],
+  histories: PricePoint[][],
   colors: ResponseByTheme<string>[] | null
 ): OutcomeSeries[] {
   const useYesNoColors = hasYesAndNo(labels);
@@ -123,7 +123,7 @@ function buildSeries(
 
   for (let i = 0; i < tokenIds.length; i++) {
     const history = histories[i];
-    if (!history?.length) continue;
+    if (!history.length) continue;
 
     const { prices, timestamps } = buildSeriesArrays(history);
     series.push({
@@ -225,16 +225,10 @@ function buildSeriesArrays(history: PricePoint[]): { prices: Float32Array; times
   const len = history.length;
   const prices = new Float32Array(len);
   const timestamps = new Uint32Array(len);
-  if (!len) return { prices, timestamps };
-
-  const firstTimestamp = history[0].t;
-  const lastTimestamp = history[len - 1].t;
-  const isAscending = firstTimestamp <= lastTimestamp;
 
   for (let i = 0; i < len; i++) {
-    const point = isAscending ? history[i] : history[len - 1 - i];
-    prices[i] = point.p;
-    timestamps[i] = point.t;
+    prices[i] = history[i].price;
+    timestamps[i] = history[i].timestamp;
   }
   return { prices, timestamps };
 }
