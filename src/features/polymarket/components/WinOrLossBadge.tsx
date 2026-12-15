@@ -4,7 +4,6 @@ import { Box, Text, useColorMode, useForegroundColor } from '@/design-system';
 import { type TextSize } from '@/design-system/typography/typeHierarchy';
 import { opacity } from '@/design-system/utils/opacity';
 import { InnerShadow } from '@/features/polymarket/components/InnerShadow';
-import { type PolymarketPosition } from '@/features/polymarket/types';
 import * as i18n from '@/languages';
 
 export const WinOrLossBadge = memo(function WinOrLossBadge({
@@ -12,21 +11,17 @@ export const WinOrLossBadge = memo(function WinOrLossBadge({
   fontSize = '15pt',
   height = 26,
   paddingHorizontal = 8,
-  position,
+  isWin,
 }: {
   borderWidth?: number;
   fontSize?: TextSize;
   height: number;
   paddingHorizontal?: number;
-  position: PolymarketPosition;
+  isWin: boolean;
 }) {
   const { isDarkMode } = useColorMode();
   const green = useForegroundColor('green');
   const red = useForegroundColor('red');
-
-  const isWin = useMemo(() => {
-    return position.redeemable && position.size === position.currentValue;
-  }, [position.redeemable, position.size, position.currentValue]);
 
   const backgroundColor = useMemo(() => {
     const wonGreen = isDarkMode ? '#1F9E39' : green;

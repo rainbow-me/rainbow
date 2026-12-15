@@ -44,13 +44,6 @@ export const usePolymarketPositions = createDerivedStore<PolymarketPositions>(
 // ============ Position Ordering ============================================== //
 
 function comparePositions(a: PolymarketPosition, b: PolymarketPosition): number {
-  const priorityDiff = getPositionSortPriority(a) - getPositionSortPriority(b);
-  if (priorityDiff !== 0) return priorityDiff;
+  if (a.redeemable !== b.redeemable) return a.redeemable ? 1 : -1;
   return b.currentValue - a.currentValue;
-}
-
-function getPositionSortPriority(position: PolymarketPosition): number {
-  if (!position.redeemable) return 0;
-  if (position.size === position.currentValue) return 1;
-  return 2;
 }
