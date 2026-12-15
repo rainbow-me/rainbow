@@ -14,6 +14,7 @@ import {
   HistorySection,
   MarketStatsSection,
 } from './sections';
+import { CompanyDescriptionSection } from './sections/CompanyDescriptionSection';
 import { NameAndLogoSection } from './sections/NameAndLogoSection';
 import { PerpSection } from './sections/PerpSection';
 import { TokenDetailsSection } from './sections/TokenDetailsSection';
@@ -43,7 +44,9 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
               <BalanceSection />
               <ClaimSection />
               <TokenDetailsSection />
+              <CompanyDescriptionSection />
               <AboutSection placement={AboutPlacement.AFTER_CLAIM} />
+              <PerpSection />
               <MarketStatsSection />
               <TopHoldersSection />
               {/* BACKLOGGED */}
@@ -51,7 +54,6 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
               <CollapsibleSection content={<BridgeSection />} icon="􁾫" id={SectionId.BRIDGE} primaryText="Bridge" secondaryText={'to'} />
             )} */}
               <HistorySection />
-              <PerpSection />
               <AboutSection placement={AboutPlacement.AFTER_HISTORY} />
               <DetailsSection />
             </Box>

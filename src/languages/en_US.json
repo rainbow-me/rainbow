@@ -781,6 +781,9 @@
           "blockchain": "Blockchain",
           "about_asset_type": "About %{assetType}"
         },
+        "company_description": {
+          "title": "Company Description"
+        },
         "details": {
           "title": "Details",
           "what_is": "What is %{assetName}?"
