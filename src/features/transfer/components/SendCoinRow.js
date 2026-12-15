@@ -86,8 +86,6 @@ export const SendCoinRow = ({ children, disablePressAnimation, item, onPress, ro
   const fiatValueFormatted = !!fiatValue && chopCents ? fiatValue.replace(/\.\d+/, '') : fiatValue;
 
   const Wrapper = disablePressAnimation ? TouchableWithoutFeedback : ButtonPressAnimation;
-  // The last list row passes its asset spread into props without `item`
-  const underlyingStock = item?.underlyingStock ?? props.underlyingStock;
 
   const isL2 = useMemo(() => isL2Chain({ chainId: item?.chainId }), [item?.chainId]);
 
@@ -106,8 +104,8 @@ export const SendCoinRow = ({ children, disablePressAnimation, item, onPress, ro
         {...item}
         {...props}
         mainnetAddress={item?.mainnet_address}
-        name={underlyingStock?.name ?? props.name ?? item?.name}
-        icon={underlyingStock?.iconUrl ?? item?.icon_url}
+        name={item?.underlyingStock?.name ?? item?.name}
+        icon={item?.underlyingStock?.iconUrl ?? item?.icon_url}
         colors={item?.colors}
         bottomRowRender={BottomRow}
         containerStyles={selected ? containerSelectedStyles : containerStyles}
