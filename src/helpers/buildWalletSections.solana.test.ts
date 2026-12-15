@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { type ParsedSearchAsset, type SolanaAssetId } from '@/__swaps__/types/assets';
 import { CellType, type CellTypes } from '@/components/asset-list/RecyclerAssetList2/core/ViewTypes';
+import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 
 import { buildBriefWalletSectionsSelector, type WalletSectionsState } from './buildWalletSections';
 
@@ -11,7 +12,7 @@ vi.mock('./assets', async importOriginal => ({
   ...(await importOriginal<typeof import('./assets')>()),
   buildBriefUniqueTokenList: () => [],
 }));
-const solId = 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId;
+const solId = `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId;
 const bonkId = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263_1399811149' as SolanaAssetId;
 const unknownId = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149' as SolanaAssetId;
 const sol = { uniqueId: solId, native: { balance: { amount: '20', display: '' } } };
