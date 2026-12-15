@@ -1,4 +1,4 @@
-import React, { memo, useCallback } from 'react';
+import React, { memo, useCallback, useMemo } from 'react';
 
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -32,15 +32,12 @@ const PerpCard = memo(function PerpCard({ market }: { market: PerpMarket }) {
     navigateToPerpDetailScreen(market.symbol);
   }, [basicAsset.address, basicAsset.chainId, basicAsset.symbol, market.symbol]);
 
-  return (
-    <PerpMarketCard
-      accent={accentColors}
-      backgroundColor={accentColors.surfaceSecondary}
-      borderColor={accentColors.borderSecondary}
-      market={market}
-      onPress={onPress}
-    />
+  const colors = useMemo(
+    () => ({ background: accentColors.surfaceSecondary, border: accentColors.borderSecondary }),
+    [accentColors.borderSecondary, accentColors.surfaceSecondary]
   );
+
+  return <PerpMarketCard accent={accentColors} colors={colors} market={market} onPress={onPress} />;
 });
 
 /** The perp market the token metadata links the token to, when the app lists it */

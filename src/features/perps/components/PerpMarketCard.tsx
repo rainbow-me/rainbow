@@ -71,14 +71,13 @@ function LivePrice({ fallback, symbol }: { fallback: string; symbol: string }) {
 /** A perp market's card, shared by every screen that links to a perp */
 export const PerpMarketCard = memo(function PerpMarketCard({
   accent,
-  backgroundColor,
-  borderColor,
+  colors,
   market,
   onPress,
 }: {
   accent: Accent;
-  backgroundColor: string;
-  borderColor: string;
+  /** Omitted, the card takes the neutral market card fill and border */
+  colors?: { background: string; border: string };
   market: PerpMarket;
   onPress: () => void;
 }) {
@@ -93,7 +92,7 @@ export const PerpMarketCard = memo(function PerpMarketCard({
   return (
     <MarketCard
       accessibilityLabel={`${i18n.t(i18n.l.expanded_state.sections.perp.title)}, ${name}`}
-      colors={{ background: backgroundColor, border: borderColor }}
+      colors={colors}
       icon={<PerpIcon accent={accent} market={market} />}
       onPress={onPress}
     >
@@ -110,7 +109,10 @@ export const PerpMarketCard = memo(function PerpMarketCard({
             {HYPERLIQUID_NAME}
           </Text>
         </Box>
-        <ListingFigure label={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.volume_24h)} value={volume} />
+        {/* Keeps the volume and its K/M/B suffix whole; "Hyperliquid" truncates first on narrow screens */}
+        <Box flexShrink={0}>
+          <ListingFigure label={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.volume_24h)} value={volume} />
+        </Box>
       </Box>
     </MarketCard>
   );

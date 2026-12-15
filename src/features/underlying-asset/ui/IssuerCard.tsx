@@ -10,10 +10,14 @@ import * as i18n from '@/languages';
 
 import { formatIssuerFigures } from '../core/marketFigures';
 import { type IssuerListing } from '../data/underlyingAssetStore';
-import { LISTING_ICON_SIZE, ListingFigureSeparator } from './ListingCard';
 import { openIssuerToken, type ViewedListing } from './openIssuerToken';
 
+const LISTING_ICON_SIZE = 40;
 const ISSUER_ICON_RADIUS = 10;
+
+function ListingFigureSeparator() {
+  return <Box background="fillSecondary" borderRadius={1} height={{ custom: 10 }} width={{ custom: 1 }} />;
+}
 
 function IssuerIcon({ iconUrl, name }: { iconUrl: string; name: string }) {
   const [failed, setFailed] = useState(false);
