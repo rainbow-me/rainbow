@@ -2,6 +2,7 @@ import { type createBaseStore } from '@storesjs/stores';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type ParsedSearchAsset } from '@/__swaps__/types/assets';
+import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { useSolanaBalancesAddress, useSolanaBalancesStore } from '@/features/solana/data/solanaBalancesStore';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
@@ -88,7 +89,7 @@ const evmAssets = (amount: number) => {
   const asset = { uniqueId, native: { balance: { amount: String(amount) } } } as ParsedSearchAsset;
   return new Map(amount ? [[uniqueId, asset]] : []);
 };
-const SOL_ID = 'So11111111111111111111111111111111111111111_1399811149';
+const SOL_ID = `${NATIVE_SOL_ADDRESS}_1399811149`;
 const SPL_ID = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263_1399811149';
 const balanceData = (value: string) => ({
   balances: new Map<string, { uniqueId: string; native: { balance: { amount?: string; display: string } } }>([

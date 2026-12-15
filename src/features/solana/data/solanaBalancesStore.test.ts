@@ -3,6 +3,7 @@ import { type createBaseStore } from '@storesjs/stores';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
+import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { type SolanaBalance, type SolanaBalances } from '@/features/solana/core/balances';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { solanaAccountId, useAccountMetadataStore } from '@/features/wallet/data/stores/accountMetadataStore';
@@ -62,7 +63,7 @@ const wallet: RainbowWallet = {
 const flags = useIsSolanaEnabled as unknown as ReturnType<typeof createBaseStore<boolean>>;
 const holding: SolanaBalance = {
   assetId: 'sol',
-  uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
+  uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
   decimals: 9,
   balance: { amount: '0.0125', display: '' },
   native: { balance: { amount: '1.25', display: '' } },
@@ -173,7 +174,7 @@ describe('isolated Solana balances lifecycle', () => {
       ? [
           {
             assetId: 'sol',
-            uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
+            uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
             decimals: 9,
             balance: { amount: '1', display: '' },
             native: { balance: { amount: '100', display: '' } },
@@ -278,7 +279,7 @@ describe('isolated Solana balances lifecycle', () => {
     });
     const balance: SolanaBalance = {
       assetId: 'sol',
-      uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
+      uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
       name: 'Solana',
       symbol: 'SOL',
       decimals: 9,
@@ -355,7 +356,7 @@ it('isolates rows and updates list placement only for IDs or values', async () =
   await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
   const sol: SolanaBalance = {
     assetId: 'sol',
-    uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
+    uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
     name: 'Solana',
     symbol: 'SOL',
     decimals: 9,
@@ -441,7 +442,7 @@ describe('Solana balance persistence', () => {
   it('restores indexed balances and list placement offline even after query-cache expiry, then refreshes them', async () => {
     const balance: SolanaBalance = {
       assetId: 'sol',
-      uniqueId: 'So11111111111111111111111111111111111111111_1399811149' as SolanaAssetId,
+      uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
       name: 'Solana',
       symbol: 'SOL',
       decimals: 9,

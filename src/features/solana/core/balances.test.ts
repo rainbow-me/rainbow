@@ -1,6 +1,7 @@
 import { address as solanaAddress } from '@solana/addresses';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { NATIVE_SOL_ADDRESS, WRAPPED_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { logger } from '@/logger';
 
 import { parseSolanaBalances, solanaBalanceAccountId } from './balances';
@@ -16,7 +17,7 @@ const sol = {
   quantity: '3676013',
   value: '0',
   asset: {
-    assetId: `${chain}/native:So11111111111111111111111111111111111111111`,
+    assetId: `${chain}/native:${NATIVE_SOL_ADDRESS}`,
     chainId: chain,
     decimals: 9,
   },
@@ -199,12 +200,12 @@ describe('balances v2 boundary', () => {
 });
 
 it('creates case-sensitive assetReference_chainId IDs while retaining native and wrapped SOL as different assets', () => {
-  const wrapped = { ...sol, asset: { ...sol.asset, assetId: `${chain}/token:So11111111111111111111111111111111111111112`, decimals: 9 } };
+  const wrapped = { ...sol, asset: { ...sol.asset, assetId: `${chain}/token:${WRAPPED_SOL_ADDRESS}`, decimals: 9 } };
   const result = parseSolanaBalances(response([sol, usdc, wrapped]), address, 'USD');
   const ids = result.balances.map(balance => balance.uniqueId);
-  expect(ids).toContain('So11111111111111111111111111111111111111111_1399811149');
+  expect(ids).toContain(`${NATIVE_SOL_ADDRESS}_1399811149`);
   expect(ids).toContain('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149');
-  expect(ids).toContain('So11111111111111111111111111111111111111112_1399811149');
+  expect(ids).toContain(`${WRAPPED_SOL_ADDRESS}_1399811149`);
   expect(new Set(ids).size).toBe(3);
   expect(result.balances).toContainEqual(
     expect.objectContaining({
