@@ -4,12 +4,13 @@ import { analytics } from '@/analytics';
 import ImgixImage from '@/components/images/ImgixImage';
 import { Box, Text, TextIcon } from '@/design-system';
 import { type UnderlyingStock } from '@/entities/tokens';
+import { ListingFigure } from '@/features/market/ui/components/ListingFigure';
 import { MarketCard } from '@/features/market/ui/components/MarketCard';
 import * as i18n from '@/languages';
 
 import { formatIssuerFigures } from '../core/marketFigures';
 import { type IssuerListing } from '../data/underlyingAssetStore';
-import { LISTING_ICON_SIZE, ListingFigure, ListingFigureSeparator } from './ListingCard';
+import { LISTING_ICON_SIZE, ListingFigureSeparator } from './ListingCard';
 import { openIssuerToken, type ViewedListing } from './openIssuerToken';
 
 const ISSUER_ICON_RADIUS = 10;

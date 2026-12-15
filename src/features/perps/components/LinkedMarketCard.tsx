@@ -8,7 +8,6 @@ import { MarketCard } from '@/features/market/ui/components/MarketCard';
 import { usePriceChangeColors } from '@/features/market/ui/hooks/usePriceChangeColors';
 import { hasDisplayablePrice } from '@/features/perps/utils/hasDisplayablePrice';
 import { select24hChange } from '@/state/liveTokens/selectors';
-import { type TokenData } from '@/state/liveTokens/types';
 
 type LinkedMarketCardProps = {
   accessibilityLabel: string;
@@ -24,9 +23,9 @@ type LinkedMarketCardProps = {
 
 type Quote = {
   tokenId: string;
-  price: { fallback: string; format: (price: string) => string; selector?: (token: TokenData) => string };
-  /** 24h change in percent units; `format` converts a live `change24hPct` to them */
-  change: { fallback: string; format?: (change: string) => string };
+  price: { fallback: string; format: (price: string) => string };
+  /** 24h change in percent units */
+  change: { fallback: string };
 };
 
 function LiveQuote({ change, price, tokenId }: Quote) {
@@ -34,7 +33,6 @@ function LiveQuote({ change, price, tokenId }: Quote) {
   const priceChange = useLiveTokenSharedValue({
     tokenId,
     selector: select24hChange,
-    format: change.format,
     fallback: change.fallback,
     fallbackUpdatedAt: 0,
   });
@@ -49,7 +47,6 @@ function LiveQuote({ change, price, tokenId }: Quote) {
         fallbackUpdatedAt={0}
         format={formatPrice}
         numberOfLines={1}
-        selector={price.selector}
         size="15pt"
         tokenId={tokenId}
         weight="semibold"
@@ -68,7 +65,7 @@ function LiveQuote({ change, price, tokenId }: Quote) {
   );
 }
 
-/** The card that opens a market linked to the current one: a perp's spot token, or a token's perp */
+/** The card that opens a perp's spot token */
 export function LinkedMarketCard({
   accessibilityLabel,
   backgroundColor,

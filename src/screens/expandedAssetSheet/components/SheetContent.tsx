@@ -44,7 +44,7 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
               <ClaimSection />
               <TokenDetailsSection />
               <AboutSection placement={AboutPlacement.AFTER_CLAIM} />
-              {/* Directly below a tokenized stock's company description, whether or not the wallet holds it */}
+              {/* Same slot whether or not the wallet holds the token: right after the token's own details, above market stats */}
               <PerpSection />
               <MarketStatsSection />
               <TopHoldersSection />

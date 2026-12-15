@@ -5,6 +5,7 @@ import { Box, globalColors, Text, useColorMode } from '@/design-system';
 import { getValueForColorMode } from '@/design-system/color/palettes';
 import { opacity } from '@/design-system/utils/opacity';
 import { MarketIcon } from '@/features/discover/components/markets/cards/MarketIcon';
+import { ListingFigure } from '@/features/market/ui/components/ListingFigure';
 import { MARKET_CARD_ICON_SLOT, MarketCard } from '@/features/market/ui/components/MarketCard';
 import { HyperliquidLogo } from '@/features/perps/components/HyperliquidLogo';
 import { useHyperliquidMarketsStore } from '@/features/perps/stores/hyperliquidMarketsStore';
@@ -109,14 +110,7 @@ export const PerpMarketCard = memo(function PerpMarketCard({
             {HYPERLIQUID_NAME}
           </Text>
         </Box>
-        <Box flexDirection="row" alignItems="center" gap={4}>
-          <Text color="labelQuaternary" numberOfLines={1} size="13pt" weight="bold">
-            {i18n.t(i18n.l.expanded_state.underlying_asset_sheet.volume_24h)}
-          </Text>
-          <Text color="labelTertiary" numberOfLines={1} size="13pt" weight="heavy">
-            {volume}
-          </Text>
-        </Box>
+        <ListingFigure label={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.volume_24h)} value={volume} />
       </Box>
     </MarketCard>
   );
