@@ -1,6 +1,5 @@
-import React, { memo, useCallback, useEffect } from 'react';
+import React, { memo, useEffect } from 'react';
 
-import { LiveTokenText } from '@/components/live-token-text/LiveTokenText';
 import { Box, globalColors, Text, useColorMode } from '@/design-system';
 import { getValueForColorMode } from '@/design-system/color/palettes';
 import { opacity } from '@/design-system/utils/opacity';
@@ -8,6 +7,7 @@ import { MarketIcon } from '@/features/discover/components/markets/cards/MarketI
 import { ListingFigure } from '@/features/market/ui/components/ListingFigure';
 import { MARKET_CARD_ICON_SLOT, MarketCard } from '@/features/market/ui/components/MarketCard';
 import { HyperliquidLogo } from '@/features/perps/components/HyperliquidLogo';
+import { LivePrice } from '@/features/perps/components/LivePrice';
 import { useHyperliquidMarketsStore } from '@/features/perps/stores/hyperliquidMarketsStore';
 import { usePerpAnnotationsStore } from '@/features/perps/stores/perpAnnotationsStore';
 import { type PerpMarket } from '@/features/perps/types';
@@ -50,24 +50,6 @@ const PerpIcon = memo(function PerpIcon({ accent, market }: { accent: Accent; ma
   );
 });
 
-function LivePrice({ fallback, symbol }: { fallback: string; symbol: string }) {
-  const formatPrice = useCallback((value: string) => (hasDisplayablePrice(value) ? formatPerpAssetPrice(value) : fallback), [fallback]);
-  return (
-    <LiveTokenText
-      align="right"
-      color="label"
-      fallback={fallback}
-      fallbackUpdatedAt={0}
-      format={formatPrice}
-      numberOfLines={1}
-      selector={selectMidPrice}
-      size="17pt"
-      tokenId={getHyperliquidTokenId(symbol)}
-      weight="bold"
-    />
-  );
-}
-
 /** A perp market's card, shared by every screen that links to a perp */
 export const PerpMarketCard = memo(function PerpMarketCard({
   accent,
@@ -100,7 +82,14 @@ export const PerpMarketCard = memo(function PerpMarketCard({
         <Text color="label" numberOfLines={1} size="17pt" style={{ flexShrink: 1 }} weight="bold">
           {name}
         </Text>
-        {hasDisplayablePrice(price) && <LivePrice fallback={formatPerpAssetPrice(price)} symbol={market.symbol} />}
+        {hasDisplayablePrice(price) && (
+          <LivePrice
+            fallback={formatPerpAssetPrice(price)}
+            format={formatPerpAssetPrice}
+            selector={selectMidPrice}
+            tokenId={getHyperliquidTokenId(market.symbol)}
+          />
+        )}
       </Box>
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={8}>
         <Box flexDirection="row" alignItems="center" flexShrink={1} gap={4}>
