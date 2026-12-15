@@ -13,12 +13,12 @@ type LinkedMarketCardProps = {
   accessibilityLabel: string;
   backgroundColor: string;
   borderColor: string;
-  chevronColor: string;
   icon: React.ReactNode;
   name: string;
   onPress: () => void;
   /** Omitted when the market has no usable price, which hides the price and 24h change */
   quote: Quote | undefined;
+  ticker: string;
 };
 
 type Quote = {
@@ -28,7 +28,26 @@ type Quote = {
   change: { fallback: string };
 };
 
-function LiveQuote({ change, price, tokenId }: Quote) {
+function LivePrice({ price, tokenId }: Pick<Quote, 'price' | 'tokenId'>) {
+  const { fallback, format } = price;
+  const formatPrice = useCallback((value: string) => (hasDisplayablePrice(value) ? format(value) : fallback), [fallback, format]);
+
+  return (
+    <LiveTokenText
+      align="right"
+      color="label"
+      fallback={fallback}
+      fallbackUpdatedAt={0}
+      format={formatPrice}
+      numberOfLines={1}
+      size="17pt"
+      tokenId={tokenId}
+      weight="bold"
+    />
+  );
+}
+
+function LivePriceChange({ change, tokenId }: Pick<Quote, 'change' | 'tokenId'>) {
   const priceChangeColors = usePriceChangeColors();
   const priceChange = useLiveTokenSharedValue({
     tokenId,
@@ -36,31 +55,17 @@ function LiveQuote({ change, price, tokenId }: Quote) {
     fallback: change.fallback,
     fallbackUpdatedAt: 0,
   });
-  const { fallback, format } = price;
-  const formatPrice = useCallback((value: string) => (hasDisplayablePrice(value) ? format(value) : fallback), [fallback, format]);
 
   return (
-    <Box alignItems="center" flexDirection="row" gap={8}>
-      <LiveTokenText
-        color="labelTertiary"
-        fallback={fallback}
-        fallbackUpdatedAt={0}
-        format={formatPrice}
-        numberOfLines={1}
-        size="15pt"
-        tokenId={tokenId}
-        weight="semibold"
+    <Box alignItems="center" flexDirection="row" gap={2}>
+      <MarketPriceChange
+        arrowHeight={8}
+        arrowSize="icon 11px"
+        arrowWidth={12}
+        priceChange={priceChange}
+        priceChangeColors={priceChangeColors}
+        textSize="15pt"
       />
-      <Box alignItems="center" flexDirection="row" gap={2}>
-        <MarketPriceChange
-          arrowHeight={8}
-          arrowSize="icon 11px"
-          arrowWidth={12}
-          priceChange={priceChange}
-          priceChangeColors={priceChangeColors}
-          textSize="15pt"
-        />
-      </Box>
     </Box>
   );
 }
@@ -70,23 +75,31 @@ export function LinkedMarketCard({
   accessibilityLabel,
   backgroundColor,
   borderColor,
-  chevronColor,
   icon,
   name,
   onPress,
   quote,
+  ticker,
 }: LinkedMarketCardProps) {
   return (
     <MarketCard
       accessibilityLabel={accessibilityLabel}
-      colors={{ background: backgroundColor, border: borderColor, chevron: chevronColor }}
+      colors={{ background: backgroundColor, border: borderColor }}
       icon={icon}
       onPress={onPress}
     >
-      <Text color="label" numberOfLines={1} size="17pt" weight="bold">
-        {name}
-      </Text>
-      {quote && <LiveQuote {...quote} />}
+      <Box alignItems="center" flexDirection="row" gap={8} justifyContent="space-between">
+        <Text color="label" numberOfLines={1} size="17pt" style={{ flexShrink: 1 }} weight="bold">
+          {name}
+        </Text>
+        {quote && <LivePrice price={quote.price} tokenId={quote.tokenId} />}
+      </Box>
+      <Box alignItems="center" flexDirection="row" gap={8} justifyContent="space-between">
+        <Text color="labelTertiary" numberOfLines={1} size="15pt" style={{ flexShrink: 1 }} weight="semibold">
+          {ticker}
+        </Text>
+        {quote && <LivePriceChange change={quote.change} tokenId={quote.tokenId} />}
+      </Box>
     </MarketCard>
   );
 }

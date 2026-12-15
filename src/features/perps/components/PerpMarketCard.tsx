@@ -40,7 +40,7 @@ const PerpIcon = memo(function PerpIcon({ accent, market }: { accent: Accent; ma
       badgeShadowColor={isDarkMode ? globalColors.grey100 : accent.color}
       badgeShadowOpacity={badge.shadowOpacity}
       badgeTextColor={accent.textOnAccent}
-      borderColor={opacity(accent.color, 0.4)}
+      borderColor={accent.color}
       fallbackText={market.baseSymbol}
       fallbackTextSize="17pt"
       iconUrl={iconUrl}
@@ -105,7 +105,7 @@ export const PerpMarketCard = memo(function PerpMarketCard({
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={8}>
         <Box flexDirection="row" alignItems="center" flexShrink={1} gap={4}>
           <HyperliquidLogo size={HYPERLIQUID_LOGO_SIZE} />
-          <Text color="labelTertiary" numberOfLines={1} size="13pt" style={{ flexShrink: 1 }} weight="heavy">
+          <Text color="labelSecondary" numberOfLines={1} size="13pt" style={{ flexShrink: 1 }} weight="bold">
             {HYPERLIQUID_NAME}
           </Text>
         </Box>

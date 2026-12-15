@@ -9,7 +9,7 @@ export function ListingFigure({ label, value }: { label: string; value: string }
       <Text color="labelQuaternary" numberOfLines={1} size="13pt" weight="bold">
         {label}
       </Text>
-      <Text color="labelTertiary" numberOfLines={1} size="13pt" style={{ flexShrink: 1 }} weight="heavy">
+      <Text color="labelSecondary" numberOfLines={1} size="13pt" style={{ flexShrink: 1 }} weight="bold">
         {value}
       </Text>
     </Box>

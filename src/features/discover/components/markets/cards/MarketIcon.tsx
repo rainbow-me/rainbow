@@ -50,7 +50,7 @@ export const MarketIcon = memo(function MarketIcon({
 
   return (
     <View style={containerStyle}>
-      <Border borderColor={{ custom: borderColor }} borderRadius={size / 2} borderWidth={borderWidth} />
+      <Border borderColor={{ custom: borderColor }} borderRadius={size / 2} borderWidth={borderWidth} enableInLightMode />
       <View style={styles.fill}>
         {iconUrl ? (
           <ImgixImage enableFasterImage size={imageSize} source={{ uri: iconUrl }} style={imageStyle} />

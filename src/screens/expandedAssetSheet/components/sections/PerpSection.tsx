@@ -12,6 +12,7 @@ import { useHyperliquidMarketsStore } from '@/features/perps/stores/hyperliquidM
 import { type PerpMarket } from '@/features/perps/types';
 import * as i18n from '@/languages';
 import { CollapsibleSection, LAYOUT_ANIMATION } from '@/screens/expandedAssetSheet/components/shared/CollapsibleSection';
+import { useHighlightedRowColors } from '@/screens/expandedAssetSheet/components/shared/Row';
 import { SheetSeparator } from '@/screens/expandedAssetSheet/components/shared/Separator';
 import { SectionId, useExpandedAssetSheetContext } from '@/screens/expandedAssetSheet/context/ExpandedAssetSheetContext';
 
@@ -32,10 +33,8 @@ const PerpCard = memo(function PerpCard({ market }: { market: PerpMarket }) {
     navigateToPerpDetailScreen(market.symbol);
   }, [basicAsset.address, basicAsset.chainId, basicAsset.symbol, market.symbol]);
 
-  const colors = useMemo(
-    () => ({ background: accentColors.surfaceSecondary, border: accentColors.borderSecondary }),
-    [accentColors.borderSecondary, accentColors.surfaceSecondary]
-  );
+  const { background, border } = useHighlightedRowColors();
+  const colors = useMemo(() => ({ background, border }), [background, border]);
 
   return <PerpMarketCard accent={accentColors} colors={colors} market={market} onPress={onPress} />;
 });

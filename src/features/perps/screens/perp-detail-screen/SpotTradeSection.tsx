@@ -29,16 +29,17 @@ type SpotToken = NonNullable<PerpMarketLinks['spotToken']>;
 const SpotTokenCard = memo(function SpotTokenCard({
   name,
   symbol,
+  ticker,
   token,
 }: {
   name: string;
   symbol: string;
+  ticker: string;
   token: FormattedExternalAsset;
 }) {
   const { isDarkMode } = useColorMode();
   const currency = userAssetsStoreManager(state => state.currency);
   const borderColor = useForegroundColor('separatorTertiary');
-  const chevronColor = useForegroundColor('labelQuaternary');
   const formatPrice = useCallback((price: string) => formatCurrency(price, { currency }), [currency]);
 
   const onPress = useCallback(() => {
@@ -57,7 +58,6 @@ const SpotTokenCard = memo(function SpotTokenCard({
       accessibilityLabel={`${i18n.t(i18n.l.perps.spot_trade.title)}, ${name}`}
       backgroundColor={isDarkMode ? CARD_BG_DARK : CARD_BG_LIGHT}
       borderColor={borderColor}
-      chevronColor={chevronColor}
       icon={
         <RainbowCoinIcon
           chainId={token.chainId}
@@ -79,6 +79,7 @@ const SpotTokenCard = memo(function SpotTokenCard({
             }
           : undefined
       }
+      ticker={ticker}
     />
   );
 });
@@ -86,11 +87,11 @@ const SpotTokenCard = memo(function SpotTokenCard({
 const SpotTradeContent = memo(function SpotTradeContent({
   symbol,
   spotToken,
-  underlyingName,
+  underlyingAsset,
 }: {
   symbol: string;
   spotToken: SpotToken;
-  underlyingName: string | undefined;
+  underlyingAsset: PerpMarketLinks['underlyingAsset'];
 }) {
   const iconColor = useForegroundColor('labelTertiary');
   const currency = userAssetsStoreManager(state => state.currency);
@@ -109,7 +110,14 @@ const SpotTradeContent = memo(function SpotTradeContent({
       <Box gap={28}>
         <Separator color="separatorTertiary" direction="horizontal" thickness={1} />
         <CollapsibleSectionBase
-          content={<SpotTokenCard name={underlyingName || token.name} symbol={symbol} token={token} />}
+          content={
+            <SpotTokenCard
+              name={underlyingAsset?.name ?? token.name}
+              symbol={symbol}
+              ticker={underlyingAsset?.ticker ?? token.symbol}
+              token={token}
+            />
+          }
           expanded={expanded}
           icon="􀍷"
           iconColor={iconColor}
@@ -124,10 +132,10 @@ const SpotTradeContent = memo(function SpotTradeContent({
 /** The token the backend links the market to, when the app supports its chain */
 export const SpotTradeSection = memo(function SpotTradeSection({ market }: { market: PerpMarket }) {
   const spotToken = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.spotToken);
-  const underlyingName = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.underlyingAsset?.name);
+  const underlyingAsset = usePerpMarketLinksStore(state => state.getLinks(market.symbol)?.underlyingAsset);
   const isSupportedChain = useBackendNetworksStore(state => !!spotToken && state.getSupportedChainIds().includes(spotToken.chainId));
 
   if (!spotToken || !isSupportedChain) return null;
 
-  return <SpotTradeContent spotToken={spotToken} symbol={market.symbol} underlyingName={underlyingName} />;
+  return <SpotTradeContent spotToken={spotToken} symbol={market.symbol} underlyingAsset={underlyingAsset} />;
 });

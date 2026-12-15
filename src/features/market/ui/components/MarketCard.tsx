@@ -2,7 +2,7 @@ import React, { type ReactNode } from 'react';
 
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { ShimmerAnimation } from '@/components/animations/ShimmerAnimation';
-import { Box, TextIcon, useBackgroundColor, useColorMode } from '@/design-system';
+import { Box, useBackgroundColor, useColorMode } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 
@@ -13,10 +13,7 @@ const CARD_PADDING_VERTICAL = 12;
 /** Matches a loaded card, whose border is drawn over it and takes no layout space, so cards replace skeletons without shifting the list */
 export const MARKET_CARD_SKELETON_HEIGHT = CARD_PADDING_VERTICAL * 2 + MARKET_CARD_ICON_SLOT;
 
-/** Omitted, the card takes the neutral fill and border; the chevron shows only when its color is given */
-type MarketCardColors = { background: string; border: string; chevron?: string };
-
-/** A tappable market (a token, a perp, an issuer's listing): icon, content rows, and an optional chevron */
+/** A tappable market (a token, a perp, an issuer's listing): icon and content rows */
 export function MarketCard({
   accessibilityLabel,
   children,
@@ -26,7 +23,8 @@ export function MarketCard({
 }: {
   accessibilityLabel?: string;
   children: ReactNode;
-  colors?: MarketCardColors;
+  /** Omitted, the card takes the neutral fill and border */
+  colors?: { background: string; border: string };
   icon: ReactNode;
   onPress: () => void;
 }) {
@@ -54,11 +52,6 @@ export function MarketCard({
         <Box flexGrow={1} flexShrink={1} gap={12}>
           {children}
         </Box>
-        {colors?.chevron && (
-          <TextIcon color={{ custom: colors.chevron }} containerSize={12} size="icon 13px" weight="heavy">
-            {'􀆊'}
-          </TextIcon>
-        )}
       </Box>
     </ButtonPressAnimation>
   );
