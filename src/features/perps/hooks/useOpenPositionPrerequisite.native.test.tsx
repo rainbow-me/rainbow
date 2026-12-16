@@ -5,6 +5,7 @@ import { type ReactNativeType } from 'react-native/types_generated/Libraries/Ren
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { useHyperliquidAccountStore } from '@/features/perps/stores/hyperliquidAccountStore';
+import useAccountSettings from '@/hooks/useAccountSettings';
 import * as i18n from '@/languages';
 import Routes from '@/navigation/routesNames';
 import { useUserAssetSearch } from '@/state/assets/userAssetsSearch';
@@ -19,6 +20,7 @@ vi.mock('@/features/perps/stores/hyperliquidAccountStore', () => ({
 }));
 vi.mock('@/state/assets/userAssetsSearch', () => ({ useUserAssetSearch: createBaseStore(() => ({ defaultAssetIds: [] })) }));
 vi.mock('@/features/cash/navigation/useAddCashRoute', () => ({ useAddCashRoute: () => ({ navigateToAddCash }) }));
+vi.mock('@/hooks/useAccountSettings', () => ({ default: vi.fn(() => ({ language: 'en_US' })) }));
 vi.mock('@/navigation/Navigation', () => ({ default: { handleAction } }));
 
 const renderer = await vi.importActual<ReactNativeType>('react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev');
@@ -39,6 +41,8 @@ function render({ perps, onchain }: { perps: boolean; onchain: boolean }) {
 afterEach(() => {
   act(() => renderer.unmountComponentAtNode(111));
   vi.clearAllMocks();
+  i18n.updateLanguageLocale(i18n.Language.EN_US);
+  vi.mocked(useAccountSettings).mockReturnValue({ language: i18n.Language.EN_US } as ReturnType<typeof useAccountSettings>);
 });
 
 it.each([{ onchain: false }, { onchain: true }])('needs no funding with a perps balance (onchain assets: $onchain)', ({ onchain }) => {
@@ -64,4 +68,16 @@ it('offers to fund the wallet with no perps balance or onchain assets', () => {
   onPress({});
   expect(navigateToAddCash).toHaveBeenCalledExactlyOnceWith();
   expect(handleAction).not.toHaveBeenCalled();
+});
+
+it('translates the label again when the language changes', () => {
+  render({ perps: false, onchain: true });
+  const englishLabel = prerequisite?.label;
+
+  i18n.updateLanguageLocale(i18n.Language.ES_419);
+  vi.mocked(useAccountSettings).mockReturnValue({ language: i18n.Language.ES_419 } as ReturnType<typeof useAccountSettings>);
+  render({ perps: false, onchain: true });
+
+  expect(prerequisite?.label).toBe(i18n.t(i18n.l.perps.deposit.title));
+  expect(prerequisite?.label).not.toBe(englishLabel);
 });
