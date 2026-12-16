@@ -12,8 +12,5 @@ export function useWalletAsset(uniqueId: string | undefined, nativeCurrency?: Na
   const isSolana = uniqueId !== undefined && isSolanaAssetId(uniqueId);
   const evmAsset = useAccountAsset(isSolana ? undefined : uniqueId, nativeCurrency);
   const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), deepEqual);
-  return useMemo(
-    () => (isSolana ? solanaBalance && toParsedSolanaAsset(solanaBalance) : evmAsset),
-    [evmAsset, isSolana, solanaBalance]
-  );
+  return useMemo(() => (isSolana ? solanaBalance && toParsedSolanaAsset(solanaBalance) : evmAsset), [evmAsset, isSolana, solanaBalance]);
 }
