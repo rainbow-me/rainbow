@@ -411,6 +411,14 @@ it('isolates rows and updates list placement only for IDs or values', async () =
     solChanged.mockClear();
     sol.iconUrl = 'https://example.com/sol.png';
 
+    sol.native = { ...sol.native, price: { amount: 120, display: '$120.00' } };
+    await publish([{ ...sol }, { ...bonk }]);
+    expect(useSolanaBalanceList.getState()).toBe(originalList);
+    expect(listChanged).not.toHaveBeenCalled();
+    expect(solChanged).toHaveBeenCalledTimes(1);
+    expect(bonkChanged).not.toHaveBeenCalled();
+    solChanged.mockClear();
+
     const updatedBonk = { ...bonk, balance: { amount: '2000', display: '' }, native: { balance: { amount: '2', display: '' } } };
     await publish([{ ...sol }, updatedBonk]);
     expect(useSolanaBalanceList.getState()).not.toBe(originalList);

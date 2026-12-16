@@ -106,6 +106,24 @@ describe('balances v2 boundary', () => {
     expect(data.balances[0]).toMatchObject({ iconUrl: '', relativeChange24h: 0, native: { balance: { amount: '0' } } });
     expect(data.balances[1]).toMatchObject({ iconUrl: undefined, relativeChange24h: undefined });
   });
+  it.each(['2000000000', '0'])('retains backend unit price independently of quantity %s and capped valuation', quantity => {
+    const data = parseSolanaBalances(
+      response([{ ...sol, quantity, value: '1', asset: { ...sol.asset, price: { value: 73.7896106781 } } }]),
+      address,
+      'EUR'
+    );
+    expect(data.balances[0].native).toEqual({
+      balance: { amount: '1', display: '€1.00' },
+      price: { amount: 73.7896106781, display: '€73.79' },
+    });
+  });
+  it.each([undefined, null, {}, { value: 0 }])('distinguishes missing unit price from zero: %j', price => {
+    const data = parseSolanaBalances(response([{ ...sol, value: undefined, asset: { ...sol.asset, price } }]), address, 'USD');
+    expect(data.balances[0].native).toMatchObject({
+      balance: { amount: undefined },
+      price: price?.value === undefined ? undefined : { amount: 0, display: '$0.00' },
+    });
+  });
   it('preserves exact quantities and individual valuations', () => {
     const data = parseSolanaBalances(
       response([

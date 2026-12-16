@@ -90,7 +90,7 @@ export const useSolanaWalletBalances = createDerivedStore(
 export const useSolanaBalanceList = createDerivedStore<Pick<SolanaBalance, 'uniqueId' | 'native'>[]>(
   $ => {
     const balances = $(useSolanaWalletBalances, state => state.data?.balances);
-    return balances ? Array.from(balances.values(), ({ uniqueId, native }) => ({ uniqueId, native })) : [];
+    return balances ? Array.from(balances.values(), ({ uniqueId, native }) => ({ uniqueId, native: { balance: native.balance } })) : [];
   },
   { equalityFn: deepEqual, lockDependencies: true }
 );
