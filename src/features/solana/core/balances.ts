@@ -58,7 +58,10 @@ export type SolanaBalance = {
   colors?: TokenColors;
   relativeChange24h?: number;
   balance: { amount: string; display: string };
-  native: { balance: { amount?: string; display: string } };
+  native: {
+    balance: { amount?: string; display: string };
+    price?: { amount: number; display: string };
+  };
   decimals: number;
 };
 export type SolanaBalances = {
@@ -90,7 +93,13 @@ export function parseSolanaBalances(response: unknown, address: SolanaAddress, c
       colors: asset.colors,
       relativeChange24h: asset.price?.relativeChange24h,
       balance: { amount, display: convertAmountToBalanceDisplay(amount, asset) },
-      native: { balance: { amount: item.value, display: convertAmountToNativeDisplay(item.value ?? '0', currency) } },
+      native: {
+        balance: { amount: item.value, display: convertAmountToNativeDisplay(item.value ?? '0', currency) },
+        price:
+          asset.price?.value === undefined
+            ? undefined
+            : { amount: asset.price.value, display: convertAmountToNativeDisplay(asset.price.value, currency) },
+      },
       decimals: asset.decimals,
     });
   }
