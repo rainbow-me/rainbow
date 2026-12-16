@@ -62,6 +62,9 @@ const extendedState = {
 const solId = `${NATIVE_SOL_ADDRESS}_${SOLANA_CHAIN_ID}` as SolanaBalance['uniqueId'];
 const sol: SolanaBalance = {
   assetId: solId,
+  address: NATIVE_SOL_ADDRESS,
+  chainId: SOLANA_CHAIN_ID,
+  isNativeAsset: true,
   uniqueId: solId,
   name: 'Solana',
   symbol: 'SOL',
@@ -118,4 +121,22 @@ it('updates a mounted Solana icon when only its backend colors change', () => {
   expect(displayed().icon?.color).toBe('#2775CA');
   act(() => solanaStore.setState({ data: { balances: new Map([[solId, sol]]) } }));
   expect(displayed().icon?.color).toBeUndefined();
+});
+
+it('preserves the backend holding valuation independently of unit price', () => {
+  solanaStore.setState({
+    data: {
+      balances: new Map([
+        [
+          solId,
+          {
+            ...sol,
+            native: { balance: { amount: '1', display: '$1' }, price: { amount: 100, display: '$100' } },
+          },
+        ],
+      ]),
+    },
+  });
+  render(solId);
+  expect(displayed().fallbacks[0]).toBe('$1');
 });
