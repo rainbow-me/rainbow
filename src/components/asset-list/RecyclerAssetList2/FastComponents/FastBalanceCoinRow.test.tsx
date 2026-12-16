@@ -1,3 +1,4 @@
+import { address } from '@solana/addresses';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
@@ -62,13 +63,16 @@ function elements(node: unknown): Element[] {
 const id = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149' as SolanaAssetId;
 const balance: SolanaBalance = {
   assetId: id,
+  address: address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'),
+  chainId: SOLANA_CHAIN_ID,
+  isNativeAsset: false,
   uniqueId: id,
   name: 'USD Coin',
   symbol: 'USDC',
   balance: { amount: '2', display: '2.00 USDC' },
   decimals: 6,
   native: { balance: { amount: '2', display: `USD ${'2'}` } },
-  iconUrl: 'https://example.com/usdc.png',
+  icon_url: 'https://example.com/usdc.png',
   relativeChange24h: 0,
 };
 const extendedState = (editing = false) =>
@@ -89,7 +93,7 @@ beforeEach(() => {
 });
 it('renders Solana through the shared row with numeric chain ID and balance fallbacks with EVM lookup disabled', () => {
   const row = elements(FastBalanceCoinRow({ uniqueId: id, extendedState: extendedState() }));
-  expect(row.find(item => item.type === 'Icon')?.props).toMatchObject({ chainId: SOLANA_CHAIN_ID, symbol: 'USDC', icon: balance.iconUrl });
+  expect(row.find(item => item.type === 'Icon')?.props).toMatchObject({ chainId: SOLANA_CHAIN_ID, symbol: 'USDC', icon: balance.icon_url });
   expect(row.filter(item => item.type === 'LiveText').map(item => item.props.fallback)).toEqual(['USD 2', '0.00%']);
   expect(row.some(item => item.type === 'Text' && item.props.children === '2.00 USDC')).toBe(true);
   expect(state.evmReads).toHaveBeenCalledWith(undefined, 'USD');

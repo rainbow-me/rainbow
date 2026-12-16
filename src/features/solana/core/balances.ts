@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
 import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
+import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { type SolanaAddress } from '@/features/solana/core/address';
 import { type TokenColors } from '@/graphql/__generated__/metadata';
 import { convertAmountToBalanceDisplay } from '@/helpers/utilities';
@@ -52,9 +53,12 @@ const responseSchema = z.object({
 export type SolanaBalance = {
   assetId: string;
   uniqueId: SolanaAssetId;
+  address: SolanaAddress;
+  chainId: typeof SOLANA_CHAIN_ID;
+  isNativeAsset: boolean;
   name?: string;
   symbol?: string;
-  iconUrl?: string;
+  icon_url?: string;
   colors?: TokenColors;
   relativeChange24h?: number;
   balance: { amount: string; display: string };
@@ -87,9 +91,12 @@ export function parseSolanaBalances(response: unknown, address: SolanaAddress, c
     balances.push({
       assetId: asset.assetId,
       uniqueId,
+      address: reference as SolanaAddress,
+      chainId: SOLANA_CHAIN_ID,
+      isNativeAsset: reference === NATIVE_SOL_ADDRESS,
       name: asset.name,
       symbol: asset.symbol,
-      iconUrl: asset.iconUrl,
+      icon_url: asset.iconUrl,
       colors: asset.colors,
       relativeChange24h: asset.price?.relativeChange24h,
       balance: { amount, display: convertAmountToBalanceDisplay(amount, asset) },
