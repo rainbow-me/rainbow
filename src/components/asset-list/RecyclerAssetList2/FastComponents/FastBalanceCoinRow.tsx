@@ -8,23 +8,19 @@ import { Icon } from '@/components/icons';
 import { LiveTokenText } from '@/components/live-token-text/LiveTokenText';
 import { Text } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
-import { type ParsedAddressAsset } from '@/entities/tokens';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { isSolanaAssetId } from '@/features/solana/core/assetId';
-import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { selectSolanaBalance, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { formatLiquidityCappedBalance } from '@/features/token/ui/utils/formatLiquidityCappedBalance';
 import { memoizeLast } from '@/framework/core/utils/memoizeLast';
 import { toSignificantDigits } from '@/helpers/utilities';
-import useAccountAsset from '@/hooks/useAccountAsset';
 import { useCoinListFinishEditingOptions } from '@/hooks/useCoinListEditOptions';
+import { useWalletAsset } from '@/hooks/useWalletAsset';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { select24hChange } from '@/state/liveTokens/selectors';
 import { type TokenData } from '@/state/liveTokens/types';
 import { borders, colors, padding, shadow } from '@/styles';
-import { deepEqual } from '@/worklets/comparisons';
 
 import { type ExtendedState } from '../core/RawRecyclerList';
 
@@ -86,29 +82,6 @@ interface MemoizedBalanceCoinRowProps {
   maybeCallback: React.RefObject<null | (() => void)>;
 }
 
-function useBalanceCoinRowAsset(
-  uniqueId: string,
-  nativeCurrency: NativeCurrencyKey
-): ReturnType<typeof useAccountAsset> | Omit<Partial<ParsedAddressAsset>, 'address'> {
-  const isSolana = isSolanaAssetId(uniqueId);
-  const evmAsset = useAccountAsset(isSolana ? undefined : uniqueId, nativeCurrency);
-  const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), deepEqual);
-  if (!isSolana) return evmAsset;
-  if (!solanaBalance) return undefined;
-  return {
-    chainId: SOLANA_CHAIN_ID,
-    name: solanaBalance.name,
-    symbol: solanaBalance.symbol,
-    icon_url: solanaBalance.iconUrl,
-    colors: solanaBalance.colors,
-    balance: solanaBalance.balance,
-    native: {
-      balance: solanaBalance.native.balance,
-      change: solanaBalance.relativeChange24h?.toString(),
-    },
-  };
-}
-
 const MemoizedBalanceCoinRow = React.memo(function BalanceCoinRow({
   uniqueId,
   nativeCurrency,
@@ -117,13 +90,13 @@ const MemoizedBalanceCoinRow = React.memo(function BalanceCoinRow({
   nativeCurrencySymbol,
   isHidden,
 }: MemoizedBalanceCoinRowProps) {
-  const item = useBalanceCoinRowAsset(uniqueId, nativeCurrency);
+  const item = useWalletAsset(uniqueId, nativeCurrency);
   const onPress = useCallback(() => {
     if (maybeCallback.current) maybeCallback.current();
     // shortcut: normal Solana taps wait for the expanded sheet; editing uses the shared callback.
-    else if (item && 'address' in item)
+    else if (item && !isSolanaAssetId(uniqueId))
       Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset: item, address: item.address, chainId: item.chainId });
-  }, [item, maybeCallback]);
+  }, [item, maybeCallback, uniqueId]);
   const nativeBalanceDisplay = item?.balance?.display ?? '';
   const chainId = item?.chainId || ChainId.mainnet;
   const tokenBalanceAmount = item?.balance?.amount ?? '0';

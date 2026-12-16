@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
 import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { type SolanaBalance, type SolanaBalances } from '@/features/solana/core/balances';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { useIsSolanaEnabled } from '@/features/solana/hooks/useIsSolanaEnabled';
 import { solanaAccountId, useAccountMetadataStore } from '@/features/wallet/data/stores/accountMetadataStore';
 import { EncryptionType, type RainbowWallet } from '@/features/wallet/types';
@@ -63,6 +64,9 @@ const wallet: RainbowWallet = {
 const flags = useIsSolanaEnabled as unknown as ReturnType<typeof createBaseStore<boolean>>;
 const holding: SolanaBalance = {
   assetId: 'sol',
+  address: NATIVE_SOL_ADDRESS,
+  chainId: SOLANA_CHAIN_ID,
+  isNativeAsset: true,
   uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
   decimals: 9,
   balance: { amount: '0.0125', display: '' },
@@ -174,6 +178,9 @@ describe('isolated Solana balances lifecycle', () => {
       ? [
           {
             assetId: 'sol',
+            address: NATIVE_SOL_ADDRESS,
+            chainId: SOLANA_CHAIN_ID,
+            isNativeAsset: true,
             uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
             decimals: 9,
             balance: { amount: '1', display: '' },
@@ -279,6 +286,9 @@ describe('isolated Solana balances lifecycle', () => {
     });
     const balance: SolanaBalance = {
       assetId: 'sol',
+      address: NATIVE_SOL_ADDRESS,
+      chainId: SOLANA_CHAIN_ID,
+      isNativeAsset: true,
       uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
       name: 'Solana',
       symbol: 'SOL',
@@ -356,6 +366,9 @@ it('isolates rows and updates list placement only for IDs or values', async () =
   await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
   const sol: SolanaBalance = {
     assetId: 'sol',
+    address: NATIVE_SOL_ADDRESS,
+    chainId: SOLANA_CHAIN_ID,
+    isNativeAsset: true,
     uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
     name: 'Solana',
     symbol: 'SOL',
@@ -365,6 +378,9 @@ it('isolates rows and updates list placement only for IDs or values', async () =
   };
   const bonk: SolanaBalance = {
     assetId: 'bonk',
+    address: solanaAddress('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'),
+    chainId: SOLANA_CHAIN_ID,
+    isNativeAsset: false,
     uniqueId: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263_1399811149' as SolanaAssetId,
     name: 'Bonk',
     symbol: 'BONK',
@@ -404,12 +420,12 @@ it('isolates rows and updates list placement only for IDs or values', async () =
     expect(solChanged).not.toHaveBeenCalled();
     expect(bonkChanged).not.toHaveBeenCalled();
 
-    await publish([{ ...sol, iconUrl: 'https://example.com/sol.png' }, { ...bonk }]);
+    await publish([{ ...sol, icon_url: 'https://example.com/sol.png' }, { ...bonk }]);
     expect(useSolanaBalanceList.getState()).toBe(originalList);
     expect(listChanged).not.toHaveBeenCalled();
     expect(solChanged).toHaveBeenCalledTimes(1);
     solChanged.mockClear();
-    sol.iconUrl = 'https://example.com/sol.png';
+    sol.icon_url = 'https://example.com/sol.png';
 
     sol.native = { ...sol.native, price: { amount: 120, display: '$120.00' } };
     await publish([{ ...sol }, { ...bonk }]);
@@ -450,6 +466,9 @@ describe('Solana balance persistence', () => {
   it('restores indexed balances and list placement offline even after query-cache expiry, then refreshes them', async () => {
     const balance: SolanaBalance = {
       assetId: 'sol',
+      address: NATIVE_SOL_ADDRESS,
+      chainId: SOLANA_CHAIN_ID,
+      isNativeAsset: true,
       uniqueId: `${NATIVE_SOL_ADDRESS}_1399811149` as SolanaAssetId,
       name: 'Solana',
       symbol: 'SOL',

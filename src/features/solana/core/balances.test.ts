@@ -90,7 +90,7 @@ describe('balances v2 boundary', () => {
       symbol: 'BONK',
       balance: { amount: '415600' },
       native: { balance: { amount: '0.975437580837364' } },
-      iconUrl,
+      icon_url: iconUrl,
       relativeChange24h: -0.5812386644957772,
     });
   });
@@ -103,8 +103,8 @@ describe('balances v2 boundary', () => {
       address,
       'USD'
     );
-    expect(data.balances[0]).toMatchObject({ iconUrl: '', relativeChange24h: 0, native: { balance: { amount: '0' } } });
-    expect(data.balances[1]).toMatchObject({ iconUrl: undefined, relativeChange24h: undefined });
+    expect(data.balances[0]).toMatchObject({ icon_url: '', relativeChange24h: 0, native: { balance: { amount: '0' } } });
+    expect(data.balances[1]).toMatchObject({ icon_url: undefined, relativeChange24h: undefined });
   });
   it.each(['2000000000', '0'])('retains backend unit price independently of quantity %s and capped valuation', quantity => {
     const data = parseSolanaBalances(
@@ -225,10 +225,15 @@ it('creates case-sensitive assetReference_chainId IDs while retaining native and
   expect(ids).toContain('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149');
   expect(ids).toContain(`${WRAPPED_SOL_ADDRESS}_1399811149`);
   expect(new Set(ids).size).toBe(3);
+  expect(result.balances.find(asset => asset.address === NATIVE_SOL_ADDRESS)?.isNativeAsset).toBe(true);
+  expect(result.balances.find(asset => asset.address === WRAPPED_SOL_ADDRESS)?.isNativeAsset).toBe(false);
   expect(result.balances).toContainEqual(
     expect.objectContaining({
       uniqueId: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v_1399811149',
       assetId: usdc.asset.assetId,
+      address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      chainId: 1399811149,
+      isNativeAsset: false,
     })
   );
 });
