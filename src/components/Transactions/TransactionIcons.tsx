@@ -13,8 +13,7 @@ export const EventIcon = ({ eventType }: { eventType: EventType }) => {
   const eventInfo: EventInfo = infoForEventType[eventType];
 
   const hideInnerFill = eventType === 'approve' || eventType === 'revoke';
-  const isWarningIcon =
-    eventType === 'failed' || eventType === 'insufficientBalance' || eventType === 'MALICIOUS' || eventType === 'WARNING';
+  const isWarningIcon = eventType === 'failed' || eventType === 'insufficientBalance';
 
   return (
     <IconContainer>

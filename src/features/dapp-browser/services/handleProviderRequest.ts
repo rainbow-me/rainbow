@@ -5,7 +5,7 @@ import { debounce } from 'lodash';
 import { UserRejectedRequestError } from 'viem';
 
 import { handleDappBrowserConnectionPrompt, handleDappBrowserRequest } from '@/features/dapp-request/utils/requestNavigationHandlers';
-import { getDappMetadata } from '@/features/dapp/resources/dapp';
+import { getCachedDappMetadata, getDappMetadata } from '@/features/dapp/resources/dapp';
 import { getDappHost } from '@/features/dapp/utils/dappUrls';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
@@ -136,16 +136,18 @@ const messengerProviderRequestFn = async (messenger: Messenger, request: Provide
     });
     return response;
   } else {
-    const dappData = await getDappMetadata({ url: getDappHost(request.meta?.sender.url) });
+    const origin = request.meta?.sender.url || '';
+    const cached = getCachedDappMetadata(getDappHost(origin));
 
     const response = await handleDappBrowserRequest({
-      dappName: dappData?.appName || request.meta?.sender.title || request.meta?.sender.url || '',
-      imageUrl: dappData?.appLogo || '',
+      dappName: cached?.appName || request.meta?.sender.title || origin,
+      imageUrl: cached?.appLogo,
       address: appSession?.address || '',
-      dappUrl: request.meta?.sender.url || '',
+      dappUrl: origin,
       payload: request,
       chainId: appSession?.chainId ? appSession?.chainId : ChainId.mainnet,
     });
+
     return response as object;
   }
 };

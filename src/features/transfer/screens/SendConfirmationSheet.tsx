@@ -510,7 +510,7 @@ export const SendConfirmationSheet = () => {
                       chainId={asset?.chainId}
                       chainSize={20}
                       color={asset?.colors?.primary || asset?.colors?.fallback || undefined}
-                      icon={asset?.icon_url}
+                      icon={asset?.underlyingStock?.iconUrl ?? asset?.icon_url}
                       size={50}
                       symbol={asset?.symbol || ''}
                     />

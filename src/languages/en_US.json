@@ -770,7 +770,7 @@
           "what_is": "What is %{assetName}?"
         },
         "perp": {
-          "title": "Perp"
+          "title": "Trade Perps"
         },
         "token_details": {
           "title": "Token Details",
@@ -781,6 +781,9 @@
           "stock_ticker": "Stock Ticker",
           "blockchain": "Blockchain",
           "about_asset_type": "About %{assetType}"
+        },
+        "company_description": {
+          "title": "Company Description"
         },
         "details": {
           "title": "Details",
@@ -1506,7 +1509,7 @@
         "funding": "Funding"
       },
       "spot_trade": {
-        "title": "Spot Trade"
+        "title": "Trade Spot"
       },
       "history": {
         "title": "History",
@@ -3066,27 +3069,44 @@
             "likely_to_fail": "Likely to Fail",
             "simulation_unavailable": "Simulation Unavailable",
             "simulation_result": "Simulated Result",
-            "simulating": "Simulating",
-            "proceed_carefully": "Proceed Carefully",
-            "suspicious_transaction": "Suspicious Transaction"
+            "simulating": "Simulating"
           },
           "messages": {
             "no_changes": "No Changes Detected",
             "need_more_native": "You’ll need more %{symbol} on %{network} to pay for this transaction. Get some %{symbol} below to continue with this request.",
-            "unavailable_personal_sign": "Simulation for personal signs is not yet supported",
             "unavailable_zora_network": "Simulation on Zora is not yet supported",
             "failed_to_simulate": "The simulation failed, which suggests your transaction is likely to fail. This may be an issue with the app you’re using.",
-            "tx_api_error": "We are unable to determine whether or not your transaction will succeed or fail. Proceed with caution.",
-            "warning": "No known malicious behavior was detected, but this transaction has characteristics that may pose a risk to your wallet.",
-            "malicious": "Signing this transaction could result in losing access to everything in your wallet."
+            "tx_api_error": "We are unable to determine whether or not your transaction will succeed or fail. Proceed with caution."
           },
           "event_row": {
+            "approval_details": "Approval details",
+            "all_nfts": "All NFTs in this collection",
+            "all_collection_nfts": "All %{collection} NFTs",
+            "base_units": "%{amount} base units",
+            "collection_contract": "Collection: %{address}",
+            "token_contract": "Token: %{address}",
+            "spender": "Spender: %{address}",
+            "spender_via_permit": "Spender (via Permit2): %{address}",
+            "expires": "Expires: %{date}",
+            "duration": {
+              "under_minute": "<1MIN",
+              "minute": "%{count}MIN",
+              "hour": "%{count}H",
+              "day": "%{count}D",
+              "week": "%{count}W",
+              "month": "%{count}MO",
+              "year": "%{count}Y"
+            },
+            "distant_expiry": "Unix time %{timestamp}",
+            "reduce_approval_to": "Lower limit to",
+            "approval_unavailable": "Approval unavailable: %{asset}",
+            "balance_unavailable": "Balance change unavailable: %{asset}",
             "unlimited": "Unlimited",
             "types": {
               "send": "Send",
               "receive": "Receive",
               "approve": "Approve",
-              "revoke": "Revoke"
+              "revoke": "Revoke Approval"
             }
           }
         },
@@ -3472,6 +3492,7 @@
         "odds": "Odds",
         "bet": "Bet",
         "won": "Won",
+        "payout": "Payout",
         "to_win": "To Win",
         "claim": "Claim",
         "clear": "Clear",

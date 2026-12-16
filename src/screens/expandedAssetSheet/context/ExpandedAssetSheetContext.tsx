@@ -35,6 +35,7 @@ export enum SectionId {
   HOLDERS = 'holders',
   ABOUT = 'about',
   TOKEN_DETAILS = 'tokenDetails',
+  COMPANY_DESCRIPTION = 'companyDescription',
   DETAILS = 'details',
 }
 
@@ -48,6 +49,7 @@ const DEFAULT_SECTIONS_STATE: Record<SectionId, boolean> = {
   [SectionId.HOLDERS]: true,
   [SectionId.ABOUT]: true,
   [SectionId.TOKEN_DETAILS]: true,
+  [SectionId.COMPANY_DESCRIPTION]: true,
   [SectionId.DETAILS]: true,
 };
 

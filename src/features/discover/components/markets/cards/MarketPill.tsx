@@ -126,7 +126,6 @@ export const MarketPill = memo(function MarketPill({ item, onPress }: MarketPill
               badgeShadowColor={isDarkMode ? globalColors.grey100 : accentColor}
               badgeShadowOpacity={pillColors.badgeShadowOpacity}
               badgeTextColor={badgeTextColor}
-              badgePosition="top-right"
             />
             <View style={styles.textColumn}>
               <Text color="label" numberOfLines={1} size="17pt" weight="bold">

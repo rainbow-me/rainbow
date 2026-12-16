@@ -15,15 +15,14 @@ export type OpenPositionPrerequisite = {
 
 /** The funding step a wallet must take before it can open a perp position, if any */
 export function useOpenPositionPrerequisite(): OpenPositionPrerequisite | undefined {
-  const hasPerpsBalance = useHyperliquidAccountStore(state => Number(state.getBalance()) !== 0);
+  const hasPerpsBalance = useHyperliquidAccountStore(state => state.hasBalance());
   const hasDefaultAssets = useUserAssetSearch(s => s.defaultAssetIds.length > 0);
   const { navigateToAddCash } = useAddCashRoute();
 
   return useMemo(() => {
-    if (!hasDefaultAssets)
-      return { type: 'fund_wallet', label: i18n.t(i18n.l.perps.actions.fund_wallet), navigate: () => navigateToAddCash() };
-    if (!hasPerpsBalance) return { type: 'deposit', label: i18n.t(i18n.l.perps.deposit.title), navigate: navigateToDeposit };
-    return undefined;
+    if (hasPerpsBalance) return undefined;
+    if (hasDefaultAssets) return { type: 'deposit', label: i18n.t(i18n.l.perps.deposit.title), navigate: navigateToDeposit };
+    return { type: 'fund_wallet', label: i18n.t(i18n.l.perps.actions.fund_wallet), navigate: () => navigateToAddCash() };
   }, [hasDefaultAssets, hasPerpsBalance, navigateToAddCash]);
 }
 
