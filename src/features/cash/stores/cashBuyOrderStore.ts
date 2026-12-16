@@ -8,19 +8,12 @@ import { logger, RainbowError } from '@/logger';
 import { pendingTransactionsActions } from '@/state/pendingTransactions';
 import { delay } from '@/utils/delay';
 
-import {
-  CASH_BUY_DESTINATION_ASSET,
-  ORDER_REQUEST_TTL_MS,
-  ORDER_SERVER_CLOCK_MARGIN_MS,
-  ORDER_SUBMISSION_REPLAY_BASE_DELAY_MS,
-} from '../constants';
+import { CASH_BUY_DESTINATION_ASSET, ORDER_SUBMISSION_REPLAY_BASE_DELAY_MS } from '../constants';
 import { isCashAccessRefusedError } from '../services/cashAccessRefusal';
 import { isPasskeyCancellation } from '../services/cashPasskeyService';
 import {
   createBuyOrder,
-  getErrorServerTime,
   getOrderWithCachedAuth,
-  getServerNow,
   isDefinitiveRejection,
   isNotFoundError,
   isTerminalBuyOrder,
@@ -30,6 +23,13 @@ import {
   type BuyOrderSpec,
   type TerminalBuyOrder,
 } from '../services/rampClient';
+import {
+  getCreationClosedAt,
+  getErrorServerTime,
+  getServerNow,
+  ORDER_REQUEST_TTL_MS,
+  ORDER_SERVER_CLOCK_MARGIN_MS,
+} from '../services/rampClock';
 import { buildCashPurchaseTransaction } from '../utils/buildCashPurchaseTransaction';
 import { useCashAuthGateStore } from './cashAuthGateStore';
 import { useCashWalletStore } from './cashWalletStore';
@@ -106,14 +106,6 @@ function parkForReauth(): void {
   useCashAuthGateStore.getState().park({ kind: 'resumeOrder' });
 }
 
-/**
- * From this instant on the backend's clock it can no longer create the spec's order, so its absence is final.
- * Rounded up to a whole second, the resolution of the `Date` header it is compared against.
- */
-function getCreationClosedAt(spec: BuyOrderSpec): number {
-  return Math.ceil((Date.parse(spec.expireTime) + ORDER_SERVER_CLOCK_MARGIN_MS) / 1000) * 1000;
-}
-
 export const useCashBuyOrderStore = createBaseStore<CashBuyOrderState>(
   (set, get) => {
     function applyTerminalOrder(order: TerminalBuyOrder): void {
@@ -169,7 +161,7 @@ export const useCashBuyOrderStore = createBaseStore<CashBuyOrderState>(
         // Until creation closes, an in-flight submit can still create the order after this read, so the 404 is
         // only final when the backend's own clock says it answered after that.
         const answeredAt = getErrorServerTime(error);
-        if (isNotFoundError(error) && answeredAt !== undefined && answeredAt >= getCreationClosedAt(spec)) {
+        if (isNotFoundError(error) && answeredAt !== undefined && answeredAt >= getCreationClosedAt(spec.expireTime)) {
           set({ status: { step: 'notPlaced', spec } });
         } else {
           logger.error(new RainbowError('[cashBuyOrderStore] buy order left unconfirmed', error), { orderId: spec.id });
@@ -245,7 +237,7 @@ export const useCashBuyOrderStore = createBaseStore<CashBuyOrderState>(
       }
       // Once the request has expired a write could no longer create the order, so only a read can settle it,
       // and that read is final once creation has closed.
-      const untilClosed = getCreationClosedAt(spec) - getServerNow();
+      const untilClosed = getCreationClosedAt(spec.expireTime) - getServerNow();
       if (untilClosed > 0) {
         await delay(untilClosed);
         if (get().status !== submitting) return;

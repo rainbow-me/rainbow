@@ -11,6 +11,7 @@ import { selectCashLinkedCards, useCashPaymentMethodStore, type LinkedCard } fro
 import { refuseCashAccess } from './cashAccessRefusal';
 import { buildAuthenticatedHeader, getCashPlatformClient } from './cashPlatformClient';
 import { ensureAccessToken, getCachedAccessToken, type CashSignInTrigger } from './cashSignInService';
+import { readingServerTime } from './rampClock';
 
 // ---- Wire enums (values mirror the platform `/v1/ramp` OpenAPI spec) --------
 
@@ -210,49 +211,6 @@ function handleRampError(error: unknown): never {
     refuseCashAccess('unavailable', error);
   }
   throw error;
-}
-
-// ---- Server clock ------------------------------------------------------------
-// The backend enforces order expiry on its own clock. A response's `Date` header is the only reading of it, so the
-// latest one anchors a monotonic estimate that a wrong or adjusted device clock cannot skew.
-
-let serverClock: { serverTime: number; readAt: number } | null = null;
-
-function parseServerTime(headers: Headers): number | undefined {
-  const date = headers.get('date');
-  const serverTime = date ? Date.parse(date) : NaN;
-  return Number.isFinite(serverTime) ? serverTime : undefined;
-}
-
-// Every reading trails the backend by its transit, so a reading behind the current estimate is staler and is skipped.
-function recordServerTime(headers: Headers): void {
-  const serverTime = parseServerTime(headers);
-  if (serverTime === undefined || (serverClock && serverTime <= getServerNow())) return;
-  serverClock = { serverTime, readAt: performance.now() };
-}
-
-async function readingServerTime<T extends { headers: Headers }>(request: Promise<T>): Promise<T> {
-  try {
-    const response = await request;
-    recordServerTime(response.headers);
-    return response;
-  } catch (error) {
-    if (error instanceof RainbowFetchError && error.response) recordServerTime(error.response.headers);
-    throw error;
-  }
-}
-
-/**
- * Estimate of the backend's clock in epoch ms. It trails the backend by up to the header's 1s resolution plus the
- * response's transit; before any ramp response it falls back to the device clock.
- */
-export function getServerNow(): number {
-  return serverClock ? serverClock.serverTime + (performance.now() - serverClock.readAt) : Date.now();
-}
-
-/** The backend's clock when it produced a failed response. */
-export function getErrorServerTime(error: unknown): number | undefined {
-  return error instanceof RainbowFetchError && error.response ? parseServerTime(error.response.headers) : undefined;
 }
 
 export type CashAuthResult<T> = { kind: 'success'; data: T } | { kind: 'authRequired' };

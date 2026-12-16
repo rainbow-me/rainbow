@@ -64,7 +64,6 @@ export async function rainbowFetch<T>(url: RequestInfo, opts: RainbowFetchReques
       }
       throw new RainbowFetchError({
         message: fetchError instanceof Error ? fetchError.message : 'Network request failed',
-        requestBody: body,
       });
     }
 
@@ -82,7 +81,6 @@ export async function rainbowFetch<T>(url: RequestInfo, opts: RainbowFetchReques
         message,
         response,
         responseBody: errorResponseBody,
-        requestBody: body,
       });
     }
   } finally {
@@ -108,24 +106,12 @@ function createParams(params: RainbowFetchRequestOpts['params']) {
 export class RainbowFetchError extends Error {
   response?: Response;
   responseBody?: any;
-  requestBody?: RequestInit['body'];
 
-  constructor({
-    message,
-    response,
-    responseBody,
-    requestBody,
-  }: {
-    message: string;
-    response?: Response;
-    responseBody?: any;
-    requestBody?: RequestInit['body'];
-  }) {
+  constructor({ message, response, responseBody }: { message: string; response?: Response; responseBody?: any }) {
     super(message);
     this.name = 'RainbowFetchError';
     this.response = response;
     this.responseBody = responseBody;
-    this.requestBody = requestBody;
   }
 }
 
