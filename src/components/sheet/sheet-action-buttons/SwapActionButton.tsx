@@ -1,4 +1,7 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
+import { View } from 'react-native';
+
+import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { navigateToSwaps } from '@/__swaps__/screens/Swap/navigateToSwaps';
 import { SwapAssetType } from '@/__swaps__/types/swap';
@@ -10,6 +13,9 @@ import * as i18n from '@/languages';
 import { useTheme } from '@/theme/ThemeContext';
 
 import SheetActionButton from './SheetActionButton';
+
+const LABEL_ENTERING = FadeIn.duration(160);
+const LABEL_EXITING = FadeOut.duration(100);
 
 type SwapActionButtonProps = {
   asset: RainbowToken;
@@ -70,11 +76,32 @@ function SwapActionButton({
           </Text>
         </Inline>
       ) : (
-        <Text align="center" color="label" containsEmoji={symbolHasEmoji} numberOfLines={1} size="20pt" weight="heavy">
-          {label || `${i18n.t(i18n.l.button.swap)}`}
-        </Text>
+        <FadingLabel containsEmoji={symbolHasEmoji} label={label || i18n.t(i18n.l.button.swap)} />
       )}
     </SheetActionButton>
+  );
+}
+
+/** Crossfades when the label changes */
+function FadingLabel({ containsEmoji, label }: { containsEmoji: boolean; label: string }) {
+  const width = useRef(0);
+
+  return (
+    <LayoutAnimationConfig skipEntering skipExiting>
+      <View
+        onLayout={event => {
+          width.current = event.nativeEvent.layout.width;
+        }}
+        // Keeps the previous label's width, so that label stays centered while it fades out
+        style={{ flexShrink: 1, minWidth: width.current }}
+      >
+        <Animated.View key={label} entering={LABEL_ENTERING} exiting={LABEL_EXITING}>
+          <Text align="center" color="label" containsEmoji={containsEmoji} numberOfLines={1} size="20pt" weight="heavy">
+            {label}
+          </Text>
+        </Animated.View>
+      </View>
+    </LayoutAnimationConfig>
   );
 }
 

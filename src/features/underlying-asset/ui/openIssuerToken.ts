@@ -18,7 +18,8 @@ export type ViewedListing = { type: 'token'; address: string; chainId: ChainId }
 export function openIssuerToken(
   token: IssuerListing['token'],
   viewed: ViewedListing,
-  underlying: UnderlyingStock & { accentColor: string }
+  underlying: UnderlyingStock & { accentColor: string },
+  perpSymbol: string | null
 ): void {
   if (viewed.type === 'token' && token.chainId === viewed.chainId && token.address.toLowerCase() === viewed.address.toLowerCase()) {
     Navigation.goBack();
@@ -38,6 +39,7 @@ export function openIssuerToken(
     },
     // Params merge, so the previous token's flags must be cleared
     hideClaimSection: undefined,
+    stockPerpSymbol: perpSymbol ?? undefined,
   };
   if (viewed.type === 'token') {
     Navigation.goBackWithParams(Routes.EXPANDED_ASSET_SHEET_V2, params);

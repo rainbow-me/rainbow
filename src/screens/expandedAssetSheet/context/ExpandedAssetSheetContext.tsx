@@ -109,6 +109,8 @@ type ExpandedAssetSheetContextType = {
   isOwnedAsset: boolean;
   isLoadingMetadata: boolean;
   isRainbowToken: boolean;
+  /** The perp market the opener linked the stock to, for use until the token metadata classifies the token */
+  stockPerpSymbol: string | undefined;
 };
 
 type ExpandedAssetSheetContextProviderProps = {
@@ -117,6 +119,7 @@ type ExpandedAssetSheetContextProviderProps = {
   chainId: ChainId;
   children: React.ReactNode;
   hideClaimSection: boolean;
+  stockPerpSymbol: string | undefined;
 };
 
 const ExpandedAssetSheetContext = createContext<ExpandedAssetSheetContextType | undefined>(undefined);
@@ -135,6 +138,7 @@ export function ExpandedAssetSheetContextProvider({
   chainId,
   children,
   hideClaimSection = false,
+  stockPerpSymbol,
 }: ExpandedAssetSheetContextProviderProps) {
   const nativeCurrency = userAssetsStoreManager(state => state.currency);
   const { isDarkMode } = useColorMode();
@@ -311,6 +315,7 @@ export function ExpandedAssetSheetContextProvider({
         isOwnedAsset,
         isLoadingMetadata,
         isRainbowToken,
+        stockPerpSymbol,
       }}
     >
       {children}

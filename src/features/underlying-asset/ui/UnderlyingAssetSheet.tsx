@@ -152,7 +152,7 @@ function Listings({
       {issuers.length > 0 && (
         <Section title={i18n.t(i18n.l.expanded_state.underlying_asset_sheet.top_issuers)}>
           {issuers.map(listing => (
-            <IssuerCard key={listing.issuer.slug} listing={listing} underlying={underlying} viewed={viewed} />
+            <IssuerCard key={listing.issuer.slug} listing={listing} perpSymbol={perpSymbol} underlying={underlying} viewed={viewed} />
           ))}
         </Section>
       )}

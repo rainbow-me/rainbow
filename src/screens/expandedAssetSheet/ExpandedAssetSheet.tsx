@@ -66,7 +66,7 @@ function ExpandedAssetSheetContent() {
 
 export function ExpandedAssetSheet() {
   const {
-    params: { asset, address, chainId, hideClaimSection = false },
+    params: { asset, address, chainId, hideClaimSection = false, stockPerpSymbol },
   } = useRoute<RouteProp<RootStackParamList, typeof Routes.EXPANDED_ASSET_SHEET_V2>>();
 
   // The charts store holds a single token, which a token or perp screen opened above this sheet replaces
@@ -84,6 +84,7 @@ export function ExpandedAssetSheet() {
       address={address}
       chainId={chainId}
       hideClaimSection={hideClaimSection}
+      stockPerpSymbol={stockPerpSymbol}
     >
       <ExpandedAssetSheetContent />
     </ExpandedAssetSheetContextProvider>

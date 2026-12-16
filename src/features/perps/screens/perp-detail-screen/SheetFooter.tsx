@@ -6,15 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EasingGradient } from '@/components/easing-gradient/EasingGradient';
 import { Box, Text, useColorMode } from '@/design-system';
-import { useAddCashRoute } from '@/features/cash/navigation/useAddCashRoute';
 import { HyperliquidButton } from '@/features/perps/components/HyperliquidButton';
+import { useOpenPositionPrerequisite } from '@/features/perps/hooks/useOpenPositionPrerequisite';
 import { navigateToNewPositionScreen } from '@/features/perps/navigation/marketNavigation';
 import { useHyperliquidAccountStore } from '@/features/perps/stores/hyperliquidAccountStore';
 import { type PerpMarket } from '@/features/perps/types';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
-import { useUserAssetSearch } from '@/state/assets/userAssetsSearch';
 
 // 32px for the easing gradient + 48px for the buttons + 12px for the extra bottom padding away from the area inset
 export const SHEET_FOOTER_HEIGHT = 32 + 48 + 12;
@@ -31,27 +30,10 @@ export function SheetFooter({ backgroundColor, market }: SheetFooterProps) {
 
   const position = useHyperliquidAccountStore(state => state.getPosition(market.symbol));
   const hasPosition = !!position;
-  const hasPerpsBalance = useHyperliquidAccountStore(state => Number(state.getBalance()) !== 0);
-  const hasDefaultAssets = useUserAssetSearch(s => s.defaultAssetIds.length > 0);
-  const { navigateToAddCash } = useAddCashRoute();
+  const prerequisite = useOpenPositionPrerequisite();
 
   const noPositionButton = useMemo(() => {
-    if (!hasDefaultAssets) {
-      return {
-        onPress: () => {
-          navigateToAddCash();
-        },
-        text: i18n.t(i18n.l.perps.actions.fund_wallet),
-      };
-    }
-    if (!hasPerpsBalance) {
-      return {
-        onPress: () => {
-          Navigation.handleAction(Routes.PERPS_DEPOSIT_SCREEN);
-        },
-        text: i18n.t(i18n.l.perps.deposit.title),
-      };
-    }
+    if (prerequisite) return { onPress: prerequisite.navigate, text: prerequisite.label };
     return {
       onPress: () => {
         navigateToNewPositionScreen(market);
@@ -63,7 +45,7 @@ export function SheetFooter({ backgroundColor, market }: SheetFooterProps) {
       },
       text: i18n.t(i18n.l.perps.actions.open_position),
     };
-  }, [hasDefaultAssets, hasPerpsBalance, market, navigateToAddCash, navigation]);
+  }, [prerequisite, market, navigation]);
 
   return (
     <Box pointerEvents="box-none" position="absolute" bottom="0px" width="full">
