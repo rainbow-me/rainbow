@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+
 import { type NativeCurrencyKey } from '@/features/currency/types';
 import { isSolanaAssetId } from '@/features/solana/core/assetId';
 import { toParsedSolanaAsset } from '@/features/solana/core/parsedAsset';
@@ -10,5 +12,8 @@ export function useWalletAsset(uniqueId: string | undefined, nativeCurrency?: Na
   const isSolana = uniqueId !== undefined && isSolanaAssetId(uniqueId);
   const evmAsset = useAccountAsset(isSolana ? undefined : uniqueId, nativeCurrency);
   const solanaBalance = useSolanaWalletBalances(state => (isSolana ? selectSolanaBalance(state, uniqueId) : undefined), deepEqual);
-  return isSolana ? solanaBalance && toParsedSolanaAsset(solanaBalance) : evmAsset;
+  return useMemo(
+    () => (isSolana ? solanaBalance && toParsedSolanaAsset(solanaBalance) : evmAsset),
+    [evmAsset, isSolana, solanaBalance]
+  );
 }
