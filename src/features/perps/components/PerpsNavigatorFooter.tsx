@@ -14,9 +14,9 @@ import { DEFAULT_MOUNT_ANIMATIONS } from '@/components/utilities/MountWhenFocuse
 import { Box, Text, TextShadow, useColorMode } from '@/design-system';
 import { typeHierarchy } from '@/design-system/typography/typeHierarchy';
 import { opacity } from '@/design-system/utils/opacity';
-import { useAddCashRoute } from '@/features/cash/navigation/useAddCashRoute';
 import { HyperliquidButton } from '@/features/perps/components/HyperliquidButton';
 import { usePerpsAccentColorContext } from '@/features/perps/context/PerpsAccentColorContext';
+import { useOpenPositionPrerequisite } from '@/features/perps/hooks/useOpenPositionPrerequisite';
 import { PerpsNavigation, usePerpsNavigationStore } from '@/features/perps/navigation/perpsNavigation';
 import { useOrderAmountValidation } from '@/features/perps/stores/derived/useOrderAmountValidation';
 import { useHlNewPositionStore } from '@/features/perps/stores/hlNewPositionStore';
@@ -26,10 +26,8 @@ import { PerpPositionSide } from '@/features/perps/types';
 import { getHyperliquidTokenId, parseHyperliquidErrorMessage } from '@/features/perps/utils';
 import * as i18n from '@/languages';
 import { logger, RainbowError } from '@/logger';
-import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { type PerpsRoute } from '@/navigation/types';
-import { useUserAssetSearch } from '@/state/assets/userAssetsSearch';
 import { useLiveTokensStore } from '@/state/liveTokens/liveTokensStore';
 import { useNavigationStore } from '@/state/navigation/navigationStore';
 import { fontWithWidth } from '@/styles/buildTextStyles';
@@ -125,10 +123,7 @@ const PerpsAccountScreenFooter = () => {
   const { isDarkMode } = useColorMode();
   const { accentColors } = usePerpsAccentColorContext();
   const safeAreaInsets = useSafeAreaInsets();
-  const balance = useHyperliquidAccountStore(state => state.getBalance());
-  const hasZeroBalance = Number(balance) === 0;
-  const hasDefaultAssets = useUserAssetSearch(s => s.defaultAssetIds.length > 0);
-  const { navigateToAddCash } = useAddCashRoute();
+  const prerequisite = useOpenPositionPrerequisite();
 
   return (
     <>
@@ -152,12 +147,8 @@ const PerpsAccountScreenFooter = () => {
       )}
       <HyperliquidButton
         onPress={() => {
-          if (hasZeroBalance) {
-            if (!hasDefaultAssets) {
-              navigateToAddCash();
-            } else {
-              Navigation.handleAction(Routes.PERPS_DEPOSIT_SCREEN);
-            }
+          if (prerequisite) {
+            prerequisite.navigate();
           } else {
             PerpsNavigation.navigate(Routes.PERPS_SEARCH_SCREEN, { type: 'newPosition' });
           }
@@ -169,11 +160,7 @@ const PerpsAccountScreenFooter = () => {
         alignItems={'center'}
       >
         <Text size="20pt" weight={'black'} color={isDarkMode ? 'black' : 'white'}>
-          {!hasDefaultAssets
-            ? i18n.t(i18n.l.perps.actions.fund_wallet)
-            : hasZeroBalance
-              ? i18n.t(i18n.l.perps.deposit.title)
-              : i18n.t(i18n.l.perps.actions.new_position)}
+          {prerequisite?.label ?? i18n.t(i18n.l.perps.actions.new_position)}
         </Text>
       </HyperliquidButton>
     </>
