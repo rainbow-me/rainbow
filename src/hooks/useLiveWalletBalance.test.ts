@@ -6,6 +6,8 @@ import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { useSolanaBalancesAddress, useSolanaBalancesStore } from '@/features/solana/data/solanaBalancesStore';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
+import { useLiveTokensStore } from '@/state/liveTokens/liveTokensStore';
+import { type LiveTokensData, type TokenData } from '@/state/liveTokens/types';
 
 import { useLiveWalletBalance } from './useLiveWalletBalance';
 
@@ -46,7 +48,7 @@ vi.mock('@/features/solana/data/solanaBalancesStore', async () => {
 });
 vi.mock('@/state/liveTokens/liveTokensStore', async () => {
   const { createBaseStore } = await import('@storesjs/stores');
-  return { useLiveTokensStore: createBaseStore(() => ({ tokens: null })) };
+  return { useLiveTokensStore: createBaseStore(() => ({ tokens: {} as LiveTokensData })) };
 });
 vi.mock('@/features/perps/stores/derived/useHyperliquidBalance', async () => {
   const { createBaseStore } = await import('@storesjs/stores');
@@ -86,14 +88,14 @@ const currentData = () =>
   solanaBalances.getState().balancesByAddressAndCurrency[`${solanaAddress.getState()}-${userAssetsStoreManager.getState().currency}`];
 const evmAssets = (amount: number) => {
   const uniqueId = 'eth_1' as ParsedSearchAsset['uniqueId'];
-  const asset = { uniqueId, native: { balance: { amount: String(amount) } } } as ParsedSearchAsset;
+  const asset = { uniqueId, balance: { amount: '2' }, native: { balance: { amount: String(amount) } } } as ParsedSearchAsset;
   return new Map(amount ? [[uniqueId, asset]] : []);
 };
 const SOL_ID = `${NATIVE_SOL_ADDRESS}_1399811149`;
 const SPL_ID = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263_1399811149';
-const balanceData = (value: string) => ({
-  balances: new Map<string, { uniqueId: string; native: { balance: { amount?: string; display: string } } }>([
-    [SOL_ID, { uniqueId: SOL_ID, native: { balance: { amount: value, display: '' } } }],
+const balanceData = (value: string | undefined, quantity = '2', uniqueId = SOL_ID) => ({
+  balances: new Map<string, { uniqueId: string; balance: { amount: string }; native: { balance: { amount?: string; display: string } } }>([
+    [uniqueId, { uniqueId, balance: { amount: quantity }, native: { balance: { amount: value, display: '' } } }],
   ]),
 });
 
@@ -104,6 +106,7 @@ const displayedBalance = () => {
 };
 
 beforeEach(() => {
+  useLiveTokensStore.setState({ tokens: {} });
   useUserAssetsStore.setState({
     address: '0x1',
     userAssets: evmAssets(100),
@@ -182,9 +185,13 @@ it('updates the header on hide/unhide without removing cached Solana holdings', 
 
 it('excludes hidden SPL values precisely and keeps unpriced holdings', () => {
   const data = balanceData('0.3');
-  data.balances.set(SOL_ID, { uniqueId: SOL_ID, native: { balance: { amount: '0.1', display: '' } } });
-  data.balances.set(SPL_ID, { uniqueId: SPL_ID, native: { balance: { amount: '0.2', display: '' } } });
-  data.balances.set('unpriced', { uniqueId: 'unpriced', native: { balance: { amount: undefined, display: '' } } });
+  data.balances.set(SOL_ID, { uniqueId: SOL_ID, balance: { amount: '2' }, native: { balance: { amount: '0.1', display: '' } } });
+  data.balances.set(SPL_ID, { uniqueId: SPL_ID, balance: { amount: '2' }, native: { balance: { amount: '0.2', display: '' } } });
+  data.balances.set('unpriced', {
+    uniqueId: 'unpriced',
+    balance: { amount: '2' },
+    native: { balance: { amount: undefined, display: '' } },
+  });
   saveBalance(data);
   useUserAssetsStore.setState({ userAssets: evmAssets(0) });
   expect(displayedBalance()).toBe('USD 0.3');
@@ -200,4 +207,91 @@ it('shows zero for a Solana-only wallet until the selected currency is available
   userAssetsStoreManager.setState({ currency: 'JPY' });
   useUserAssetsStore.setState({ userAssets: evmAssets(0) });
   expect(displayedBalance()).toBe('JPY 0');
+});
+
+const liveQuote = (
+  price = '30',
+  liquidityCap = '1000',
+  status: TokenData['reliability']['status'] = 'PRICE_RELIABILITY_STATUS_TRUSTED'
+): TokenData => ({
+  price,
+  reliability: { status, metadata: { liquidityCap } },
+  change: { change5mPct: '0', change1hPct: '0', change4hPct: '0', change12hPct: '0', change24hPct: '0' },
+  marketData: { circulatingMarketCap: '1000' },
+  updateTime: '2026-12-17T00:00:00Z',
+});
+
+it.each([SOL_ID, SPL_ID])('applies trusted live prices, caps and hiding to %s without changing stored valuations', uniqueId => {
+  saveBalance(balanceData('50', '2', uniqueId));
+  const cached = currentData();
+  expect(displayedBalance()).toBe('USD 150');
+  useLiveTokensStore.setState({ tokens: { [uniqueId]: liveQuote() } });
+  expect(displayedBalance()).toBe('USD 160');
+  useLiveTokensStore.setState({ tokens: { [uniqueId]: liveQuote('30', '55') } });
+  expect(displayedBalance()).toBe('USD 155');
+  useUserAssetsStore.setState({ hiddenAssets: new Set([uniqueId]) });
+  expect(displayedBalance()).toBe('USD 100');
+  useUserAssetsStore.setState({ hiddenAssets: new Set() });
+  expect(displayedBalance()).toBe('USD 155');
+  useLiveTokensStore.setState({ tokens: { [uniqueId]: liveQuote('30', '55', 'PRICE_RELIABILITY_STATUS_NOT_TRUSTED') } });
+  expect(displayedBalance()).toBe('USD 150');
+  useLiveTokensStore.setState({ tokens: {} });
+  expect(displayedBalance()).toBe('USD 150');
+  expect(currentData()).toBe(cached);
+});
+
+it.each(['0', undefined])('reprices a Solana-only wallet with a %s fetched valuation', value => {
+  useUserAssetsStore.setState({ userAssets: evmAssets(0) });
+  saveBalance(balanceData(value));
+  expect(displayedBalance()).toBe('USD 0');
+  useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote() } });
+  expect(displayedBalance()).toBe('USD 60');
+});
+
+it('keeps EVM live valuation unchanged in mixed and disabled-Solana wallets', () => {
+  useLiveTokensStore.setState({ tokens: { eth_1: liveQuote('60'), [SOL_ID]: liveQuote() } });
+  expect(displayedBalance()).toBe('USD 180');
+  solanaAddress.setState(null, true);
+  expect(displayedBalance()).toBe('USD 120');
+  useLiveTokensStore.setState({ tokens: { eth_1: liveQuote('60', '110') } });
+  expect(displayedBalance()).toBe('USD 110');
+  useLiveTokensStore.setState({ tokens: { eth_1: liveQuote('60', '110', 'PRICE_RELIABILITY_STATUS_NOT_TRUSTED') } });
+  expect(displayedBalance()).toBe('USD 100');
+  useUserAssetsStore.setState({ hiddenAssets: new Set(['eth_1']) });
+  expect(displayedBalance()).toBe('USD 0');
+});
+
+it('uses only the selected account holdings with cached quotes and restores a previous account', () => {
+  useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote() } });
+  expect(displayedBalance()).toBe('USD 160');
+  solanaAddress.setState('solana-b', true);
+  expect(displayedBalance()).toBe('USD 100');
+  saveBalance(balanceData('10', '1'));
+  expect(displayedBalance()).toBe('USD 130');
+  solanaAddress.setState('solana-a', true);
+  expect(displayedBalance()).toBe('USD 160');
+});
+
+it('requires a selected-currency snapshot before applying its live price and restores cached holdings', () => {
+  useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote() } });
+  expect(displayedBalance()).toBe('USD 160');
+  userAssetsStoreManager.setState({ currency: 'EUR' });
+  useUserAssetsStore.setState({ userAssets: evmAssets(90) });
+  useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote('27') } });
+  expect(displayedBalance()).toBe('EUR 90');
+  saveBalance(balanceData('45'));
+  expect(displayedBalance()).toBe('EUR 144');
+  userAssetsStoreManager.setState({ currency: 'USD' });
+  useUserAssetsStore.setState({ userAssets: evmAssets(100) });
+  useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote() } });
+  expect(displayedBalance()).toBe('USD 160');
+});
+
+it('recalculates against refreshed quantities without double-counting and clears a successful empty balance', () => {
+  useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote() } });
+  expect(displayedBalance()).toBe('USD 160');
+  saveBalance(balanceData('70', '3'));
+  expect(displayedBalance()).toBe('USD 190');
+  saveBalance({ balances: new Map() });
+  expect(displayedBalance()).toBe('USD 100');
 });
