@@ -8,6 +8,7 @@ import { EasingGradient } from '@/components/easing-gradient/EasingGradient';
 import { SlackSheet } from '@/components/sheet';
 import { Box, useColorMode } from '@/design-system';
 import { chartsActions } from '@/features/charts/stores/chartsStore';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import type Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
 
@@ -20,7 +21,7 @@ const LIGHT_HANDLE_COLOR = 'rgba(9, 17, 31, 0.3)';
 
 function ExpandedAssetSheetContent() {
   const { isDarkMode } = useColorMode();
-  const { accentColors } = useExpandedAssetSheetContext();
+  const { accentColors, basicAsset } = useExpandedAssetSheetContext();
   const safeAreaInsets = useSafeAreaInsets();
 
   return (
@@ -59,7 +60,7 @@ function ExpandedAssetSheetContent() {
           style={{ height: 32, width: '100%', pointerEvents: 'none' }}
         />
       </Box>
-      <SheetFooter />
+      {basicAsset.chainId !== SOLANA_CHAIN_ID && <SheetFooter />}
     </>
   );
 }
