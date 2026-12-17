@@ -451,15 +451,11 @@ export const NAME_SYMBOL_SEARCH_KEYS: TokenSearchAssetKey[] = ['name', 'symbol']
 
 const getImportedAsset = async (searchQuery: string, chainId: number = ChainId.mainnet): Promise<SearchAsset[]> => {
   if (isAddress(searchQuery)) {
+    const address = getAddress(searchQuery).toLowerCase();
     const provider = getProvider({ chainId });
-    const tokenContract = new Contract(searchQuery, erc20ABI, provider);
+    const tokenContract = new Contract(address, erc20ABI, provider);
     try {
-      const [name, symbol, decimals, address] = await Promise.all([
-        tokenContract.name(),
-        tokenContract.symbol(),
-        tokenContract.decimals(),
-        getAddress(searchQuery),
-      ]);
+      const [name, symbol, decimals] = await Promise.all([tokenContract.name(), tokenContract.symbol(), tokenContract.decimals()]);
       const uniqueId = getUniqueId(address, chainId);
 
       return [

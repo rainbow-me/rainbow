@@ -1,3 +1,4 @@
+import { getUniqueId } from '@/entities/assetId';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 
@@ -103,8 +104,7 @@ function transformUnderlyingAssets(tokens: PositionToken[] | undefined, currency
     acc.push({
       asset: {
         ...asset,
-        // Avoiding getUniqueId to reduce worklet native module mocking
-        uniqueId: `${asset.address}_${asset.chainId}`,
+        uniqueId: getUniqueId(asset.address, asset.chainId),
         icon_url: iconUrl,
         // Normalize Go date format and filter out Go zero time
         creationDate: normalizeDate(creationDate),
