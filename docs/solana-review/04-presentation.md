@@ -1,6 +1,6 @@
 # Shared assets, favorites and token rows
 
-[PR #7984](https://github.com/rainbow-me/rainbow/pull/7984) follows [token identity and color fixes #8003](https://github.com/rainbow-me/rainbow/pull/8003), after [shared networks #7987](https://github.com/rainbow-me/rainbow/pull/7987). It owns shared asset data, favorites, search filtering, color metadata, balance selectors and CoinRow. [PR #7985](https://github.com/rainbow-me/rainbow/pull/7985) owns swap presentation, controllers and their common runtime context.
+[PR #7984](https://github.com/rainbow-me/rainbow/pull/7984) follows [token identity and color fixes #8006](https://github.com/rainbow-me/rainbow/pull/8006), after [shared networks #7987](https://github.com/rainbow-me/rainbow/pull/7987). It owns shared asset data, favorites, search filtering, color metadata, balance selectors and CoinRow. [PR #7985](https://github.com/rainbow-me/rainbow/pull/7985) owns swap presentation, controllers and their common runtime context.
 
 ## Reading order (15–20 minutes)
 
