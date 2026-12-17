@@ -17,17 +17,13 @@ import {
   listCards,
   listCardsWithCachedAuth,
   listWallets,
-  OrderFailureReason,
-  OrderStatus,
-  RampCryptoAsset,
-  RampNetwork,
   startCardLinkSession,
   WalletSignatureMethod,
-  type BuyOrder,
   type CreateBuyOrderParams,
   type WalletSignature,
 } from './rampClient';
 import { getServerNow } from './rampClock';
+import { OrderFailureReason, OrderStatus, RampCryptoAsset, RampNetwork, type BuyOrder } from './rampOrder';
 
 let mockIsTesting: 'true' | 'false' = 'false';
 

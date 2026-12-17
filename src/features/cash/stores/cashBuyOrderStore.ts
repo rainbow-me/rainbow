@@ -11,18 +11,7 @@ import { delay } from '@/utils/delay';
 import { CASH_BUY_DESTINATION_ASSET, ORDER_SUBMISSION_REPLAY_BASE_DELAY_MS } from '../constants';
 import { isCashAccessRefusedError } from '../services/cashAccessRefusal';
 import { isPasskeyCancellation } from '../services/cashPasskeyService';
-import {
-  createBuyOrder,
-  getOrderWithCachedAuth,
-  isDefinitiveRejection,
-  isNotFoundError,
-  isTerminalBuyOrder,
-  OrderFailureReason,
-  OrderStatus,
-  type BuyOrder,
-  type BuyOrderSpec,
-  type TerminalBuyOrder,
-} from '../services/rampClient';
+import { createBuyOrder, getOrderWithCachedAuth, isDefinitiveRejection, isNotFoundError, type BuyOrderSpec } from '../services/rampClient';
 import {
   getCreationClosedAt,
   getErrorServerTime,
@@ -30,6 +19,7 @@ import {
   ORDER_REQUEST_TTL_MS,
   ORDER_SERVER_CLOCK_MARGIN_MS,
 } from '../services/rampClock';
+import { isTerminalBuyOrder, OrderFailureReason, OrderStatus, type BuyOrder, type TerminalBuyOrder } from '../services/rampOrder';
 import { buildCashPurchaseTransaction } from '../utils/buildCashPurchaseTransaction';
 import { useCashAuthGateStore } from './cashAuthGateStore';
 import { useCashWalletStore } from './cashWalletStore';

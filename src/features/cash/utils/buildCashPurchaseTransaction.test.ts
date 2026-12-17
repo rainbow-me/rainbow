@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { OrderStatus, RampError, RampNetwork, type BuyOrder } from '../services/rampClient';
+import { OrderStatus, RampError, RampNetwork, type BuyOrder } from '../services/rampOrder';
 import { buildCashPurchaseTransaction } from './buildCashPurchaseTransaction';
 
 vi.mock('@/utils/ethereumUtils', () => ({ getUniqueId: vi.fn(() => 'usdc-base') }));
