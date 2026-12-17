@@ -70,16 +70,16 @@ function KeypadHandle() {
   );
 }
 
-function AddCashHeader({ previous }: { previous: boolean }) {
+function AddCashHeader() {
   return (
     <Box alignItems="center" flexDirection="row" justifyContent="space-between" paddingHorizontal="24px" paddingTop="4px">
       <Inline alignVertical="center" space="12px">
         <CashIcon size={44} />
         <Text color="label" size="22pt" weight="heavy">
-          {i18n.t(previous ? l.previous : i18n.l.cash.add_cash)}
+          {i18n.t(i18n.l.cash.add_cash)}
         </Text>
       </Inline>
-      {!previous && <AccountAvatar />}
+      <AccountAvatar />
     </Box>
   );
 }
@@ -262,8 +262,7 @@ export const AddCashSheet = memo(function AddCashSheet() {
   const amount = useAddCashAmount();
   const payment = useApplePayStore(s => s.payment);
   const paymentWallet = useApplePayStore(s => s.walletAddress);
-  const previous = payment.status !== 'idle' && paymentWallet !== walletAddress;
-  const canRetry = payment.status === 'failed' && !previous && isCashEnabled;
+  const canRetry = payment.status === 'failed' && paymentWallet === walletAddress && isCashEnabled;
 
   useEffect(() => {
     if (Platform.OS === 'ios') useApplePayStore.getState().resume();
@@ -291,7 +290,8 @@ export const AddCashSheet = memo(function AddCashSheet() {
       showHandle={false}
     >
       <KeypadHandle />
-      <AddCashHeader previous={previous} />
+      {/* TODO(APP-4158): don't show the current wallet's avatar for an order paid from another wallet. */}
+      <AddCashHeader />
 
       {payment.status === 'idle' || payment.status === 'authorizing' ? (
         <Keypad amount={amount} key={walletAddress} walletAddress={walletAddress} backgroundColor={backgroundColor} />
