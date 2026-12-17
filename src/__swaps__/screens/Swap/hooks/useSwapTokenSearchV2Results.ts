@@ -7,7 +7,8 @@ import {
   useSwapsSearchStore,
   useSwapTokenSearchStore,
 } from '@/__swaps__/screens/Swap/resources/search/searchV2';
-import { type ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import { type SwapSearchResults } from '@/features/token-search/core/tokenSearch';
 import { useTokenSearchV2EnabledStore } from '@/features/token-search/data/tokenSearch';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
@@ -21,21 +22,23 @@ import { useSwapsStore } from '@/state/swaps/swapsStore';
 export function useSwapTokenSearchV2Results(): SwapSearchResults | null | undefined {
   const query = useSwapsSearchStore(selectSwapTokenSearchQuery);
   const chainId = useSwapsStore(selectSwapTokenSearchChainId);
-  const isActive = isSwapTokenSearchV2Active(useTokenSearchV2EnabledStore(), query);
-  const answered = useSwapTokenSearchStore(state => state.getCacheEntry({ query, chainId })?.data);
+  const includeSolana = !!useSolanaBalancesAddress();
+  const isActive = isSwapTokenSearchV2Active(useTokenSearchV2EnabledStore(), query, chainId);
+  const answered = useSwapTokenSearchStore(state => state.getCacheEntry({ query, chainId, includeSolana })?.data);
   const failed = useSwapTokenSearchStore(state => state.getStatus('isError'));
   // A failed request moves the store to its query, which has no data, so the last answer is kept here. It includes
   // answers served from the cache, which never reach the store's callbacks.
-  const lastAnswered = useRef<{ chainId: ChainId; results: SwapSearchResults } | null>(null);
+  const lastAnswered = useRef<{ chainId: SupportedChainId; includeSolana: boolean; results: SwapSearchResults } | null>(null);
 
   if (!isActive) {
     lastAnswered.current = null;
     return undefined;
   }
   if (answered) {
-    lastAnswered.current = { chainId, results: answered };
+    lastAnswered.current = { chainId, includeSolana, results: answered };
     return answered;
   }
+  if (lastAnswered.current?.includeSolana !== includeSolana) lastAnswered.current = null;
   if (failed) return lastAnswered.current?.chainId === chainId ? lastAnswered.current.results : null;
   return lastAnswered.current?.results;
 }

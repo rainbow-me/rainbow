@@ -2,6 +2,8 @@ import { type AddressOrEth, type ParsedAsset, type UniqueId } from '@/__swaps__/
 import { type AssetNetworks } from '@/entities/assetNetworks';
 import { type RainbowToken } from '@/entities/tokens';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { type SolanaAddress } from '@/features/solana/core/address';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { type TokenColors } from '@/graphql/__generated__/metadata';
 
 export type TokenSearchAssetKey = keyof ParsedAsset;
@@ -41,7 +43,12 @@ export type SearchAsset = {
   chainName?: string;
 };
 
+export type SolanaSearchAsset = Omit<SearchAsset, 'address' | 'chainId'> & { address: SolanaAddress; chainId: typeof SOLANA_CHAIN_ID };
 export type SwapTokenListAsset = Omit<SearchAsset, 'address' | 'chainId'> & Pick<RainbowToken, 'address' | 'chainId'>;
+
+export function isEvmSearchAsset(asset: SwapTokenListAsset): asset is SearchAsset {
+  return asset.chainId !== SOLANA_CHAIN_ID;
+}
 
 export type AssetToBuySectionId = 'bridge' | 'recent' | 'favorites' | 'verified' | 'unverified' | 'other_networks' | 'popular';
 
@@ -50,6 +57,6 @@ export interface AssetToBuySection {
   id: AssetToBuySectionId;
 }
 
-export type HeaderItem = { listItemType: 'header'; id: AssetToBuySectionId; data: SearchAsset[] };
-export type CoinRowItem = SearchAsset & { listItemType: 'coinRow'; sectionId: AssetToBuySectionId };
+export type HeaderItem = { listItemType: 'header'; id: AssetToBuySectionId; data: SwapTokenListAsset[] };
+export type CoinRowItem = SwapTokenListAsset & { listItemType: 'coinRow'; sectionId: AssetToBuySectionId };
 export type TokenToBuyListItem = HeaderItem | CoinRowItem;

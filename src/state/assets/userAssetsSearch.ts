@@ -1,8 +1,9 @@
 import { createBaseStore, createDerivedStore, createStoreActions } from '@storesjs/stores';
 
-import { type ParsedSearchAsset, type UniqueId } from '@/__swaps__/types/assets';
+import { type UniqueId } from '@/__swaps__/types/assets';
 import { supportedCurrencies, type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
-import type { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 
 import { type UserAssetsState } from './types';
 import { useUserAssetsStore } from './userAssets';
@@ -11,16 +12,25 @@ import { userAssetsStoreManager } from './userAssetsStoreManager';
 // ============ Types ========================================================== //
 
 type UserAssetsSearchState = {
-  chainFilter: ChainId | undefined;
+  chainFilter: SupportedChainId | undefined;
   searchQuery: string;
   reset: () => void;
-  setChainFilter: (chainFilter: ChainId | undefined) => void;
+  setChainFilter: (chainFilter: SupportedChainId | undefined) => void;
   setSearchQuery: (query: string) => void;
+};
+
+type SearchableHolding = {
+  uniqueId: string;
+  chainId: SupportedChainId;
+  name: string;
+  symbol: string;
+  address: string;
+  native: { balance: { amount?: string } };
 };
 
 type UserAssetSearch = {
   defaultAssetIds: UniqueId[];
-  search: (chainFilter: ChainId | undefined, query: string) => UniqueId[];
+  search: (chainFilter: SupportedChainId | undefined, query: string) => UniqueId[];
 };
 
 // ============ Constants ====================================================== //
@@ -46,7 +56,7 @@ export const useUserAssetsSearchStore = createBaseStore<UserAssetsSearchState>(s
   setChainFilter: chainFilter => set(state => (state.chainFilter === chainFilter ? state : { chainFilter })),
 
   setSearchQuery: query => {
-    const searchQuery = query.trim().toLowerCase();
+    const searchQuery = query.trim();
     set(state => (state.searchQuery === searchQuery ? state : { searchQuery }));
   },
 }));
@@ -92,14 +102,14 @@ export const userAssetsSearchActions = createStoreActions(useUserAssetsSearchSto
  * Builds a search index for one snapshot of asset holdings. Empty-query results stay cached;
  * recent searches reuse their result arrays, including while deleting characters.
  */
-function createUserAssetSearch(
+export function createUserAssetSearch(
   currency: SupportedCurrencyKey,
   hiddenAssets: UserAssetsState['hiddenAssets'],
-  userAssets: UserAssetsState['userAssets']
+  userAssets: ReadonlyMap<string, SearchableHolding>
 ): UserAssetSearch {
-  const allAssets: ParsedSearchAsset[] = [];
+  const allAssets: SearchableHolding[] = [];
   const defaultAssetIds: UniqueId[] = [];
-  const assetsByChain = new Map<ChainId | undefined, ParsedSearchAsset[]>();
+  const assetsByChain = new Map<SupportedChainId | undefined, SearchableHolding[]>();
   const cache = new Map<string, UniqueId[]>();
   const threshold = supportedCurrencies[currency].userAssetsSmallThreshold;
 
@@ -132,12 +142,19 @@ function createUserAssetSearch(
       if (cached) return cached;
 
       const search = query ? new RegExp(escapeRegExp(query), 'i') : null;
+      const normalizedQuery = query.toLowerCase();
       const minimum = query.length >= 2 ? 0 : threshold;
       const ids: UniqueId[] = [];
 
       for (const asset of assetsByChain.get(chainFilter) ?? []) {
         if (!(Number(asset.native.balance.amount) > minimum)) continue;
-        if (search && !search.test(asset.name) && !search.test(asset.symbol) && asset.address.toLowerCase() !== query) continue;
+        if (
+          search &&
+          !search.test(asset.name) &&
+          !search.test(asset.symbol) &&
+          (asset.chainId === SOLANA_CHAIN_ID ? asset.address !== query : asset.address.toLowerCase() !== normalizedQuery)
+        )
+          continue;
         ids.push(asset.uniqueId);
       }
 

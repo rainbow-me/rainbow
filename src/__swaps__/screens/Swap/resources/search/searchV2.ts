@@ -10,12 +10,13 @@ import { getUniqueId } from '@/entities/assetId';
 import { useDiscoverSearchQueryStore } from '@/features/discover/stores/discoverSearchQueryStore';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId, type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { isSolanaAddress } from '@/features/solana/core/address';
+import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import {
   needsCrosschainSwapSearch,
   SWAP_MAX_UNVERIFIED_RESULTS,
   SWAP_MAX_VERIFIED_RESULTS,
-  toChainSearchResults,
-  toCrosschainSearchResults,
   toSearchAssetDeployments,
   toSwapSearchResults,
   type SwapSearchResults,
@@ -28,6 +29,7 @@ import { logger, RainbowError } from '@/logger';
 import erc20ABI from '@/references/erc20-abi.json';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
 
+import { getSwapSearchResults } from './supportedTokenSearch';
 import { parseTokenSearchAcrossNetworks, parseTokenSearchResults } from './utils';
 
 type SearchItemWithRelevance = SearchAsset & {
@@ -88,11 +90,15 @@ export const useSwapsSearchStore = createBaseStore<{ searchQuery: string }>(() =
  */
 /** The query and output chain the swap token search runs with, shared by the store and the list reading its cache. */
 export const selectSwapTokenSearchQuery = (state: { searchQuery: string }) => state.searchQuery.trim();
-export const selectSwapTokenSearchChainId = (state: { selectedOutputChainId: ChainId | undefined }) =>
+export const selectSwapTokenSearchChainId = (state: { selectedOutputChainId: SupportedChainId | undefined }) =>
   state.selectedOutputChainId ?? ChainId.mainnet;
 
-export function isSwapTokenSearchV2Active(tokenSearchV2Enabled: boolean, searchQuery: string): boolean {
-  return tokenSearchV2Enabled && searchQuery.trim() !== '';
+export function isSwapTokenSearchV2Active(
+  tokenSearchV2Enabled: boolean,
+  searchQuery: string,
+  chainId: SupportedChainId = ChainId.mainnet
+): boolean {
+  return (tokenSearchV2Enabled || !isEvmChainId(chainId)) && searchQuery.trim() !== '';
 }
 
 export const useTokenSearchStore = createQueryStore<VerifiedResults, TokenSearchParams<TokenLists.Verified>>(
@@ -101,6 +107,7 @@ export const useTokenSearchStore = createQueryStore<VerifiedResults, TokenSearch
     fetcher: searchVerifiedTokens,
     disableAutoRefetching: true,
     enabled: $ =>
+      isEvmChainId($(useSwapsStore, selectSwapTokenSearchChainId)) &&
       !isSwapTokenSearchV2Active(
         $(useTokenSearchV2EnabledStore),
         $(useSwapsSearchStore, state => state.searchQuery)
@@ -108,7 +115,10 @@ export const useTokenSearchStore = createQueryStore<VerifiedResults, TokenSearch
     keepPreviousData: true,
     params: {
       list: TokenLists.Verified,
-      chainId: $ => $(useSwapsStore).selectedOutputChainId,
+      chainId: $ => {
+        const chainId = $(useSwapsStore, selectSwapTokenSearchChainId);
+        return isEvmChainId(chainId) ? chainId : ChainId.mainnet;
+      },
       query: $ => $(useSwapsSearchStore, state => (state.searchQuery.trim().length ? state.searchQuery.trim() : undefined)),
     },
     staleTime: time.minutes(2),
@@ -126,6 +136,7 @@ export const useUnverifiedTokenSearchStore = createQueryStore<SearchAsset[], Tok
         : data.slice(0, SWAP_MAX_UNVERIFIED_RESULTS),
     disableAutoRefetching: true,
     enabled: $ =>
+      isEvmChainId($(useSwapsStore, selectSwapTokenSearchChainId)) &&
       !isSwapTokenSearchV2Active(
         $(useTokenSearchV2EnabledStore),
         $(useSwapsSearchStore, state => state.searchQuery)
@@ -133,7 +144,10 @@ export const useUnverifiedTokenSearchStore = createQueryStore<SearchAsset[], Tok
     keepPreviousData: true,
     params: {
       list: TokenLists.HighLiquidity,
-      chainId: $ => $(useSwapsStore).selectedOutputChainId,
+      chainId: $ => {
+        const chainId = $(useSwapsStore, selectSwapTokenSearchChainId);
+        return isEvmChainId(chainId) ? chainId : ChainId.mainnet;
+      },
       query: $ => $(useSwapsSearchStore, state => state.searchQuery.trim()),
     },
     staleTime: time.minutes(2),
@@ -142,8 +156,9 @@ export const useUnverifiedTokenSearchStore = createQueryStore<SearchAsset[], Tok
 );
 
 type SwapTokenSearchParams = {
+  includeSolana: boolean;
   query: string;
-  chainId: ChainId;
+  chainId: SupportedChainId;
 };
 
 /**
@@ -154,9 +169,11 @@ export const useSwapTokenSearchStore = createQueryStore<SwapSearchResults | null
   cacheTime: time.seconds(15),
   fetcher: searchSwapTokens,
   disableAutoRefetching: true,
-  enabled: $ => $(useTokenSearchV2EnabledStore),
+  enabled: $ =>
+    $(useTokenSearchV2EnabledStore) || (!!$(useSolanaBalancesAddress) && !isEvmChainId($(useSwapsStore, selectSwapTokenSearchChainId))),
   keepPreviousData: true,
   params: {
+    includeSolana: $ => !!$(useSolanaBalancesAddress),
     query: $ => $(useSwapsSearchStore, selectSwapTokenSearchQuery),
     chainId: $ => $(useSwapsStore, selectSwapTokenSearchChainId),
   },
@@ -533,27 +550,29 @@ export async function discoverSearchQueryFunction(
  * verified exact matches on other chains.
  */
 async function searchSwapTokens(
-  { query, chainId }: SwapTokenSearchParams,
+  { query, chainId, includeSolana }: SwapTokenSearchParams,
   abortController: AbortController | null
 ): Promise<SwapSearchResults | null> {
   if (!query) return null;
 
   const nativeAssetByChain = useBackendNetworksStore.getState().getChainsNativeAsset();
-  const isAddressQuery = isAddress(query);
+  const isAddressQuery = isAddress(query) || isSolanaAddress(query);
 
-  const onChain = toChainSearchResults(
+  const onChain = getSwapSearchResults(
     await fetchTokenSearch({ query, category: 'CATEGORY_TOKENS', chainIds: [chainId], limit: TOKEN_SEARCH_LIMIT }, abortController),
     chainId,
-    nativeAssetByChain
+    nativeAssetByChain,
+    includeSolana
   );
 
   const crosschain = needsCrosschainSwapSearch(onChain, query)
-    ? toCrosschainSearchResults(
+    ? getSwapSearchResults(
         await fetchTokenSearch({ query, category: 'CATEGORY_TOKENS', limit: TOKEN_SEARCH_LIMIT }, abortController),
-        query,
         chainId,
-        nativeAssetByChain
-      )
+        nativeAssetByChain,
+        includeSolana,
+        query
+      ).crosschain
     : [];
 
   return toSwapSearchResults({ onChain, crosschain, query, isAddressQuery });

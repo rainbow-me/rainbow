@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 
 import { useAnimatedStyle, useDerivedValue } from 'react-native-reanimated';
 
@@ -10,8 +10,11 @@ import { SearchInput as BaseSearchInput } from '@/components/token-search/Search
 import { getTokenSearchButtonWrapperStyle } from '@/components/token-search/styles';
 import { useColorMode } from '@/design-system';
 import { foregroundColors } from '@/design-system/color/palettes';
+import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import * as i18n from '@/languages';
 import { userAssetsSearchActions } from '@/state/assets/userAssetsSearch';
+
+const onInputSearchQueryChange = (text: string) => userAssetsSearchActions.setSearchQuery(text);
 
 const onOutputSearchQueryChange = (text: string) => useSwapsSearchStore.setState({ searchQuery: text });
 
@@ -26,6 +29,11 @@ export const SearchInput = ({ output }: { output: boolean }) => {
     SwapNavigation,
   } = useSwapContext();
   const { isDarkMode } = useColorMode();
+
+  const solanaAddress = useSolanaBalancesAddress();
+
+  const onSearchQueryChange = output ? onOutputSearchQueryChange : onInputSearchQueryChange;
+  useEffect(() => () => onSearchQueryChange(''), [onSearchQueryChange]);
 
   const progress = output ? outputProgress : inputProgress;
   const isSearchFocused = useDerivedValue(() => progress.value === NavigationSteps.SEARCH_FOCUSED);
@@ -49,9 +57,10 @@ export const SearchInput = ({ output }: { output: boolean }) => {
     <BaseSearchInput
       onCancelOrClosePressWorklet={SwapNavigation.handleExitSearch}
       onSearchFocusWorklet={output ? SwapNavigation.handleFocusOutputSearch : SwapNavigation.handleFocusInputSearch}
-      onSearchQueryChange={output ? onOutputSearchQueryChange : userAssetsSearchActions.setSearchQuery}
+      onSearchQueryChange={onSearchQueryChange}
       placeholder={output ? i18n.t(i18n.l.swap.find_a_token_to_buy) : i18n.t(i18n.l.swap.search_your_tokens)}
       enablePaste={output}
+      maxPasteLength={solanaAddress ? 44 : 42}
       showButtonWhenNoAsset={output}
       isSearchFocused={isSearchFocused}
       isTokenListFocused={isTokenListFocused}
