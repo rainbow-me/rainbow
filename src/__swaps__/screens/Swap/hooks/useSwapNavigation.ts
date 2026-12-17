@@ -2,7 +2,6 @@ import { useCallback } from 'react';
 
 import { useSharedValue, type DerivedValue, type SharedValue } from 'react-native-reanimated';
 
-import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
 import { type useAnimatedInterval } from '@/hooks/reanimated/useAnimatedInterval';
 
 export const enum NavigationSteps {
@@ -14,7 +13,7 @@ export const enum NavigationSteps {
   SHOW_SETTINGS = 5,
 }
 
-export function useSwapNavigation({
+export function useSwapNavigation<Asset>({
   configProgress,
   executeSwap,
   inputProgress,
@@ -31,8 +30,8 @@ export function useSwapNavigation({
   isDegenMode: SharedValue<boolean>;
   outputProgress: SharedValue<number>;
   quoteFetchingInterval: ReturnType<typeof useAnimatedInterval>;
-  selectedInputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
-  selectedOutputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
+  selectedInputAsset: SharedValue<Asset | null>;
+  selectedOutputAsset: SharedValue<Asset | null>;
   swapInfo: DerivedValue<{ areAllInputsZero: boolean; areBothAssetsSet: boolean; isBridging: boolean }>;
 }) {
   const navigateBackToReview = useSharedValue(false);

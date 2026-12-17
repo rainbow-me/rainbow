@@ -5,7 +5,7 @@ import Animated, { runOnUI, useAnimatedRef, useAnimatedStyle, useDerivedValue } 
 
 import { COIN_ROW_WITH_PADDING_HEIGHT, CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { ListEmpty } from '@/__swaps__/screens/Swap/components/TokenList/ListEmpty';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
 import type { ParsedSearchAsset } from '@/__swaps__/types/assets';
 import { SwapAssetType } from '@/__swaps__/types/swap';
 import { analytics } from '@/analytics';
@@ -51,7 +51,8 @@ export const TokenToSellList = () => {
 const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
 
 const TokenToSellListComponent = () => {
-  const { inputProgress, internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, setAsset } = useSwapContext();
+  const { inputProgress, internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, setAsset } =
+    useEvmSwapContext();
 
   const userAssetIds = useUserAssetSearchResults();
   const userAssets = useUserAssetsStore(state => state.userAssets);

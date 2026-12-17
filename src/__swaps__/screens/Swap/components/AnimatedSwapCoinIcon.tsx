@@ -12,7 +12,7 @@ import { useTheme } from '@/theme/ThemeContext';
 import { PIXEL_RATIO } from '@/utils/deviceUtils';
 
 import { fadeConfig } from '../constants';
-import { useSwapContext } from '../providers/swap-provider';
+import { useSwapContext } from '../providers/swap-context';
 import { AnimatedChainImage } from './AnimatedChainImage';
 import { SwapCoinIconTextFallback } from './SwapCoinIconTextFallback';
 
@@ -27,11 +27,10 @@ export const AnimatedSwapCoinIcon = memo(function AnimatedSwapCoinIcon({
   chainSize?: number;
   showBadge?: boolean;
 }) {
+  const { internalSelectedInputAsset, internalSelectedOutputAsset } = useSwapContext();
+  const asset = assetType === 'input' ? internalSelectedInputAsset : internalSelectedOutputAsset;
   const { isDarkMode } = useColorMode();
   const { colors } = useTheme();
-  const { internalSelectedInputAsset, internalSelectedOutputAsset } = useSwapContext();
-
-  const asset = assetType === 'input' ? internalSelectedInputAsset : internalSelectedOutputAsset;
 
   const didErrorForUniqueId = useSharedValue<string | undefined>(undefined);
 
@@ -57,8 +56,7 @@ export const AnimatedSwapCoinIcon = memo(function AnimatedSwapCoinIcon({
   });
 
   const animatedCoinIconWrapperStyles = useAnimatedStyle(() => {
-    const assetBackgroundColor = (assetType === 'input' ? internalSelectedInputAsset : internalSelectedOutputAsset).value
-      ?.tintedBackgroundColor;
+    const assetBackgroundColor = asset.value?.tintedBackgroundColor;
     const backgroundColor = assetBackgroundColor
       ? isDarkMode
         ? getColorValueForThemeWorklet(assetBackgroundColor, isDarkMode)
@@ -123,7 +121,7 @@ export const AnimatedSwapCoinIcon = memo(function AnimatedSwapCoinIcon({
           style={[animatedEmptyStateStyles, coinIconFallbackStyle(size)]}
         />
       </Animated.View>
-      {showBadge && <AnimatedChainImage assetType={assetType} size={chainSize} />}
+      {showBadge ? <AnimatedChainImage assetType={assetType} size={chainSize} /> : null}
     </View>
   );
 });
