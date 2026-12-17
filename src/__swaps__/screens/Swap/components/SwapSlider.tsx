@@ -19,7 +19,7 @@ import Animated, {
 import { triggerHaptics } from 'react-native-turbo-haptics';
 
 import { pulsingConfig, SCRUBBER_WIDTH, SLIDER_COLLAPSED_HEIGHT, SLIDER_HEIGHT, SLIDER_WIDTH } from '@/__swaps__/screens/Swap/constants';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
 import { clamp, getColorValueForThemeWorklet } from '@/__swaps__/utils/swaps';
 import { SPRING_CONFIGS, TIMING_CONFIGS } from '@/components/animations/animationConfigs';
 import { GestureHandlerButton } from '@/components/buttons';
@@ -45,9 +45,10 @@ const NO_BALANCE_LABEL = i18n.t(i18n.l.swap.no_balance);
 export const SwapSlider = ({
   dualColor,
   height = SLIDER_HEIGHT,
-  snapPoints = [0, 0.25, 0.5, 0.75, 1], // 0%, 25%, 50%, 75%, 100%
+  snapPoints = [0, 0.25, 0.5, 0.75, 1],
   width = SLIDER_WIDTH,
 }: SwapSliderProps) => {
+  const state = useSwapContext();
   const { isDarkMode } = useColorMode();
   const {
     AnimatedSwapStyles,
@@ -59,7 +60,7 @@ export const SwapSlider = ({
     sliderPressProgress,
     sliderXPosition,
     swapInfo,
-  } = useSwapContext();
+  } = state;
 
   const maxButtonRef = useRef<TapGesture>(null!) as React.RefObject<TapGesture>;
 
@@ -436,7 +437,7 @@ export const SwapSlider = ({
             <Columns alignHorizontal="justify" alignVertical="center">
               <Inline alignVertical="center" space="6px" wrap={false}>
                 <Bleed vertical="4px">
-                  <AnimatedSwapCoinIcon showBadge={false} assetType={'input'} size={16} />
+                  <AnimatedSwapCoinIcon showBadge={false} assetType="input" size={16} />
                 </Bleed>
                 <Inline alignVertical="bottom" wrap={false}>
                   <AnimatedText

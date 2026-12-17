@@ -1,147 +1,27 @@
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
 
-import Clipboard from '@react-native-clipboard/clipboard';
-import MaskedView from '@react-native-masked-view/masked-view';
-import Animated, { useDerivedValue } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { ScreenCornerRadius } from 'react-native-screen-corner-radius';
 
-import { BalanceBadge } from '@/__swaps__/screens/Swap/components/BalanceBadge';
-import { FadeMask } from '@/__swaps__/screens/Swap/components/FadeMask';
-import { SwapActionButton } from '@/__swaps__/screens/Swap/components/SwapActionButton';
 import { SwapInput } from '@/__swaps__/screens/Swap/components/SwapInput';
-import { SwapInputValuesCaret } from '@/__swaps__/screens/Swap/components/SwapInputValuesCaret';
-import { SwapNativeInput } from '@/__swaps__/screens/Swap/components/SwapNativeInput';
 import { TokenList } from '@/__swaps__/screens/Swap/components/TokenList/TokenList';
 import { BASE_INPUT_WIDTH, INPUT_INNER_WIDTH } from '@/__swaps__/screens/Swap/constants';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
-import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
 import { TOKEN_SEARCH_INPUT_HORIZONTAL_PADDING } from '@/components/token-search/constants';
-import { AnimatedText, Box, Column, Columns, Stack, useColorMode } from '@/design-system';
-import * as i18n from '@/languages';
+import { Box } from '@/design-system';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 
-import { AnimatedSwapCoinIcon } from './AnimatedSwapCoinIcon';
-import { CopyPasteMenu } from './CopyPasteMenu';
-
-const SELECT_LABEL = i18n.t(i18n.l.swap.select);
-const NO_BALANCE_LABEL = i18n.t(i18n.l.swap.no_balance);
-const TOKEN_TO_SWAP_LABEL = i18n.t(i18n.l.swap.token_to_swap);
-
-function SwapInputActionButton() {
-  const { isDarkMode } = useColorMode();
-  const { SwapNavigation, internalSelectedInputAsset } = useSwapContext();
-
-  const label = useDerivedValue(() => {
-    const asset = internalSelectedInputAsset.value;
-    return asset?.symbol ?? (!asset ? SELECT_LABEL : '');
-  });
-
-  return (
-    <SwapActionButton
-      testID="swap-input-asset-action-button"
-      asset={internalSelectedInputAsset}
-      disableShadow={isDarkMode}
-      hugContent
-      label={label}
-      onPressWorklet={SwapNavigation.handleInputPress}
-      rightIcon={'􀆏'}
-      small
-    />
-  );
-}
-
-function SwapInputAmount() {
-  const { focusedInput, SwapTextStyles, SwapInputController } = useSwapContext();
-
-  return (
-    <CopyPasteMenu
-      onCopy={() => Clipboard.setString(SwapInputController.formattedInputAmount.value)}
-      onPaste={text => {
-        const numericValue = text && +text.replaceAll(',', '');
-        if (!numericValue) return;
-        SwapInputController.inputMethod.value = 'inputAmount';
-        SwapInputController.inputValues.modify(values => {
-          'worklet';
-          return { ...values, inputAmount: numericValue };
-        });
-      }}
-    >
-      <GestureHandlerButton
-        disableHaptics
-        disableScale
-        onPressWorklet={() => {
-          'worklet';
-          focusedInput.value = 'inputAmount';
-        }}
-      >
-        <MaskedView maskElement={<FadeMask fadeEdgeInset={2} fadeWidth={8} height={36} side="right" />} style={styles.inputTextMask}>
-          <AnimatedText
-            testID={'swap-asset-amount'}
-            ellipsizeMode="clip"
-            numberOfLines={1}
-            size="30pt"
-            style={SwapTextStyles.inputAmountTextStyle}
-            weight="bold"
-          >
-            {SwapInputController.formattedInputAmount}
-          </AnimatedText>
-          <SwapInputValuesCaret inputCaretType="inputAmount" />
-        </MaskedView>
-      </GestureHandlerButton>
-    </CopyPasteMenu>
-  );
-}
-
-function SwapInputIcon() {
-  return (
-    <Box paddingRight="10px">
-      <AnimatedSwapCoinIcon assetType="input" size={36} chainSize={16} />
-    </Box>
-  );
-}
-
-function InputAssetBalanceBadge() {
-  const { internalSelectedInputAsset, SwapInputController } = useSwapContext();
-
-  const label = useDerivedValue(() => {
-    const asset = internalSelectedInputAsset.value;
-    const hasBalance = Number(asset?.balance.amount) > 0 && asset?.balance.display;
-    const balance = (hasBalance && asset?.balance.display) || NO_BALANCE_LABEL;
-
-    return asset ? balance : TOKEN_TO_SWAP_LABEL;
-  });
-
-  return (
-    <GestureHandlerButton hitSlop={6} onPressWorklet={SwapInputController.setValueToMaxSwappableAmount}>
-      <BalanceBadge label={label} />
-    </GestureHandlerButton>
-  );
-}
+import { SwapAssetFields } from './SwapAssetFields';
 
 export function SwapInputAsset() {
-  const { outputProgress, inputProgress, AnimatedSwapStyles, internalSelectedInputAsset, SwapNavigation } = useSwapContext();
+  const state = useSwapContext();
+  const { outputProgress, inputProgress, AnimatedSwapStyles, internalSelectedInputAsset } = state;
 
   return (
     <SwapInput asset={internalSelectedInputAsset} otherInputProgress={outputProgress} progress={inputProgress}>
       <Box testID={'swap-asset-input'} as={Animated.View} style={AnimatedSwapStyles.inputStyle}>
-        <Stack space="16px">
-          <Columns alignHorizontal="justify" alignVertical="center">
-            <Column width="content">
-              <SwapInputIcon />
-            </Column>
-            <SwapInputAmount />
-            <Column width="content">
-              <SwapInputActionButton />
-            </Column>
-          </Columns>
-          <Columns alignHorizontal="justify" alignVertical="center" space="10px">
-            <SwapNativeInput nativeInputType="inputNativeValue" />
-            <Column width="content">
-              <InputAssetBalanceBadge />
-            </Column>
-          </Columns>
-        </Stack>
+        <SwapAssetFields />
       </Box>
       <Box
         as={Animated.View}
@@ -151,11 +31,7 @@ export function SwapInputAsset() {
         style={AnimatedSwapStyles.inputTokenListStyle}
         width={{ custom: INPUT_INNER_WIDTH }}
       >
-        <TokenList
-          onCancelOrClosePressWorklet={SwapNavigation.handleExitSearch}
-          onSearchFocusWorklet={SwapNavigation.handleFocusInputSearch}
-          output={false}
-        />
+        <TokenList output={false} />
       </Box>
     </SwapInput>
   );

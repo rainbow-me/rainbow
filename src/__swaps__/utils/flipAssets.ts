@@ -18,7 +18,7 @@ export function getInputValuesForSliderPositionWorklet({
 }: {
   inputNativePrice?: number;
   percentageToSwap: number;
-  selectedInputAsset: ExtendedAnimatedAssetWithColors | null;
+  selectedInputAsset: Pick<ExtendedAnimatedAssetWithColors, 'maxSwappableAmount' | 'type' | 'nativePrice' | 'price'> | null;
   sliderXPosition: number;
 }) {
   'worklet';
