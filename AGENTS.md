@@ -67,3 +67,7 @@ PRs are deliberately narrow. Refactor and migration PRs are behavior-preserving:
 ## Reviewing
 
 Hold PRs to the scope contract above, not to the state of the code they touch: flag only what a PR introduces, makes worse, or newly exposes. A severe pre-existing issue may be surfaced, clearly marked as pre-existing and out of scope, without counting against the PR. Don't ask a PR to widen its scope.
+
+## Solana session context
+
+For work on Solana, read [SOLANA_CONTEXT.md](SOLANA_CONTEXT.md) first. It links the current five-PR stack, implementation guides, historical decisions and verification limits. Distinguish superseded proposals from current code, and preserve local changes and other sessions' runtime state.

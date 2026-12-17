@@ -145,3 +145,38 @@ describe('useSwapTokenSearchStore', () => {
     useSwapsSearchStore.setState({ searchQuery: '' });
   });
 });
+
+vi.mock('@/features/solana/data/solanaBalancesStore', async () => {
+  const { createBaseStore } = await import('@storesjs/stores');
+  return { useSolanaBalancesAddress: createBaseStore(() => null) };
+});
+
+it('uses the same verified/unverified ordering on Solana and keeps mint casing and colors', async () => {
+  const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+  const token = item('JUP', [[`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:${mint}`, 6]]);
+  if (token.token) token.token.colors = { primary: '#abcdef' };
+  searchTokens.mockResolvedValue({ sections: [{ type: 'SECTION_TYPE_TOKENS', items: [token] }] });
+  const result = await useSwapTokenSearchStore.getState().fetch({ query: mint, chainId: 1399811149, includeSolana: true }, { force: true });
+  expect(result?.verified).toMatchObject([{ address: mint, chainId: 1399811149, colors: { primary: '#abcdef' } }]);
+  expect(searchTokens.mock.calls.at(-1)?.[0]).toMatchObject({ query: mint, chainIds: [1399811149] });
+});
+
+it('keeps mixed-chain backend ranking and isolates cache entries when Solana is disabled', async () => {
+  const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+  const sol = item('MATCH', [[`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:${mint}`, 6]]);
+  const evm = item('MATCH', [[`eip155:8453/erc20:${BRETT_BASE}`, 18]]);
+  searchTokens.mockImplementation(async ({ chainIds }) =>
+    chainIds ? {} : { sections: [{ type: 'SECTION_TYPE_TOKENS', items: [sol, evm] }] }
+  );
+  const enabled = await useSwapTokenSearchStore
+    .getState()
+    .fetch({ query: 'MATCH', chainId: ChainId.mainnet, includeSolana: true }, { force: true });
+  const disabled = await useSwapTokenSearchStore
+    .getState()
+    .fetch({ query: 'MATCH', chainId: ChainId.mainnet, includeSolana: false }, { force: true });
+  expect(enabled?.crosschain.map(asset => asset.chainId)).toEqual([1399811149, ChainId.base]);
+  expect(disabled?.crosschain.map(asset => asset.chainId)).toEqual([ChainId.base]);
+  expect(useSwapTokenSearchStore.getState().getCacheEntry({ query: 'MATCH', chainId: ChainId.mainnet, includeSolana: true })?.data).toEqual(
+    enabled
+  );
+});

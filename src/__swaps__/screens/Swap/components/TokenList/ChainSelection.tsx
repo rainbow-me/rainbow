@@ -3,7 +3,8 @@ import { Text as RNText, StyleSheet } from 'react-native';
 
 import Animated, { useDerivedValue, type AnimatedRef } from 'react-native-reanimated';
 
-import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
+import { getSwapChainList } from '@/__swaps__/screens/Swap/resources/swapUserAssets';
 import { type TokenToBuyListItem } from '@/__swaps__/types/search';
 import { analytics } from '@/analytics';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
@@ -11,13 +12,12 @@ import { AnimatedText, Bleed, Box, Inline, Text, TextIcon, useColorMode } from '
 import { opacity } from '@/design-system/utils/opacity';
 import { ChainImage } from '@/features/network/components/ChainImage';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
-import { type ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { useSharedValueState } from '@/hooks/reanimated/useSharedValueState';
 import { useAccountAccentColor } from '@/hooks/useAccountAccentColor';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
-import { userAssetsActions } from '@/state/assets/userAssets';
 import { userAssetsSearchActions, useUserAssetsSearchStore } from '@/state/assets/userAssetsSearch';
 import { useStoreSharedValue } from '@/state/internal/hooks/useStoreSharedValue';
 import { swapsStore } from '@/state/swaps/swapsStore';
@@ -31,7 +31,7 @@ type ChainSelectionProps = {
 export const ChainSelection = memo(function ChainSelection({ allText, animatedRef, output }: ChainSelectionProps) {
   const { isDarkMode } = useColorMode();
   const { accentColor } = useAccountAccentColor();
-  const { inputSearchRef, outputSearchRef, selectedOutputChainId, setSelectedOutputChainId } = useEvmSwapContext();
+  const { inputSearchRef, outputSearchRef, selectedOutputChainId, setSelectedOutputChainId } = useSwapContext();
 
   const chainLabels = useBackendNetworksStore(s => s.getChainsLabel());
   const inputChainFilter = useStoreSharedValue(useUserAssetsSearchStore, s => s.chainFilter);
@@ -45,7 +45,7 @@ export const ChainSelection = memo(function ChainSelection({ allText, animatedRe
   });
 
   const handleSelectChain = useCallback(
-    (chainId: ChainId | undefined) => {
+    (chainId: SupportedChainId | undefined) => {
       animatedRef.current?.scrollToOffset({ animated: true, offset: 0 });
 
       if (output && chainId) {
@@ -68,7 +68,7 @@ export const ChainSelection = memo(function ChainSelection({ allText, animatedRe
     else inputSearchRef.current?.blur();
 
     Navigation.handleAction(Routes.NETWORK_SELECTOR, {
-      allowedNetworks: output ? userAssetsActions.getBalanceSortedChainList() : userAssetsActions.getChainsWithBalance(),
+      allowedNetworks: getSwapChainList(output),
       canEdit: false,
       canSelectAllNetworks: !output,
       goBackOnSelect: true,
@@ -125,7 +125,7 @@ export const ChainSelection = memo(function ChainSelection({ allText, animatedRe
 });
 
 const ChainButtonIcon = ({ output }: { output: boolean | undefined }) => {
-  const { selectedOutputChainId: animatedSelectedOutputChainId } = useEvmSwapContext();
+  const { selectedOutputChainId: animatedSelectedOutputChainId } = useSwapContext();
 
   const chainFilter = useUserAssetsSearchStore(s => s.chainFilter);
   const selectedOutputChainId = useSharedValueState(animatedSelectedOutputChainId, { pauseSync: !output });

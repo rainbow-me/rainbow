@@ -8,6 +8,8 @@ import { SearchInput } from './SearchInput';
 
 const state = vi.hoisted(() => ({
   dark: false,
+  cleanups: [] as (() => void)[],
+  solanaAddress: null as string | null,
   selected: { value: null as null | { highContrastColor: { light: string; dark: string } } },
   inputProgress: { value: 1 },
   outputProgress: { value: 1 },
@@ -16,6 +18,12 @@ const state = vi.hoisted(() => ({
   SwapNavigation: { handleExitSearch: vi.fn(), handleFocusInputSearch: vi.fn(), handleFocusOutputSearch: vi.fn() },
   inputQuery: vi.fn(),
   outputQuery: vi.fn(),
+}));
+vi.mock('react', async original => ({
+  ...(await original<typeof import('react')>()),
+  useEffect: (effect: () => () => void) => {
+    state.cleanups.push(effect());
+  },
 }));
 vi.mock('../providers/swap-context', () => ({
   useSwapContext: () => ({ ...state, internalSelectedInputAsset: state.selected, internalSelectedOutputAsset: state.selected }),
@@ -31,6 +39,7 @@ vi.mock('react-native-reanimated', () => ({
   }),
   useAnimatedStyle: (fn: () => unknown) => fn(),
 }));
+vi.mock('@/features/solana/data/solanaBalancesStore', () => ({ useSolanaBalancesAddress: () => state.solanaAddress }));
 vi.mock('@/design-system/utils/opacity', () => ({ opacity: (color: string, alpha: number) => `${color}:${alpha}` }));
 vi.mock('@/components/token-search/SearchInput', () => ({ SearchInput: 'SearchInput' }));
 vi.mock('@/design-system', () => ({ useColorMode: () => ({ isDarkMode: state.dark }) }));
@@ -44,6 +53,7 @@ vi.mock('@/state/assets/userAssets', () => ({ userAssetsActions: {} }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  state.cleanups = [];
   state.dark = false;
   state.selected.value = null;
   state.inputProgress.value = 1;
@@ -90,4 +100,19 @@ it.each([false, true])('preserves selected, missing and paste button colors in d
       }
     }
   }
+});
+
+it('accepts Solana mint length when enabled without changing the input/output paste policy', () => {
+  state.solanaAddress = null;
+  expect(SearchInput({ output: true }).props.maxPasteLength).toBe(42);
+  state.solanaAddress = 'enabled';
+  expect(SearchInput({ output: true }).props.maxPasteLength).toBe(44);
+  expect(SearchInput({ output: false }).props.enablePaste).toBe(false);
+});
+
+it.each([false, true])('clears only its own query when search unmounts or changes side, output=%s', output => {
+  SearchInput({ output });
+  state.cleanups.forEach(cleanup => cleanup());
+  expect(output ? state.outputQuery : state.inputQuery).toHaveBeenCalledWith(output ? { searchQuery: '' } : '');
+  expect(output ? state.inputQuery : state.outputQuery).not.toHaveBeenCalled();
 });

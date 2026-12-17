@@ -1,10 +1,13 @@
 import { type Address } from 'viem';
 
 import { type AddressOrEth } from '@/__swaps__/types/assets';
-import { type SearchAsset } from '@/__swaps__/types/search';
+import { type SearchAsset, type SolanaSearchAsset, type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { getUniqueId } from '@/entities/assetId';
 import { getEvmAssetNetwork } from '@/entities/assetNetworks';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
+import { isSolanaAddress } from '@/features/solana/core/address';
+import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 
 // The subset of the gateway contract (protobuf-registry, external/tokensearch/search.proto) the app reads. Its JSON
@@ -59,11 +62,13 @@ export type TokenSearchResult = {
 export type NativeAssetByChain = Partial<Record<ChainId, { address: AddressOrEth; decimals: number }>>;
 
 export type ChainSearchResults = {
-  verified: SearchAsset[];
-  unverified: SearchAsset[];
+  verified: SwapTokenListAsset[];
+  unverified: SwapTokenListAsset[];
 };
 
-type ParsedInstance = { address: AddressOrEth; chainId: ChainId; decimals: number };
+type ParsedInstance = Pick<SwapTokenListAsset, 'address' | 'chainId' | 'decimals'> & { isNativeAsset: boolean };
+type EvmInstance = ParsedInstance & Pick<SearchAsset, 'address' | 'chainId'>;
+type SolanaInstance = ParsedInstance & Pick<SolanaSearchAsset, 'address' | 'chainId'>;
 
 const ASSET_ID_PATTERN = /^eip155:([1-9]\d*)\/(erc20|native):(.+)$/;
 const CONTRACT_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
@@ -81,7 +86,7 @@ function isSupportedChain(chainId: number, nativeAssetByChain: NativeAssetByChai
  * Parses an instance, keeping it only when it is a deployment the app can open: an ERC-20 contract, or the native coin
  * at the app's own native address for that chain.
  */
-function parseInstance(instance: TokenSearchInstance, nativeAssetByChain: NativeAssetByChain): ParsedInstance | null {
+function parseInstance(instance: TokenSearchInstance, nativeAssetByChain: NativeAssetByChain): EvmInstance | null {
   const match = ASSET_ID_PATTERN.exec(instance.assetId);
   if (!match) return null;
 
@@ -97,47 +102,66 @@ function parseInstance(instance: TokenSearchInstance, nativeAssetByChain: Native
   const [, , namespace, address] = match;
   if (namespace === 'native') {
     // The app's own decimals, as the backend reports unknown decimals as 0
-    return isLowerCaseMatch(address, nativeAddress) ? { address: nativeAddress, chainId, decimals: nativeAsset.decimals } : null;
+    return isLowerCaseMatch(address, nativeAddress)
+      ? { address: nativeAddress, chainId, decimals: nativeAsset.decimals, isNativeAsset: true }
+      : null;
   }
 
   const isContract =
     CONTRACT_ADDRESS_PATTERN.test(address) && !isLowerCaseMatch(address, ZERO_ADDRESS) && !isLowerCaseMatch(address, nativeAddress);
-  return isContract ? { address: address.toLowerCase() as Address, chainId, decimals } : null;
+  return isContract ? { address: address.toLowerCase() as Address, chainId, decimals, isNativeAsset: false } : null;
 }
 
-type ParsedToken = { token: TokenSearchToken; symbol: string; instances: ParsedInstance[] };
+const SOLANA_ASSET_PREFIX = `${SOLANA_MAINNET_CHAIN}/`;
+
+function parseSolanaInstance(instance: TokenSearchInstance): SolanaInstance | null {
+  if (typeof instance.assetId !== 'string' || !instance.assetId.startsWith(SOLANA_ASSET_PREFIX)) return null;
+  const [kind, mint, extra] = instance.assetId.slice(SOLANA_ASSET_PREFIX.length).split(':');
+  if (extra !== undefined || typeof mint !== 'string' || !isSolanaAddress(mint)) return null;
+  const isNativeAsset = kind === 'native';
+  if (isNativeAsset ? mint !== NATIVE_SOL_ADDRESS : kind !== 'token') return null;
+  const decimals = isNativeAsset ? 9 : (instance.decimals ?? 0);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS) return null;
+  return { address: mint, chainId: SOLANA_CHAIN_ID, decimals, isNativeAsset };
+}
+
+type ParsedToken<I extends ParsedInstance> = { token: TokenSearchToken; symbol: string; instances: I[]; networks: SearchAsset['networks'] };
 
 export function isSupportedSearchToken(token: TokenSearchToken | undefined): token is TokenSearchToken & { symbol: string } {
   return !!token?.symbol && token.verification !== 'VERIFICATION_STATUS_SCAM' && token.risk?.level !== 'RISK_LEVEL_HIGH';
 }
 
 /**
- * Parses a search item, keeping one deployment per chain, the first listed. Returns `null` for anything the app must not
+ * Parses a search item, keeping the first deployment per EVM chain and per Solana mint. Returns `null` for anything the app must not
  * show: an item that isn't a token, a scam or high-risk token (such as a spoof of a protected symbol), a token with no
  * symbol, or a token with no deployment the app can open.
  */
-function parseToken(item: TokenSearchItem, nativeAssetByChain: NativeAssetByChain): ParsedToken | null {
+function parseToken<I extends ParsedInstance>(
+  item: TokenSearchItem,
+  parse: (instance: TokenSearchInstance) => I | null
+): ParsedToken<I> | null {
   const { token } = item;
   if (!isSupportedSearchToken(token)) return null;
 
-  const instances: ParsedInstance[] = [];
+  const instances: I[] = [];
   for (const instance of token.instances ?? []) {
-    const parsed = parseInstance(instance, nativeAssetByChain);
-    if (parsed && !instances.some(({ chainId }) => chainId === parsed.chainId)) instances.push(parsed);
+    const parsed = parse(instance);
+    if (
+      parsed &&
+      !instances.some(other => other.chainId === parsed.chainId && (parsed.chainId !== SOLANA_CHAIN_ID || other.address === parsed.address))
+    )
+      instances.push(parsed);
   }
-  return instances.length ? { token, symbol: token.symbol, instances } : null;
+  if (!instances.length) return null;
+  const networks: SearchAsset['networks'] = {};
+  for (const instance of instances) networks[instance.chainId] = { address: instance.address, decimals: instance.decimals };
+  return { token, symbol: token.symbol, instances, networks };
 }
 
-function toDeploymentAsset(
-  { token, symbol, instances }: ParsedToken,
-  selected: ParsedInstance,
-  nativeAssetByChain: NativeAssetByChain
-): SearchAsset {
-  const networks: SearchAsset['networks'] = {};
-  for (const instance of instances) {
-    networks[instance.chainId] = { address: instance.address, decimals: instance.decimals };
-  }
-
+function toDeploymentAsset<I extends ParsedInstance>(
+  { token, symbol, networks }: ParsedToken<I>,
+  selected: I
+): Omit<SearchAsset, 'address' | 'chainId'> & Pick<I, 'address' | 'chainId'> {
   return {
     address: selected.address,
     chainId: selected.chainId,
@@ -145,7 +169,7 @@ function toDeploymentAsset(
     decimals: selected.decimals,
     highLiquidity: false,
     icon_url: token.iconUrl,
-    isNativeAsset: selected.address === nativeAssetByChain[selected.chainId]?.address,
+    isNativeAsset: selected.isNativeAsset,
     isRainbowCurated: false,
     isVerified: token.verification === 'VERIFICATION_STATUS_VERIFIED',
     mainnetAddress: getEvmAssetNetwork(networks, ChainId.mainnet)?.address ?? ('' as Address),
@@ -161,10 +185,10 @@ function toDeploymentAsset(
  * the chain the backend opens. Returns `null` for anything the app must not show (see `parseToken`).
  */
 export function toSearchAsset(item: TokenSearchItem, nativeAssetByChain: NativeAssetByChain, chainId?: ChainId): SearchAsset | null {
-  const parsed = parseToken(item, nativeAssetByChain);
+  const parsed = parseToken(item, instance => parseInstance(instance, nativeAssetByChain));
   if (!parsed) return null;
   const selected = parsed.instances.find(instance => instance.chainId === chainId) ?? parsed.instances[0];
-  return toDeploymentAsset(parsed, selected, nativeAssetByChain);
+  return toDeploymentAsset(parsed, selected);
 }
 
 /** Every result in display order, `top` first. Unknown section types are skipped, as the contract requires. */
@@ -189,13 +213,26 @@ function toSearchAssets(result: TokenSearchResult, nativeAssetByChain: NativeAss
 export function toSearchAssetDeployments(result: TokenSearchResult, nativeAssetByChain: NativeAssetByChain): SearchAsset[] {
   const deployments: SearchAsset[] = [];
   for (const item of getTokenSearchItems(result)) {
-    const parsed = parseToken(item, nativeAssetByChain);
+    const parsed = parseToken(item, instance => parseInstance(instance, nativeAssetByChain));
     if (!parsed) continue;
     for (const instance of parsed.instances) {
-      deployments.push(toDeploymentAsset(parsed, instance, nativeAssetByChain));
+      deployments.push(toDeploymentAsset(parsed, instance));
     }
   }
   return deployments;
+}
+
+/** Swap-only entry point; Discover continues to parse EVM deployments only. */
+export function toSwapSearchAssetDeployments(
+  item: TokenSearchItem,
+  nativeAssetByChain: NativeAssetByChain,
+  includeSolana: boolean
+): SwapTokenListAsset[] {
+  const parsed = parseToken<ParsedInstance>(
+    item,
+    instance => parseInstance(instance, nativeAssetByChain) ?? (includeSolana ? parseSolanaInstance(instance) : null)
+  );
+  return parsed ? parsed.instances.map(instance => toDeploymentAsset(parsed, instance)) : [];
 }
 
 /** Results deployed on `chainId`, opened there and split by verification. */
@@ -230,10 +267,10 @@ export function toCrosschainSearchResults(
   const normalizedQuery = query.trim().replace(/^\$/, '').toLowerCase();
   const assets: SearchAsset[] = [];
   for (const item of getTokenSearchItems(result)) {
-    const parsed = parseToken(item, nativeAssetByChain);
+    const parsed = parseToken(item, instance => parseInstance(instance, nativeAssetByChain));
     if (!parsed) continue;
     const selected = parsed.instances.find(isQuotable) ?? parsed.instances[0];
-    assets.push(toDeploymentAsset(parsed, selected, nativeAssetByChain));
+    assets.push(toDeploymentAsset(parsed, selected));
   }
   return assets.filter(
     asset =>
@@ -249,9 +286,9 @@ export const SWAP_MAX_VERIFIED_RESULTS = 24;
 export const SWAP_MAX_UNVERIFIED_RESULTS = 6;
 
 export type SwapSearchResults = {
-  verified: SearchAsset[];
-  unverified: SearchAsset[];
-  crosschain: SearchAsset[];
+  verified: SwapTokenListAsset[];
+  unverified: SwapTokenListAsset[];
+  crosschain: SwapTokenListAsset[];
 };
 
 /**
@@ -274,14 +311,18 @@ export function toSwapSearchResults({
   isAddressQuery,
 }: {
   onChain: ChainSearchResults;
-  crosschain: SearchAsset[];
+  crosschain: SwapTokenListAsset[];
   query: string;
   isAddressQuery: boolean;
 }): SwapSearchResults {
   const verified = onChain.verified.filter(asset => isQuotable(asset) && (query.length > 1 || !!asset.icon_url));
   const unverified =
     query.length > 2
-      ? onChain.unverified.filter(asset => isQuotable(asset) && (!isAddressQuery || isLowerCaseMatch(asset.address, query)))
+      ? onChain.unverified.filter(
+          asset =>
+            isQuotable(asset) &&
+            (!isAddressQuery || (asset.chainId === SOLANA_CHAIN_ID ? asset.address === query : isLowerCaseMatch(asset.address, query)))
+        )
       : [];
 
   return {

@@ -100,3 +100,8 @@ it('shows no results from another output chain when a search fails after switchi
   await vi.waitFor(() => expect(useSwapTokenSearchStore.getState().getStatus('isError')).toBe(true));
   await vi.waitFor(() => expect(shown).toBeNull());
 });
+
+vi.mock('@/features/solana/data/solanaBalancesStore', async () => {
+  const { createBaseStore } = await import('@storesjs/stores');
+  return { useSolanaBalancesAddress: createBaseStore(() => null) };
+});

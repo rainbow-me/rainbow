@@ -57,7 +57,12 @@ const evmQuoteAdapter: SwapQuoteAdapter<ExtendedAnimatedAssetWithColors, Quote |
   onReceived: (quote, inputAsset, outputAsset) => analytics.track(analytics.event.swapsReceivedQuote, { inputAsset, outputAsset, quote }),
   onError: (data, context) => {
     'worklet';
-    if (!data || 'error' in data) analyticsTrackQuoteFailed(data, context);
+    if (!data || 'error' in data)
+      analyticsTrackQuoteFailed(data, {
+        ...context,
+        inputAmount: context.inputAmount === undefined ? undefined : Number(context.inputAmount),
+        outputAmount: context.outputAmount === undefined ? undefined : Number(context.outputAmount),
+      });
   },
 };
 
