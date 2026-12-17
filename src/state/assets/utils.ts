@@ -225,7 +225,7 @@ export function parsedSearchAssetToParsedAddressAsset(asset: ParsedSearchAsset) 
     network: useBackendNetworksStore.getState().getChainsName()[asset.chainId],
     name: asset.name,
     chainId: asset.chainId,
-    color: asset.colors?.primary ?? asset.colors?.fallback,
+    color: asset.colors?.primary ?? asset.colors?.fallback ?? undefined,
     colors: asset.colors?.primary
       ? {
           primary: asset.colors.primary,
@@ -255,7 +255,7 @@ export function parsedSearchAssetToParsedAddressAsset(asset: ParsedSearchAsset) 
         display: asset.native.price?.display,
       },
     },
-    shadowColor: asset.colors?.shadow,
+    shadowColor: asset.colors?.shadow ?? undefined,
     symbol: asset.symbol,
     underlyingStock: asset.underlyingStock,
     type: asset.type,

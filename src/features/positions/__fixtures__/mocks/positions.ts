@@ -2,7 +2,7 @@ import type { RainbowBorrow, RainbowDeposit, RainbowPool, RainbowPosition, Rainb
 import type { Asset } from '../../types/generated/common/asset';
 import type { DApp } from '../../types/generated/common/dapp';
 import type { DetailType, ListPositionsResponse, PortfolioItem, PositionName } from '../../types/generated/positions/positions';
-import { createMockPositionAsset } from './assets';
+import { createMockPositionAsset, type MockPositionAssetSymbol } from './assets';
 
 // ================================ HELPERS ================================
 
@@ -239,7 +239,7 @@ export function createMockRainbowPosition(type: string, overrides?: Partial<Rain
   };
 }
 
-export function createMockDeposit(symbol: string, quantity: string, value: string): RainbowDeposit {
+export function createMockDeposit(symbol: MockPositionAssetSymbol, quantity: string, value: string): RainbowDeposit {
   return {
     asset: createMockPositionAsset(symbol, 1),
     quantity,
@@ -248,7 +248,12 @@ export function createMockDeposit(symbol: string, quantity: string, value: strin
   };
 }
 
-export function createMockPool(symbol: string, quantity: string, value: string, overrides?: Partial<RainbowPool>): RainbowPool {
+export function createMockPool(
+  symbol: MockPositionAssetSymbol,
+  quantity: string,
+  value: string,
+  overrides?: Partial<RainbowPool>
+): RainbowPool {
   return {
     asset: createMockPositionAsset(symbol, 1),
     quantity,
@@ -260,7 +265,12 @@ export function createMockPool(symbol: string, quantity: string, value: string, 
   };
 }
 
-export function createMockStake(symbol: string, quantity: string, value: string, overrides?: Partial<RainbowStake>): RainbowStake {
+export function createMockStake(
+  symbol: MockPositionAssetSymbol,
+  quantity: string,
+  value: string,
+  overrides?: Partial<RainbowStake>
+): RainbowStake {
   const base = {
     asset: createMockPositionAsset(symbol, 1),
     quantity,
@@ -287,7 +297,7 @@ export function createMockStake(symbol: string, quantity: string, value: string,
   } as RainbowStake;
 }
 
-export function createMockBorrow(symbol: string, quantity: string, value: string): RainbowBorrow {
+export function createMockBorrow(symbol: MockPositionAssetSymbol, quantity: string, value: string): RainbowBorrow {
   return {
     asset: createMockPositionAsset(symbol, 1),
     quantity,

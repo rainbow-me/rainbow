@@ -6,12 +6,13 @@ import { rankings } from 'match-sorter';
 import { useDiscoverSearchStore } from '@/__swaps__/screens/Swap/resources/search/searchV2';
 import { type SearchAsset, type TokenSearchAssetKey, type TokenSearchThreshold } from '@/__swaps__/types/search';
 import { getUniqueId } from '@/entities/assetId';
+import { getEvmAssetNetwork } from '@/entities/assetNetworks';
 import { useDiscoverSearchQueryStore } from '@/features/discover/stores/discoverSearchQueryStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { addHexPrefix } from '@/handlers/web3';
 import tokenSectionTypes from '@/helpers/tokenSectionTypes';
 import * as i18n from '@/languages';
-import { useFavorites } from '@/resources/favorites';
+import { getFavoriteAssets, useFavorites } from '@/resources/favorites';
 import { filterList } from '@/utils/search';
 
 import { useTheme } from '../theme/ThemeContext';
@@ -32,14 +33,18 @@ export const useSearchCurrencyList = () => {
 
   const { favoritesMetadata: favoriteMap } = useFavorites();
   const unfilteredFavorites = useMemo(() => {
-    return Object.values(favoriteMap)
-      .filter(token => token.networks[ChainId.mainnet])
-      .map(favToken => ({
+    return getFavoriteAssets(favoriteMap, ChainId.mainnet).map<SearchAsset>(favToken => {
+      const networks = favToken.networks;
+      return {
         ...favToken,
-        favorite: true,
-        mainnetAddress: favToken.networks?.[ChainId.mainnet]?.address || favToken.mainnet_address,
+        highLiquidity: favToken.highLiquidity ?? false,
+        isRainbowCurated: favToken.isRainbowCurated ?? false,
+        isVerified: favToken.isVerified ?? false,
+        networks: networks ?? {},
+        mainnetAddress: getEvmAssetNetwork(networks, ChainId.mainnet)?.address || favToken.mainnetAddress,
         uniqueId: getUniqueId(favToken.address, ChainId.mainnet),
-      })) as SearchAsset[];
+      };
+    });
   }, [favoriteMap]);
 
   const memoizedData = useMemo(() => {

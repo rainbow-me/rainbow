@@ -328,7 +328,7 @@ export type Colors = {
 };
 
 type ExtractColorValueForColorsProps = {
-  colors: TokenColors;
+  colors: Partial<TokenColors>;
 };
 
 export const extractColorValueForColors = ({

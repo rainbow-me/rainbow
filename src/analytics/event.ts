@@ -1,4 +1,9 @@
-import { type AddressOrEth, type ExtendedAnimatedAssetWithColors, type ParsedSearchAsset } from '@/__swaps__/types/assets';
+import {
+  type AddressOrEth,
+  type ExtendedAnimatedAssetWithColors,
+  type ParsedSearchAsset,
+  type SupportedAssetAddress,
+} from '@/__swaps__/types/assets';
 import { type SwapAssetType } from '@/__swaps__/types/swap';
 import { type CardType } from '@/components/cards/GenericCard';
 import { type LearnCategory } from '@/components/cards/utils/types';
@@ -13,6 +18,7 @@ import { type FavoritedSite } from '@/features/dapp-browser/stores/favoriteDapps
 import { type RequestSource } from '@/features/dapp-request/types';
 import { type ENSRapActionType } from '@/features/ens/raps/common';
 import { type ChainId, type Network } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type PerpPositionSide, type TriggerOrderType } from '@/features/perps/types';
 import { type Destination, type Display, type SectionId, type SurfaceDocument, type SurfaceId } from '@/features/placements/surfaces/types';
 import { type Placement, type PlacementItem } from '@/features/placements/types';
@@ -800,8 +806,8 @@ export type EventProperties = {
   [event.performanceTimeToSignOperation]: AnyPerformanceLog;
 
   [event.addFavoriteToken]: {
-    address: AddressOrEth;
-    chainId: ChainId;
+    address: SupportedAssetAddress;
+    chainId: SupportedChainId;
     name: string;
     symbol: string;
   };

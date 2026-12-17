@@ -1,7 +1,8 @@
-import { type Address } from 'viem';
-
-import { type AddressOrEth, type AssetType, type ParsedAsset, type UniqueId } from '@/__swaps__/types/assets';
+import { type AddressOrEth, type ParsedAsset, type UniqueId } from '@/__swaps__/types/assets';
+import { type AssetNetworks } from '@/entities/assetNetworks';
+import { type RainbowToken } from '@/entities/tokens';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { type TokenColors } from '@/graphql/__generated__/metadata';
 
 export type TokenSearchAssetKey = keyof ParsedAsset;
 
@@ -20,7 +21,7 @@ interface Market {
 export type SearchAsset = {
   address: AddressOrEth;
   chainId: ChainId;
-  colors?: { primary?: string; fallback?: string };
+  colors?: Partial<TokenColors>;
   decimals: number;
   highLiquidity: boolean;
   icon_url?: string;
@@ -31,21 +32,14 @@ export type SearchAsset = {
   mainnetAddress?: AddressOrEth;
   market?: Market;
   name: string;
-  networks: {
-    [chainId in ChainId]?: {
-      address: chainId extends ChainId.mainnet ? AddressOrEth : Address;
-      decimals: number;
-    };
-  };
+  networks: AssetNetworks;
   rainbowMetadataId?: number;
   sectionId?: AssetToBuySectionId;
   symbol: string;
-  type?: AssetType;
+  type?: RainbowToken['type'];
   uniqueId: UniqueId;
   chainName?: string;
 };
-
-export type FavoritedAsset = SearchAsset & { favorite: boolean };
 
 export type AssetToBuySectionId = 'bridge' | 'recent' | 'favorites' | 'verified' | 'unverified' | 'other_networks' | 'popular';
 
@@ -55,5 +49,5 @@ export interface AssetToBuySection {
 }
 
 export type HeaderItem = { listItemType: 'header'; id: AssetToBuySectionId; data: SearchAsset[] };
-export type CoinRowItem = SearchAsset & { favorite?: boolean; listItemType: 'coinRow'; sectionId: AssetToBuySectionId };
+export type CoinRowItem = SearchAsset & { listItemType: 'coinRow'; sectionId: AssetToBuySectionId };
 export type TokenToBuyListItem = HeaderItem | CoinRowItem;

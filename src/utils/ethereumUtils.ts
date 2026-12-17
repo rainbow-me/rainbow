@@ -17,6 +17,11 @@ import { type GasFee, type LegacySelectedGasFee, type SelectedGasFee } from '@/f
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type Network } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import {
+  getBlockExplorer,
+  openAddressInBlockExplorer,
+  openTokenInBlockExplorer as openTokenEtherscanURL,
+} from '@/features/network/utils/blockExplorer';
 import { getOnchainAssetBalance } from '@/handlers/assets';
 import { getProvider, isTestnetChain, toHex } from '@/handlers/web3';
 import { add, fromWei, greaterThan, subtract } from '@/helpers/utilities';
@@ -31,7 +36,7 @@ import {
   useExternalToken,
   type FormattedExternalAsset,
 } from '@/resources/assets/externalAssetsQuery';
-import { userAssetsActions, useUserAssetsStore } from '@/state/assets/userAssets';
+import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { getAccountAddress } from '@/state/wallets/walletsStore';
 import { openInBrowser } from '@/utils/openInBrowser';
@@ -154,12 +159,12 @@ const getAsset = (accountAssets: Record<string, ParsedAddressAsset>, uniqueId: E
   const loweredUniqueId = uniqueId.toLowerCase();
   return accountAssets[loweredUniqueId];
 };
-const getExternalAssetFromCache = (uniqueId: string) => {
+export const getExternalAssetFromCache = (uniqueId: string) => {
   const nativeCurrency = userAssetsStoreManager.getState().currency;
   const { address, chainId } = getAddressAndChainIdFromUniqueId(uniqueId);
 
   try {
-    const cachedExternalAsset = queryClient.getQueryData<FormattedExternalAsset>(
+    const cachedExternalAsset = queryClient.getQueryData<FormattedExternalAsset<SupportedChainId>>(
       externalTokenQueryKey({
         address,
         currency: nativeCurrency,
@@ -171,13 +176,6 @@ const getExternalAssetFromCache = (uniqueId: string) => {
   } catch (e) {
     logger.warn(`[ethereumUtils]: Error retrieving external asset from cache: ${e}`);
   }
-};
-
-const getAssetFromAllAssets = (uniqueId: EthereumAddress | undefined) => {
-  const loweredUniqueId = uniqueId?.toLowerCase() ?? '';
-  const accountAsset = userAssetsActions.getUserAsset(loweredUniqueId);
-  const externalAsset = getExternalAssetFromCache(loweredUniqueId);
-  return accountAsset ?? externalAsset;
 };
 
 /**
@@ -299,21 +297,6 @@ export const getFirstTransactionTimestamp = async (address: EthereumAddress): Pr
   return timestamp ? timestamp * 1000 : undefined;
 };
 
-function getBlockExplorer({ chainId }: { chainId: ChainId }) {
-  return useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default.name || 'etherscan';
-}
-
-function openAddressInBlockExplorer({ address, chainId }: { address: EthereumAddress; chainId: ChainId }) {
-  const explorer = useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default?.url;
-  openInBrowser(`${explorer}/address/${address}`);
-}
-
-function openTokenEtherscanURL({ address, chainId }: { address: EthereumAddress; chainId: ChainId }) {
-  if (!isString(address)) return;
-  const explorer = useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default?.url;
-  openInBrowser(`${explorer}/token/${address}`);
-}
-
 function openNftInBlockExplorer({ contractAddress, tokenId, chainId }: { contractAddress: string; tokenId: string; chainId: ChainId }) {
   const explorer = useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default?.url;
   openInBrowser(`${explorer}/token/${contractAddress}?a=${tokenId}`);
@@ -383,7 +366,6 @@ const getBasicSwapGasLimit = (chainId: ChainId) => {
 
 export default {
   calculateL1FeeOptimism,
-  getAssetFromAllAssets,
   getAccountAsset,
   getAsset,
   getAssetPrice,

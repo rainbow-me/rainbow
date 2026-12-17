@@ -5,6 +5,7 @@ import { SwapAssetType } from '@/__swaps__/types/swap';
 import { transformRainbowTokenToParsedSearchAsset } from '@/__swaps__/utils/assets';
 import { Inline, Text, TextIcon } from '@/design-system';
 import type { RainbowToken } from '@/entities/tokens';
+import { type ChainId } from '@/features/network/types/backendNetworks';
 import { containsEmoji } from '@/helpers/strings';
 import * as i18n from '@/languages';
 import { useTheme } from '@/theme/ThemeContext';
@@ -12,7 +13,7 @@ import { useTheme } from '@/theme/ThemeContext';
 import SheetActionButton from './SheetActionButton';
 
 type SwapActionButtonProps = {
-  asset: RainbowToken;
+  asset: RainbowToken<ChainId>;
   color: string;
   height?: number;
   icon?: string;
