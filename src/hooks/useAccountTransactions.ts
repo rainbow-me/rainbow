@@ -27,13 +27,16 @@ export default function useAccountTransactions() {
   const pages = data?.pages;
   const backendTransactions: RainbowTransaction[] = useMemo(() => pages?.flatMap(page => page.transactions) || EMPTY_TRANSACTIONS, [pages]);
 
-  const transactions = useMemo(
-    () =>
-      transactionOverlaysMostRecentFirst
-        .filter(overlayTx => !backendTransactions.some(tx => tx.hash === overlayTx.hash && tx.chainId === overlayTx.chainId))
-        .concat(backendTransactions),
-    [backendTransactions, transactionOverlaysMostRecentFirst]
-  );
+  const transactions = useMemo(() => {
+    // V2 source hashes may be indexed without the Solana leg; preserve the complete local swap.
+    const indexedTransactions = backendTransactions.filter(
+      tx =>
+        !transactionOverlaysMostRecentFirst.some(overlay => overlay.relayV2 && tx.hash === overlay.hash && tx.chainId === overlay.chainId)
+    );
+    return transactionOverlaysMostRecentFirst
+      .filter(overlayTx => !indexedTransactions.some(tx => tx.hash === overlayTx.hash && tx.chainId === overlayTx.chainId))
+      .concat(indexedTransactions);
+  }, [backendTransactions, transactionOverlaysMostRecentFirst]);
 
   const { contacts } = useContacts();
   const sections = buildTransactionsSections({ contacts, transactions });

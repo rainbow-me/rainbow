@@ -4,10 +4,12 @@ import { type TransactionResponse } from '@ethersproject/providers';
 import { type Hash } from 'viem';
 
 import { type ChainId, type Network } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type Transaction } from '@/features/positions/types/generated/transaction/transaction';
 import { type SwapMetadata } from '@/raps/references';
 import type { AddCashCurrencyAsset } from '@/references/constants';
 import { type AddysAsset, type ParsedAsset } from '@/resources/assets/types';
+import { type RelayExecutionStatus, type RelayOnchainEvidence } from '@rainbow-me/solana-sdk';
 import { type SwapType } from '@rainbow-me/swaps';
 
 import { type ProtocolType } from '../protocolTypes';
@@ -49,7 +51,7 @@ export interface RainbowTransaction {
     amount: string;
     display: string;
   } | null;
-  chainId: ChainId;
+  chainId: SupportedChainId;
   changes?: Array<
     | {
         asset: ParsedAddressAsset;
@@ -108,6 +110,12 @@ export interface RainbowTransaction {
   explorerUrl?: string;
   /** Relay execution id when the transaction originated from managed relay execution. */
   relayExecutionId?: string;
+  /** Present only for executions created through the v2 relay. */
+  relayV2?: {
+    status: RelayExecutionStatus | 'SUBMISSION_UNCERTAIN';
+    expiresAtMs: number;
+    onchain?: RelayOnchainEvidence;
+  };
   /** Destination-chain hashes the relay has reported for a managed crosschain execution. */
   relayDestinationTxHashes?: readonly Hash[];
   /** True when transaction uses batched execution (atomic swaps) - applies to both type 2 and type 4 */
