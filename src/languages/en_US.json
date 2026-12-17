@@ -1629,11 +1629,6 @@
         "signup_paused_description": "Sorry, you can’t deposit cash right now. Please try again later."
       },
       "add_cash_screen": {
-        "amount": "Check the amount and try again.",
-        "checking": "We’re checking your payment. You can close this sheet.",
-        "declined": "Apple Pay couldn't complete this purchase",
-        "generic": "Couldn’t complete your purchase.",
-        "processing": "Payment processing",
         "estimate_error": "Couldn’t get estimate",
         "minimum": "Minimum %{amount}",
         "receive": "Receive",

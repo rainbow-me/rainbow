@@ -297,9 +297,7 @@ export const AddCashSheet = memo(function AddCashSheet() {
         <Keypad amount={amount} key={walletAddress} walletAddress={walletAddress} backgroundColor={backgroundColor} />
       ) : (
         <Box style={styles.amountArea} paddingHorizontal="24px" gap={24}>
-          <Text align="center" color="label" size="20pt" weight="bold">
-            {i18n.t(payment.status === 'failed' ? l[payment.reason] : payment.status === 'processing' ? l.processing : l.checking)}
-          </Text>
+          {/* TODO(APP-4158): show the order's status here. */}
           <ButtonPressAnimation onPress={handleEndStateAction}>
             <Text color="blue" size="17pt" weight="bold">
               {i18n.t(canRetry ? l.retry : i18n.l.button.done)}
