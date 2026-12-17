@@ -1,8 +1,12 @@
 import { type ParsedAsset as SwapParsedAsset } from '@/__swaps__/types/assets';
+import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { type TokenColors } from '@/graphql/__generated__/metadata';
 import { type ParsedAsset as TransactionParsedAsset } from '@/resources/assets/types';
 
-export type TransactionAssetSource = (SwapParsedAsset | TransactionParsedAsset) & { nativePrice?: number };
+export type TransactionAssetSource = (SwapParsedAsset | TransactionParsedAsset | SwapTokenListAsset) & {
+  nativePrice?: number;
+  price?: TransactionParsedAsset['price'];
+};
 
 function toTransactionColors(colors: TransactionAssetSource['colors']): TokenColors | undefined {
   if (!colors?.primary) return undefined;
