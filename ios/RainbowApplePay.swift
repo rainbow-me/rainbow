@@ -9,7 +9,12 @@ final class RainbowApplePayButtonManager: RCTViewManager {
 }
 
 private final class RainbowPayButton: UIView {
-  private let button = PKPaymentButton(paymentButtonType: .addMoney, paymentButtonStyle: .automatic)
+  private let button: PKPaymentButton = {
+    if #available(iOS 26.0, *) {
+      return PKPaymentButton(type: .addMoney, style: .automatic, disableCardArt: true)
+    }
+    return PKPaymentButton(paymentButtonType: .addMoney, paymentButtonStyle: .automatic)
+  }()
   override var reactAccessibilityElement: UIView! { button }
   @objc var onPress: RCTBubblingEventBlock?
   @objc var enabled = false {
