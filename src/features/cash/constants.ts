@@ -2,7 +2,7 @@ import { ChainId, ChainName } from '@/features/network/types/backendNetworks';
 import { time } from '@/framework/core/utils/time';
 
 import { USES_STAGING_PLATFORM } from './services/cashPlatformClient';
-import { RampCryptoAsset, RampNetwork, type RampAsset } from './services/rampClient';
+import { RampCryptoAsset, RampNetwork, type RampAsset } from './services/rampOrder';
 
 export const USDC_NAME = 'USD Coin';
 export const USDC_SYMBOL = 'USDC';

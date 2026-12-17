@@ -10,16 +10,12 @@ import { CASH_BUY_DESTINATION_ASSET, ORDER_SUBMISSION_REPLAY_BASE_DELAY_MS } fro
 import { CashAccessRefusedError } from '../services/cashAccessRefusal';
 import { isPasskeyCancellation } from '../services/cashPasskeyService';
 import {
-  OrderFailureReason,
-  OrderStatus,
   createBuyOrder as rampCreateBuyOrder,
   getOrderWithCachedAuth as rampGetOrderWithCachedAuth,
-  RampNetwork,
-  type BuyOrder,
   type BuyOrderSpec,
-  type TerminalBuyOrder,
 } from '../services/rampClient';
 import { ORDER_REQUEST_TTL_MS, ORDER_SERVER_CLOCK_MARGIN_MS } from '../services/rampClock';
+import { OrderFailureReason, OrderStatus, RampNetwork, type BuyOrder, type TerminalBuyOrder } from '../services/rampOrder';
 import { buildCashPurchaseTransaction } from '../utils/buildCashPurchaseTransaction';
 import { useCashAuthGateStore } from './cashAuthGateStore';
 import { cashBuyOrderActions, selectCashBuyPhase, useCashBuyOrderStore, type CashBuyStatus } from './cashBuyOrderStore';

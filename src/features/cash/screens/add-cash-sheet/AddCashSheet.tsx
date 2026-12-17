@@ -2,22 +2,25 @@ import React, { memo, useCallback, useEffect } from 'react';
 import { Platform, requireNativeComponent, StyleSheet, View, type ViewProps } from 'react-native';
 
 import { destroyStore, shallowEqual, useStableValue } from '@storesjs/stores';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { ScreenCornerRadius } from 'react-native-screen-corner-radius';
 
 import { analytics } from '@/analytics';
 import { toAnalyticsAmount } from '@/analytics/utils';
+import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { NumberPad } from '@/components/number-pad/NumberPad';
 import {
   DEFAULT_HANDLE_COLOR_DARK,
   DEFAULT_HANDLE_COLOR_LIGHT,
   PANEL_BACKGROUND_LIGHT,
+  PANEL_INSET,
   PanelSheet,
 } from '@/components/PanelSheet/PanelSheet';
 import { enableActionsOnReadOnlyWallet } from '@/config/debug';
 import { Box, Inline, Text, useColorMode } from '@/design-system';
 import { CashIcon } from '@/features/cash/components/CashIcon';
+import { CashStatusPanel } from '@/features/cash/components/CashStatusHalfSheet';
 import { getIsCashEnabled, useIsCashEnabled } from '@/features/cash/hooks/useIsCashEnabled';
 import { useApplePayStore } from '@/features/cash/stores/applePayStore';
 import {
@@ -27,6 +30,7 @@ import {
 } from '@/features/cash/stores/createAddCashEstimateStore';
 import { formatUsd } from '@/features/currency/utils/formatUsd';
 import { useCleanup } from '@/hooks/useCleanup';
+import usePrevious from '@/hooks/usePrevious';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import { getAccountAddress, useAccountAddress, useIsReadOnlyWallet } from '@/state/wallets/walletsStore';
@@ -38,6 +42,7 @@ import { sanitizeAmount } from '@/worklets/strings';
 import { AccountAvatar } from './AccountAvatar';
 import { ADD_CASH_MIN_AMOUNT_USD } from './addCashAmountModel';
 import { AmountDisplay } from './AmountDisplay';
+import { PendingOrderContent } from './PendingOrderContent';
 import { useAddCashAmount } from './useAddCashAmount';
 
 type AddCashAmount = ReturnType<typeof useAddCashAmount>;
@@ -53,6 +58,12 @@ const RECEIVE_ROW_HEIGHT = 28;
 const MIN_AMOUNT_LABEL = formatUsd(String(ADD_CASH_MIN_AMOUNT_USD), { decimals: 0 });
 const RETRY_HIT_SLOP = { bottom: 12, left: 12, right: 12, top: 12 };
 const PILL_FADE_IN = FadeIn.duration(150);
+const HALF_SHEET_TOP_RADIUS = 44;
+const HALF_SHEET_BOTTOM_RADIUS = ScreenCornerRadius - PANEL_INSET;
+const PANEL_LAYOUT = LinearTransition.springify()
+  .mass(SPRING_CONFIGS.sheetTransition.mass)
+  .damping(SPRING_CONFIGS.sheetTransition.damping)
+  .stiffness(SPRING_CONFIGS.sheetTransition.stiffness);
 
 function useAddCashQuote(amount: AddCashAmount, estimateStore: AddCashEstimateStore): AddCashQuoteState {
   const amountInput = amount.useAddCashStore(s => s.amount);
@@ -261,12 +272,21 @@ export const AddCashSheet = memo(function AddCashSheet() {
   const walletAddress = useAccountAddress();
   const amount = useAddCashAmount();
   const payment = useApplePayStore(s => s.payment);
+  const previousStatus = usePrevious(payment.status);
   const paymentWallet = useApplePayStore(s => s.walletAddress);
   const canRetry = payment.status === 'failed' && paymentWallet === walletAddress && isCashEnabled;
 
   useEffect(() => {
-    if (Platform.OS === 'ios') useApplePayStore.getState().resume();
+    if (Platform.OS !== 'ios') return;
+    const store = useApplePayStore.getState();
+    // A purchase that completed while the sheet was closed has already shown its toast.
+    if (store.payment.status === 'completed') store.reset();
+    else store.resume();
   }, []);
+
+  useEffect(() => {
+    if (payment.status === 'completed' && previousStatus === 'pending') Navigation.goBack();
+  }, [payment.status, previousStatus]);
 
   useCleanup(() => useApplePayStore.getState().reset());
 
@@ -277,33 +297,47 @@ export const AddCashSheet = memo(function AddCashSheet() {
 
   if (Platform.OS !== 'ios') return null;
 
+  if (payment.status === 'failed') {
+    return (
+      <CashStatusPanel
+        content={{
+          status: 'error',
+          title: i18n.t(l.buy_error_title),
+          description: i18n.t(payment.reason === 'declined' ? l.payment_rejected : l.buy_error_generic),
+          testID: 'add-cash-failed',
+          primaryAction: {
+            label: i18n.t(canRetry ? l.retry : i18n.l.button.done),
+            onPress: handleEndStateAction,
+            testID: 'add-cash-failed-action',
+          },
+        }}
+      />
+    );
+  }
+
+  // The Apple Pay sheet covers the keypad until it closes.
+  const isKeypad = payment.status === 'idle' || payment.status === 'authorizing' || payment.status === 'charging';
   const backgroundColor = isDarkMode ? BACKGROUND_DARK : PANEL_BACKGROUND_LIGHT;
 
   return (
     <PanelSheet
-      borderBottomRadius={ScreenCornerRadius}
-      borderTopRadius={ScreenCornerRadius}
-      bottomOffset={0}
-      height={DEVICE_HEIGHT}
-      innerBorderWidth={0}
-      panelStyle={[styles.panel, { backgroundColor }]}
-      showHandle={false}
+      borderBottomRadius={isKeypad ? ScreenCornerRadius : HALF_SHEET_BOTTOM_RADIUS}
+      borderTopRadius={isKeypad ? ScreenCornerRadius : HALF_SHEET_TOP_RADIUS}
+      bottomOffset={isKeypad ? 0 : PANEL_INSET}
+      height={isKeypad ? DEVICE_HEIGHT : undefined}
+      innerBorderWidth={isKeypad ? 0 : undefined}
+      layoutAnimation={PANEL_LAYOUT}
+      panelStyle={isKeypad ? [styles.panel, { backgroundColor }] : undefined}
+      showHandle={!isKeypad}
     >
-      <KeypadHandle />
-      {/* TODO(APP-4158): don't show the current wallet's avatar for an order paid from another wallet. */}
-      <AddCashHeader />
-
-      {payment.status === 'idle' || payment.status === 'authorizing' ? (
-        <Keypad amount={amount} key={walletAddress} walletAddress={walletAddress} backgroundColor={backgroundColor} />
+      {isKeypad ? (
+        <>
+          <KeypadHandle />
+          <AddCashHeader />
+          <Keypad amount={amount} key={walletAddress} walletAddress={walletAddress} backgroundColor={backgroundColor} />
+        </>
       ) : (
-        <Box style={styles.amountArea} paddingHorizontal="24px" gap={24}>
-          {/* TODO(APP-4158): show the order's status here. */}
-          <ButtonPressAnimation onPress={handleEndStateAction}>
-            <Text color="blue" size="17pt" weight="bold">
-              {i18n.t(canRetry ? l.retry : i18n.l.button.done)}
-            </Text>
-          </ButtonPressAnimation>
-        </Box>
+        <PendingOrderContent placedAt={payment.status === 'pending' ? payment.placedAt : 0} />
       )}
     </PanelSheet>
   );

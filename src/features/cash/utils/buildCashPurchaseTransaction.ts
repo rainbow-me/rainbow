@@ -5,7 +5,7 @@ import { convertAmountToRawAmount, convertRawAmountToBalance } from '@/helpers/u
 import getUrlForTrustIconFallback from '@/utils/getUrlForTrustIconFallback';
 
 import { CASH_USDC_BY_NETWORK, USDC_DECIMALS, USDC_NAME, USDC_SYMBOL } from '../constants';
-import { RampError, type BuyOrder, type OrderStatus } from '../services/rampClient';
+import { RampError, type BuyOrder, type OrderStatus } from '../services/rampOrder';
 
 type CompletedBuyOrder = Extract<BuyOrder, { status: OrderStatus.Completed }>;
 
