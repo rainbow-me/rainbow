@@ -7,6 +7,7 @@ import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
 import { SwapAssetType } from '@/__swaps__/types/swap';
 import { analytics } from '@/analytics';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
 
 import { type EvmSwapContextValue } from '../providers/evm-swap-provider';
@@ -41,7 +42,7 @@ export function useEvmFlipAssets({
       assetToSet: ExtendedAnimatedAssetWithColors | null;
       assetTypeToSet: SwapAssetType;
       inputAmount: string | number;
-      outputChainId: ChainId;
+      outputChainId: SupportedChainId;
     }) => {
       setAsset({ asset: assetToSet, type: assetTypeToSet });
 

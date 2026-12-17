@@ -1,4 +1,4 @@
-import { type ExtendedAnimatedAssetWithColors } from './assets';
+import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 
 export type InputKeys = 'inputAmount' | 'inputNativeValue' | 'outputAmount' | 'outputNativeValue';
 export type InputMethods = InputKeys | 'slider';
@@ -26,4 +26,4 @@ export interface RequestNewQuoteParams {
 
 export type RecentSwap = {
   swappedAt: number;
-} & ExtendedAnimatedAssetWithColors;
+} & SwapTokenListAsset;

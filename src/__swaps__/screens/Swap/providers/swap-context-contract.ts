@@ -7,6 +7,7 @@ import { type useSwapNavigation } from '@/__swaps__/screens/Swap/hooks/useSwapNa
 import { type useSwapNumberPad } from '@/__swaps__/screens/Swap/hooks/useSwapNumberPad';
 import { type useSwapTextStyles } from '@/__swaps__/screens/Swap/hooks/useSwapTextStyles';
 import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
+import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { type InputKeys, type InputMethods, type InputValues } from '@/__swaps__/types/swap';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type useAnimatedInterval } from '@/hooks/reanimated/useAnimatedInterval';
@@ -32,8 +33,11 @@ export type SwapDisplayAsset = { uniqueId: string; chainId: SupportedChainId } &
 
 /** Common presentation state. Raw quotes, gas policy and signing handles belong to the execution implementation. */
 export interface SwapContextValue {
+  selectListAsset: (asset: SwapTokenListAsset, output: boolean) => void;
   inputSearchRef: AnimatedRef<TextInput>;
   outputSearchRef: AnimatedRef<TextInput>;
+  selectedOutputChainId: SharedValue<SupportedChainId>;
+  setSelectedOutputChainId: (chainId: SupportedChainId) => void;
   internalSelectedInputAsset: ReadableSharedValue<SwapDisplayAsset | null>;
   internalSelectedOutputAsset: ReadableSharedValue<SwapDisplayAsset | null>;
 

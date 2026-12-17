@@ -175,3 +175,8 @@ it.each(['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 'a0b86991c6218b36c1d19d4a
     }
   }
 );
+
+vi.mock('@/features/solana/data/solanaBalancesStore', async () => {
+  const { createBaseStore } = await import('@storesjs/stores');
+  return { useSolanaBalancesAddress: createBaseStore(() => null) };
+});

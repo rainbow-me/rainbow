@@ -34,18 +34,23 @@ import { useSwapSettings } from '@/__swaps__/screens/Swap/hooks/useSwapSettings'
 import { useSwapTextStyles } from '@/__swaps__/screens/Swap/hooks/useSwapTextStyles';
 import { SwapWarningType, useSwapWarning } from '@/__swaps__/screens/Swap/hooks/useSwapWarning';
 import { type ExtendedAnimatedAssetWithColors, type ParsedSearchAsset, type ParsedUserAsset } from '@/__swaps__/types/assets';
+import { isEvmSearchAsset, type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { SwapAssetType, type InputKeys } from '@/__swaps__/types/swap';
+import { parseSearchAsset } from '@/__swaps__/utils/assets';
 import { getInputValuesForSliderPositionWorklet, updateInputValuesAfterFlip } from '@/__swaps__/utils/flipAssets';
 import { clamp, getDefaultSlippageWorklet, parseAssetAndExtend, trimTrailingZeros } from '@/__swaps__/utils/swaps';
 import { analytics } from '@/analytics';
 import { getRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { selectSolanaSwap } from '@/features/solana/data/swapSelection';
 import { divWorklet, equalWorklet, lessThanOrEqualToWorklet, mulWorklet } from '@/framework/core/safeMath';
 import { type useAnimatedInterval } from '@/hooks/reanimated/useAnimatedInterval';
 import * as i18n from '@/languages';
 import { type RapSwapActionParameters } from '@/raps/references';
 import { getAssetBalance } from '@/resources/assets/assetBalance';
+import { userAssetsActions } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useStoreSharedValue } from '@/state/internal/hooks/useStoreSharedValue';
 import { useIsSponsoredSwap } from '@/state/swaps/sponsoredSwapStore';
@@ -88,8 +93,8 @@ export interface EvmSwapContextValue extends SwapContextValue {
 
   configProgress: SharedValue<NavigationSteps>;
 
-  selectedOutputChainId: SharedValue<ChainId>;
-  setSelectedOutputChainId: (chainId: ChainId) => void;
+  selectedOutputChainId: SharedValue<SupportedChainId>;
+  setSelectedOutputChainId: (chainId: SupportedChainId) => void;
 
   handleProgressNavigation: ({ type }: { type: SwapAssetType }) => void;
   internalSelectedInputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
@@ -184,7 +189,7 @@ export const EvmSwapProvider = ({ children }: EvmSwapProviderProps) => {
   const hasEnoughFundsForGas = useSharedValue<boolean | undefined>(undefined);
   const gasPanelHeight = useSharedValue(0);
   const quote = useSharedValue<Quote | CrosschainQuote | QuoteError | null>(null);
-  const selectedOutputChainId = useSharedValue<ChainId>(initialValues.inputAsset?.chainId || ChainId.mainnet);
+  const selectedOutputChainId = useSharedValue<SupportedChainId>(initialValues.inputAsset?.chainId || ChainId.mainnet);
   const slippage = useSharedValue(initialValues.slippage);
 
   const configProgress = useSharedValue<NavigationSteps>(NavigationSteps.INPUT_ELEMENT_FOCUSED);
@@ -388,8 +393,8 @@ export const EvmSwapProvider = ({ children }: EvmSwapProviderProps) => {
     [SwapNavigation, internalSelectedInputAsset, internalSelectedOutputAsset, inputProgress, outputProgress]
   );
 
-  const setSelectedOutputChainId = (chainId: ChainId) => {
-    const updateChainId = (chainId: ChainId) => {
+  const setSelectedOutputChainId = (chainId: SupportedChainId) => {
+    const updateChainId = (chainId: SupportedChainId) => {
       'worklet';
       selectedOutputChainId.value = chainId;
     };
@@ -769,6 +774,40 @@ export const EvmSwapProvider = ({ children }: EvmSwapProviderProps) => {
     isQuoteStale,
     outputQuotesAreDisabled,
   });
+  const selectListAsset = useCallback(
+    (token: SwapTokenListAsset, output: boolean) => {
+      if (!isEvmSearchAsset(token)) {
+        const input = internalSelectedInputAsset.value;
+        const selectedOutput = internalSelectedOutputAsset.value;
+        selectSolanaSwap({
+          inputAsset: output ? input : token,
+          outputAsset: output ? token : selectedOutput,
+          amount: output && input ? String(SwapInputController.inputValues.value.inputAmount || '0') : '0',
+        });
+        return;
+      }
+      runOnUI(() => {
+        const opposite = output ? internalSelectedInputAsset.value : internalSelectedOutputAsset.value;
+        const selected = output ? internalSelectedOutputAsset.value : internalSelectedInputAsset.value;
+        if (opposite && (!output || !equalWorklet(opposite.maxSwappableAmount, '0')) && token.uniqueId !== selected?.uniqueId) {
+          isQuoteStale.value = 1;
+          isFetching.value = true;
+        }
+      })();
+      const userAsset = userAssetsActions.getUserAsset(token.uniqueId);
+      const asset =
+        !output && userAsset
+          ? userAsset
+          : parseSearchAsset({ searchAsset: token, userAsset: userAsset ?? undefined, assetWithPrice: undefined });
+      setAsset({
+        asset,
+        type: output ? SwapAssetType.outputAsset : SwapAssetType.inputAsset,
+        ...(output ? { insertUserAssetBalance: false } : {}),
+      });
+    },
+    [internalSelectedInputAsset, internalSelectedOutputAsset, SwapInputController, isQuoteStale, isFetching, setAsset]
+  );
+
   const handleFlipAssets = useEvmFlipAssets({
     SwapInputController,
     internalSelectedInputAsset,
@@ -780,6 +819,8 @@ export const EvmSwapProvider = ({ children }: EvmSwapProviderProps) => {
 
   const value = {
     handleFlipAssets,
+    selectListAsset,
+
     isFetching,
     isSwapping,
     isQuoteStale,

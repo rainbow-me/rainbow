@@ -1,15 +1,13 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, type Insets } from 'react-native';
 
-import Animated, { runOnUI, useAnimatedRef, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedRef, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 
 import { COIN_ROW_WITH_PADDING_HEIGHT, CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { ListEmpty } from '@/__swaps__/screens/Swap/components/TokenList/ListEmpty';
 import { useSearchCurrencyLists } from '@/__swaps__/screens/Swap/hooks/useSearchCurrencyLists';
-import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
-import { type AssetToBuySectionId, type SearchAsset, type TokenToBuyListItem } from '@/__swaps__/types/search';
-import { SwapAssetType } from '@/__swaps__/types/swap';
-import { parseSearchAsset } from '@/__swaps__/utils/assets';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
+import { type AssetToBuySectionId, type SwapTokenListAsset, type TokenToBuyListItem } from '@/__swaps__/types/search';
 import { getChainColorWorklet } from '@/__swaps__/utils/swaps';
 import { analytics } from '@/analytics';
 import { AnimatedTextIcon } from '@/components/AnimatedComponents/AnimatedTextIcon';
@@ -17,14 +15,11 @@ import { TIMING_CONFIGS } from '@/components/animations/animationConfigs';
 import { TOKEN_SEARCH_FOCUSED_INPUT_HEIGHT } from '@/components/token-search/constants';
 import { Box, Inline, Text, TextIcon, useColorMode } from '@/design-system';
 import { palettes } from '@/design-system/color/palettes';
-import { getUniqueId } from '@/entities/assetId';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
-import { equalWorklet } from '@/framework/core/safeMath';
 import * as i18n from '@/languages';
 import { getSavedFavoriteId } from '@/resources/favorites';
-import { userAssetsActions } from '@/state/assets/userAssets';
 import { DEVICE_WIDTH } from '@/utils/deviceUtils';
 
 import { EXPANDED_INPUT_HEIGHT } from '../../constants';
@@ -123,15 +118,14 @@ const keyExtractor = (item: TokenToBuyListItem) => {
   return `${item.listItemType}-${item.listItemType === 'coinRow' ? item.uniqueId : item.id}`;
 };
 
-const getFormattedTestId = (name: string, chainId: ChainId) => {
+const getFormattedTestId = (name: string, chainId: SupportedChainId) => {
   return `token-to-buy-${name}-${chainId}`.toLowerCase().replace(/\s+/g, '-');
 };
 
 const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
 
 export const TokenToBuyList = () => {
-  const { internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, outputProgress, setAsset } =
-    useEvmSwapContext();
+  const { outputProgress, selectListAsset } = useSwapContext();
   const { results: sections, isLoading, favorites } = useSearchCurrencyLists();
 
   const [supportedChainsBooleanMap] = useState(() =>
@@ -142,30 +136,8 @@ export const TokenToBuyList = () => {
   );
 
   const handleSelectToken = useCallback(
-    (token: SearchAsset) => {
-      runOnUI(() => {
-        if (
-          internalSelectedInputAsset.value &&
-          !equalWorklet(internalSelectedInputAsset.value.maxSwappableAmount, '0') &&
-          getUniqueId(token.address, token.chainId) !== internalSelectedOutputAsset.value?.uniqueId
-        ) {
-          isQuoteStale.value = 1;
-          isFetching.value = true;
-        }
-      })();
-
-      const userAsset = userAssetsActions.getUserAsset(token.uniqueId);
-      const parsedAsset = parseSearchAsset({
-        assetWithPrice: undefined,
-        searchAsset: token,
-        userAsset: userAsset ?? undefined,
-      });
-
-      setAsset({
-        asset: parsedAsset,
-        insertUserAssetBalance: false,
-        type: SwapAssetType.outputAsset,
-      });
+    (token: SwapTokenListAsset) => {
+      selectListAsset(token, true);
 
       const { searchQuery } = useSwapsSearchStore.getState();
 
@@ -177,7 +149,7 @@ export const TokenToBuyList = () => {
         });
       }
     },
-    [internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, setAsset]
+    [selectListAsset]
   );
 
   const animatedListPadding = useAnimatedStyle(() => {
@@ -283,7 +255,7 @@ const TokenToBuySectionHeader = memo(function TokenToBuySectionHeader({ sectionI
 
 const BridgeHeaderIcon = memo(function BridgeHeaderIcon() {
   const { isDarkMode } = useColorMode();
-  const { selectedOutputChainId } = useEvmSwapContext();
+  const { selectedOutputChainId } = useSwapContext();
 
   const iconColor = useAnimatedStyle(() => {
     return {
