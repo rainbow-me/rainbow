@@ -12,12 +12,13 @@ import { getUniqueId } from '@/entities/assetId';
 import type { ParsedAddressAsset } from '@/entities/tokens';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
 import { type Token } from '@/graphql/__generated__/metadata';
 import { isNativeAsset } from '@/handlers/assets';
-import useAccountAsset from '@/hooks/useAccountAsset';
 import useAdditionalAssetData, { type TokenMetadata } from '@/hooks/useAdditionalAssetData';
 import useColorForAsset from '@/hooks/useColorForAsset';
+import { useWalletAsset } from '@/hooks/useWalletAsset';
 import * as i18n from '@/languages';
 import { useExternalToken, type FormattedExternalAsset } from '@/resources/assets/externalAssetsQuery';
 import { getAssetClassification, type AssetClassification } from '@/screens/expandedAssetSheet/utils/assetClassification';
@@ -133,7 +134,8 @@ export function ExpandedAssetSheetContextProvider({
 
   const expandedSections = useSharedValue<Record<SectionId, boolean>>(DEFAULT_SECTIONS_STATE);
   const assetUniqueId = getUniqueId(address, chainId);
-  const accountAsset = useAccountAsset(assetUniqueId, nativeCurrency);
+  const accountAsset = useWalletAsset(assetUniqueId, nativeCurrency);
+  const isSolana = chainId === SOLANA_CHAIN_ID;
   const isOwnedAsset = !!accountAsset;
 
   // The asset is fetched regardless of the information in param so that we do not have to be concerned with the staleness of the data or missing fields
@@ -145,7 +147,7 @@ export function ExpandedAssetSheetContextProvider({
     },
     {
       // We're okay with initially showing stale data
-      keepPreviousData: true,
+      keepPreviousData: !isSolana,
       // We always want to know the latest price
       staleTime: time.zero,
       // Refetch at the same interval as the chart data
@@ -178,20 +180,21 @@ export function ExpandedAssetSheetContextProvider({
       creationDate: 'creationDate' in asset ? asset.creationDate : null,
     };
 
-    if ('price' in asset && typeof asset.price === 'object') {
-      if ('relativeChange24h' in asset.price) {
-        base.price.relativeChange24h = asset.price.relativeChange24h ?? null;
+    const pricedAsset = isSolana ? accountAsset : asset;
+    if (pricedAsset && 'price' in pricedAsset && pricedAsset.price && typeof pricedAsset.price === 'object') {
+      if ('relativeChange24h' in pricedAsset.price) {
+        base.price.relativeChange24h = pricedAsset.price.relativeChange24h ?? null;
       }
-      if ('relative_change_24h' in asset.price) {
-        base.price.relativeChange24h = asset.price.relative_change_24h ?? null;
+      if ('relative_change_24h' in pricedAsset.price) {
+        base.price.relativeChange24h = pricedAsset.price.relative_change_24h ?? null;
       }
-      if ('value' in asset.price) {
-        base.price.value = asset.price.value ?? null;
+      if ('value' in pricedAsset.price) {
+        base.price.value = pricedAsset.price.value ?? null;
       }
     }
 
     return base;
-  }, [address, asset, assetUniqueId, chainId, colors]);
+  }, [accountAsset, address, asset, assetUniqueId, chainId, colors, isSolana]);
 
   const rainbowSuperToken = useSuperTokenStore(state => state.getSuperToken(address, chainId));
 

@@ -9,6 +9,7 @@ import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton'
 import { useLiveTokenValue } from '@/components/live-token-text/useLiveTokenValue';
 import { AnimatedText, Box, Text, TextIcon, TextShadow, useBackgroundColor, useColorMode } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { bigNumberFormat } from '@/helpers/bigNumberFormat';
 import { abbreviateNumber } from '@/helpers/utilities';
 import * as i18n from '@/languages';
@@ -152,7 +153,7 @@ export function AssetInfoList() {
     };
   });
 
-  const tokenId = `${asset.address}_${asset.chainId}`;
+  const tokenId = asset.chainId === SOLANA_CHAIN_ID ? undefined : `${asset.address}_${asset.chainId}`;
 
   const liveTokenMarketCap = useLiveTokenValue({
     tokenId,
