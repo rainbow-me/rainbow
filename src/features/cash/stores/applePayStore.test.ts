@@ -399,6 +399,7 @@ it('records a completed purchase for the order wallet, even after the sheet rese
   await vi.advanceTimersByTimeAsync(2000);
 
   expect(state().payment).toEqual({ status: 'completed' });
+  expect((await import('./applePayStore')).hasPendingApplePayOrder()).toBe(false);
   expect(buildCashPurchaseTransaction).toHaveBeenCalledExactlyOnceWith({
     order: expect.objectContaining({
       id,

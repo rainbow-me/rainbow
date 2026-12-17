@@ -2,18 +2,14 @@ import { createBaseStore } from '@storesjs/stores';
 import { createMMKV } from 'react-native-mmkv';
 import { v4 as uuid } from 'uuid';
 
-import { requireAddress } from '@/features/address/core/requireAddress';
-import { logger, RainbowError } from '@/logger';
-import { pendingTransactionsActions } from '@/state/pendingTransactions';
-
 import { APPLE_PAY_COUNTRY_CODE, APPLE_PAY_CURRENCY_CODE, APPLE_PAY_MERCHANT_ID, applePay } from '../services/applePay';
 import { USES_STAGING_PLATFORM } from '../services/cashPlatformClient';
 import { getCreationClosedAt, getServerNow, ORDER_REQUEST_TTL_MS } from '../services/rampClock';
 import { createBuyOrder, getOrder, type ApplePayOrder, type ApplePayPayment } from '../services/rampDeviceClient';
 import { OrderFailureReason, OrderStatus, type BuyOrder } from '../services/rampOrder';
-import { buildCashPurchaseTransaction } from '../utils/buildCashPurchaseTransaction';
+import { recordCashPurchase } from '../utils/recordCashPurchase';
 
-export type PaymentState =
+type PaymentState =
   | { status: 'idle' }
   | { status: 'authorizing' }
   | { status: 'charging' }
@@ -42,18 +38,6 @@ export const useApplePayStore = createBaseStore<PaymentStore>((set, get) => {
     set({ payment });
   }
 
-  function recordPurchase(order: Extract<BuyOrder, { status: OrderStatus.Completed }>) {
-    try {
-      const walletAddress = requireAddress(order.walletAddress, '[applePayStore] ramp returned an invalid wallet address');
-      pendingTransactionsActions.addPendingTransaction({
-        address: walletAddress,
-        pendingTransaction: buildCashPurchaseTransaction({ order, walletAddress }),
-      });
-    } catch (error) {
-      logger.error(new RainbowError('[applePayStore] failed to enqueue purchase transaction', error), { orderId: order.id });
-    }
-  }
-
   function finish(payment: Extract<PaymentState, { status: 'completed' | 'failed' }>) {
     storage.remove(key);
     setPayment(payment);
@@ -65,7 +49,7 @@ export const useApplePayStore = createBaseStore<PaymentStore>((set, get) => {
       if (result.status === OrderStatus.Completed) {
         // Recorded before the saved order is cleared: a kill in between records again on resume,
         // and the pending transaction store replaces an entry with the same hash.
-        recordPurchase(result);
+        recordCashPurchase(result, 'applePayStore');
         finish({ status: 'completed' });
         return true;
       }
@@ -147,5 +131,6 @@ export const useApplePayStore = createBaseStore<PaymentStore>((set, get) => {
 });
 
 export function hasPendingApplePayOrder(): boolean {
-  return useApplePayStore.getState().payment.status !== 'idle' || Boolean(storage.getString(key));
+  const { status } = useApplePayStore.getState().payment;
+  return (status !== 'idle' && status !== 'completed') || Boolean(storage.getString(key));
 }
