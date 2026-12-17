@@ -337,7 +337,7 @@ export const AddCashSheet = memo(function AddCashSheet() {
           <Keypad amount={amount} key={walletAddress} walletAddress={walletAddress} backgroundColor={backgroundColor} />
         </>
       ) : (
-        <PendingOrderContent placedAt={payment.status === 'pending' ? payment.placedAt : 0} />
+        <PendingOrderContent placedAt={payment.status === 'pending' ? payment.placedAt : 0} showAvatar={paymentWallet === walletAddress} />
       )}
     </PanelSheet>
   );

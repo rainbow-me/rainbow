@@ -19,7 +19,8 @@ const l = i18n.l.cash.add_cash_screen;
 // Until then the spinner shows alone, so a quick settle doesn't flash copy in and out.
 const PENDING_COPY_DELAY_MS = 30_000;
 
-export function PendingOrderContent({ placedAt }: { placedAt: number }) {
+/** `showAvatar` is false when the current wallet may not be the one the order pays into. */
+export function PendingOrderContent({ placedAt, showAvatar }: { placedAt: number; showAvatar: boolean }) {
   const blue = useForegroundColor('blue');
   const showCopy = useTimestampReached(placedAt + PENDING_COPY_DELAY_MS);
 
@@ -29,11 +30,24 @@ export function PendingOrderContent({ placedAt }: { placedAt: number }) {
 
   return (
     <Box as={Animated.View} entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} testID="add-cash-pending">
-      <Box paddingHorizontal="24px" paddingTop="28px">
+      <Box
+        accessibilityElementsHidden={!showAvatar}
+        importantForAccessibility={showAvatar ? 'auto' : 'no-hide-descendants'}
+        paddingHorizontal="24px"
+        paddingTop="28px"
+        style={showAvatar ? undefined : styles.hidden}
+      >
         <AccountAvatar />
       </Box>
       <Box alignItems="center" gap={23} paddingHorizontal={{ custom: 40 }} paddingTop="44px">
-        <Box alignItems="center" height={{ custom: 64 }} justifyContent="center" width={{ custom: 64 }}>
+        <Box
+          accessibilityLabel={i18n.t(l.pending_title)}
+          accessible
+          alignItems="center"
+          height={{ custom: 64 }}
+          justifyContent="center"
+          width={{ custom: 64 }}
+        >
           <AnimatedSpinner color={blue} isLoading size={60} />
           <Box
             alignItems="center"
@@ -46,7 +60,7 @@ export function PendingOrderContent({ placedAt }: { placedAt: number }) {
           </Box>
         </Box>
         {showCopy ? (
-          <Box alignItems="center" gap={20}>
+          <Box alignItems="center" as={Animated.View} entering={FadeIn.duration(160)} gap={20}>
             <Text align="center" color="label" size="26pt" weight="heavy">
               {i18n.t(l.pending_title)}
             </Text>
@@ -68,6 +82,9 @@ export function PendingOrderContent({ placedAt }: { placedAt: number }) {
 }
 
 const styles = StyleSheet.create({
+  hidden: {
+    opacity: 0,
+  },
   icon: {
     borderRadius: 26,
     borderWidth: 1.33,

@@ -53,7 +53,7 @@ export function reportRampContractViolation(source: string, issues: RampContract
 }
 
 /** A value the client cannot use degrades to `undefined`, so a readable status is never lost to a field the order can do without. */
-export const lenient = <S extends z.ZodTypeAny>(source: string, schema: S) =>
+const lenient = <S extends z.ZodTypeAny>(source: string, schema: S) =>
   schema.optional().catch(ctx => {
     reportRampContractViolation(source, toRampContractIssues(ctx.error.issues));
     return undefined;

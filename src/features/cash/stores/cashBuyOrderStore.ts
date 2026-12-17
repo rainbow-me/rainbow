@@ -3,9 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { analytics } from '@/analytics';
 import { toAnalyticsAmount } from '@/analytics/utils';
-import { requireAddress } from '@/features/address/core/requireAddress';
 import { logger, RainbowError } from '@/logger';
-import { pendingTransactionsActions } from '@/state/pendingTransactions';
 import { delay } from '@/utils/delay';
 
 import { CASH_BUY_DESTINATION_ASSET, ORDER_SUBMISSION_REPLAY_BASE_DELAY_MS } from '../constants';
@@ -20,7 +18,7 @@ import {
   ORDER_SERVER_CLOCK_MARGIN_MS,
 } from '../services/rampClock';
 import { isTerminalBuyOrder, OrderFailureReason, OrderStatus, type BuyOrder, type TerminalBuyOrder } from '../services/rampOrder';
-import { buildCashPurchaseTransaction } from '../utils/buildCashPurchaseTransaction';
+import { recordCashPurchase } from '../utils/recordCashPurchase';
 import { useCashAuthGateStore } from './cashAuthGateStore';
 import { useCashWalletStore } from './cashWalletStore';
 
@@ -110,18 +108,7 @@ export const useCashBuyOrderStore = createBaseStore<CashBuyOrderState>(
             timeToUsdcMs: completedTime - createdTime,
           });
         }
-        try {
-          const walletAddress = requireAddress(order.walletAddress, '[cashBuyOrderStore] ramp returned an invalid wallet address');
-          pendingTransactionsActions.addPendingTransaction({
-            address: walletAddress,
-            pendingTransaction: buildCashPurchaseTransaction({ order, walletAddress }),
-          });
-        } catch (error) {
-          logger.error(new RainbowError('[cashBuyOrderStore] failed to enqueue purchase transaction', error), {
-            orderId: order.id,
-            transactionHash: order.transactionHash,
-          });
-        }
+        recordCashPurchase(order, 'cashBuyOrderStore');
         set({ status: { step: 'success', order } });
       } else if (order.status === OrderStatus.Failed) {
         const errorCode: CashBuyErrorCode = order.failureReason === OrderFailureReason.PaymentRejected ? 'PAYMENT_REJECTED' : 'GENERIC';
