@@ -98,7 +98,6 @@ export const EthCard = () => {
     {
       address: ETH_ADDRESS,
       mainnet_address: ETH_ADDRESS,
-      type: 'token',
     },
     colors.appleBlue
   );
