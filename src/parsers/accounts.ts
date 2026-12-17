@@ -3,13 +3,14 @@ import isNil from 'lodash/isNil';
 import type { ParsedAddressAsset } from '@/entities/tokens';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { convertAmountAndPriceToNativeDisplay, convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { convertAmountToPercentageDisplay } from '@/helpers/utilities';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 
 export const parseAssetsNative = (assets: ParsedAddressAsset[], nativeCurrency: NativeCurrencyKey) =>
   assets.map(asset => parseAssetNative(asset, nativeCurrency));
 
-export const parseAssetNative = (asset: ParsedAddressAsset, nativeCurrency: NativeCurrencyKey) => {
+export const parseAssetNative = <C extends SupportedChainId>(asset: ParsedAddressAsset<C>, nativeCurrency: NativeCurrencyKey) => {
   const assetNativePrice = asset?.price;
   if (isNil(assetNativePrice)) {
     return asset;

@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 import SheetActionButton, { type SheetActionButtonProps } from '@/components/sheet/sheet-action-buttons/SheetActionButton';
 import { Text, TextIcon } from '@/design-system';
-import type { ParsedAddressAsset, RainbowToken } from '@/entities/tokens';
+import type { ParsedAddressAsset } from '@/entities/tokens';
 import type { UniqueAsset } from '@/entities/uniqueAssets';
 import useNavigationForNonReadOnlyWallets from '@/hooks/useNavigationForNonReadOnlyWallets';
 import * as i18n from '@/languages';
@@ -11,7 +11,7 @@ import Routes from '@/navigation/routesNames';
 import { colors } from '@/styles';
 
 type SendActionButtonProps = Omit<SheetActionButtonProps, 'icon'> & {
-  asset: RainbowToken | UniqueAsset | ParsedAddressAsset;
+  asset: UniqueAsset | ParsedAddressAsset;
   /** SF Symbol glyph rendered in place of the "Send" label, for icon-only buttons. */
   icon?: string;
 };

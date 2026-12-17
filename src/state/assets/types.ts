@@ -39,7 +39,7 @@ export interface UserAssetsState {
   getChainsWithBalance: () => ChainId[];
   getHiddenAssetsIds: () => UniqueId[];
   getHighestValueAsset: (options?: Prettify<HighestValueAssetOptions>) => ParsedSearchAsset | null;
-  getLegacyUserAsset: (uniqueId: UniqueId) => ParsedAddressAsset | null;
+  getLegacyUserAsset: (uniqueId: UniqueId) => ParsedAddressAsset<ChainId> | null;
   getNativeAssetForChain: (chainId: ChainId) => ParsedSearchAsset | null;
   getUserAsset: (uniqueId: UniqueId) => ParsedSearchAsset | null;
   getUserAssets: () => ParsedSearchAsset[];

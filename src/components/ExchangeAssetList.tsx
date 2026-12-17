@@ -229,7 +229,7 @@ const ExchangeAssetList: ForwardRefRenderFunction<SectionList, ExchangeAssetList
             setLocalFavorite(prev => {
               const address = rowData.address;
               const newValue = !prev?.[address];
-              toggleFavorite(address);
+              toggleFavorite(rowData);
               if (newValue) {
                 Platform.OS === 'ios' && onNewEmoji();
                 triggerHaptics('notificationSuccess');
