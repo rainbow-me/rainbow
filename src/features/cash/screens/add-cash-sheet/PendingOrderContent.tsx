@@ -16,13 +16,13 @@ import { AccountAvatar } from './AccountAvatar';
 
 const l = i18n.l.cash.add_cash_screen;
 
-// Until then the spinner shows alone, so a quick settle doesn't flash copy in and out.
-const PENDING_COPY_DELAY_MS = 30_000;
+// Only offer Contact Support once the order has been waiting for 30 seconds.
+const CONTACT_SUPPORT_DELAY_MS = 30_000;
 
 /** `showAvatar` is false when the current wallet may not be the one the order pays into. */
 export function PendingOrderContent({ placedAt, showAvatar }: { placedAt: number; showAvatar: boolean }) {
   const blue = useForegroundColor('blue');
-  const showCopy = useTimestampReached(placedAt + PENDING_COPY_DELAY_MS);
+  const showContactSupport = useTimestampReached(placedAt + CONTACT_SUPPORT_DELAY_MS);
 
   const handleContactSupport = useCallback(() => {
     openInBrowser(RAINBOW_SUPPORT_URL);
@@ -39,12 +39,18 @@ export function PendingOrderContent({ placedAt, showAvatar }: { placedAt: number
       >
         <AccountAvatar />
       </Box>
-      <Box alignItems="center" gap={23} paddingHorizontal={{ custom: 40 }} paddingTop="44px">
+      <Box
+        alignItems="center"
+        gap={23}
+        paddingBottom={showContactSupport ? undefined : '44px'}
+        paddingHorizontal={{ custom: 40 }}
+        paddingTop="44px"
+      >
         <Box
-          accessibilityLabel={i18n.t(l.pending_title)}
-          accessible
+          accessibilityElementsHidden
           alignItems="center"
           height={{ custom: 64 }}
+          importantForAccessibility="no-hide-descendants"
           justifyContent="center"
           width={{ custom: 64 }}
         >
@@ -59,24 +65,24 @@ export function PendingOrderContent({ placedAt, showAvatar }: { placedAt: number
             </Text>
           </Box>
         </Box>
-        {showCopy ? (
-          <Box alignItems="center" as={Animated.View} entering={FadeIn.duration(160)} gap={20}>
-            <Text align="center" color="label" size="26pt" weight="heavy">
-              {i18n.t(l.pending_title)}
-            </Text>
-            <Text align="center" color="labelQuaternary" size="17pt" weight="bold">
-              {i18n.t(l.pending_description)}
-            </Text>
-          </Box>
-        ) : null}
-      </Box>
-      <Box alignItems="center" paddingBottom="44px" paddingTop="44px">
-        <ButtonPressAnimation onPress={handleContactSupport} scaleTo={0.92} testID="cash-deposit-add-cash-contact-support">
-          <Text align="center" color="blue" size="17pt" weight="heavy">
-            {i18n.t(l.contact_support)}
+        <Box alignItems="center" gap={20}>
+          <Text align="center" color="label" size="26pt" weight="heavy">
+            {i18n.t(l.pending_title)}
           </Text>
-        </ButtonPressAnimation>
+          <Text align="center" color="labelQuaternary" size="17pt" weight="bold">
+            {i18n.t(l.pending_description)}
+          </Text>
+        </Box>
       </Box>
+      {showContactSupport ? (
+        <Box alignItems="center" as={Animated.View} entering={FadeIn.duration(160)} paddingBottom="44px" paddingTop="44px">
+          <ButtonPressAnimation onPress={handleContactSupport} scaleTo={0.92} testID="cash-deposit-add-cash-contact-support">
+            <Text align="center" color="blue" size="17pt" weight="heavy">
+              {i18n.t(l.contact_support)}
+            </Text>
+          </ButtonPressAnimation>
+        </Box>
+      ) : null}
     </Box>
   );
 }

@@ -342,7 +342,8 @@ function e2eGetOrderResponse(orderId: string) {
           id: orderId,
           status,
           // E2E treats USDC as 1:1 with USD; the real backend returns the quoted crypto amount.
-          cryptoAmount: { amount: record.depositAmount, asset: record.cryptoAsset },
+          cryptoAmount: { amount: record.depositAmount, asset: record.cryptoAsset.asset },
+          network: record.cryptoAsset.network,
           fiatAmount: { amount: record.depositAmount, currency: 'USD' },
           createdTime: record.createdTime,
           walletAddress: record.walletAddress,

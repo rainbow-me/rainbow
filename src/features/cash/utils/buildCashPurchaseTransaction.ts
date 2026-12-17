@@ -1,6 +1,6 @@
 import { getUniqueId } from '@/entities/assetId';
 import { buildTransactionTitle, TransactionDirection, TransactionStatus, type RainbowTransaction } from '@/entities/transactions';
-import { supportedCurrencies } from '@/features/currency/supportedCurrencies';
+import { formatUsd } from '@/features/currency/utils/formatUsd';
 import { convertAmountToRawAmount, convertRawAmountToBalance } from '@/helpers/utilities';
 import getUrlForTrustIconFallback from '@/utils/getUrlForTrustIconFallback';
 
@@ -16,11 +16,11 @@ export function buildCashPurchaseTransaction({
   order: CompletedBuyOrder;
   walletAddress: string;
 }): RainbowTransaction {
-  const { cryptoAmount, fiatAmount, transactionHash } = order;
-  if (!cryptoAmount || !transactionHash) throw new RampError('Completed order carries no usable purchase details');
+  const { cryptoAmount, network: rampNetwork, transactionHash } = order;
+  if (!cryptoAmount || !rampNetwork || !transactionHash) throw new RampError('Completed order carries no usable purchase details');
 
   const status = TransactionStatus.pending;
-  const { address, chainId, chainName: network } = CASH_USDC_BY_NETWORK[cryptoAmount.asset.network];
+  const { address, chainId, chainName: network } = CASH_USDC_BY_NETWORK[rampNetwork];
   const rawCryptoAmount = convertAmountToRawAmount(cryptoAmount.amount, USDC_DECIMALS);
   const asset = {
     address,
@@ -50,9 +50,7 @@ export function buildCashPurchaseTransaction({
         value: rawCryptoAmount,
       },
     ],
-    description: fiatAmount
-      ? `${supportedCurrencies[fiatAmount.currency as keyof typeof supportedCurrencies]?.symbol ?? ''}${fiatAmount.amount}`
-      : undefined,
+    description: formatUsd(cryptoAmount.amount),
     direction: TransactionDirection.IN,
     from: null,
     hash: transactionHash.toLowerCase(),

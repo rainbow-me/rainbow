@@ -74,9 +74,10 @@ function completed(id: string) {
     order: {
       id,
       status: 'ORDER_STATUS_COMPLETED',
-      walletAddress: wallet,
+      walletAddress: wallet.toLowerCase(),
       transactionHash: txHash,
-      cryptoAmount: { amount: '9.5', asset: { asset: 'CRYPTO_ASSET_USDC', network: 'NETWORK_BASE' } },
+      cryptoAmount: { amount: '9.5', asset: 'CRYPTO_ASSET_USDC' },
+      network: 'NETWORK_BASE',
       fiatAmount: fiat,
     },
   });
@@ -405,7 +406,8 @@ it('records a completed purchase for the order wallet, even after the sheet rese
       id,
       status: 'ORDER_STATUS_COMPLETED',
       transactionHash: txHash,
-      cryptoAmount: { amount: '9.5', asset: { network: 'NETWORK_BASE' } },
+      cryptoAmount: { amount: '9.5', asset: 'CRYPTO_ASSET_USDC' },
+      network: 'NETWORK_BASE',
       fiatAmount: fiat,
     }),
     walletAddress: wallet,

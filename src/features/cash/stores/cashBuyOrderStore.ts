@@ -98,13 +98,13 @@ export const useCashBuyOrderStore = createBaseStore<CashBuyOrderState>(
   (set, get) => {
     function applyTerminalOrder(order: TerminalBuyOrder): void {
       if (order.status === OrderStatus.Completed) {
-        const { completedTime, createdTime, cryptoAmount, fiatAmount } = order;
-        if (cryptoAmount && fiatAmount && createdTime !== undefined && completedTime !== undefined) {
+        const { completedTime, createdTime, cryptoAmount, fiatAmount, network } = order;
+        if (cryptoAmount && network && fiatAmount && createdTime !== undefined && completedTime !== undefined) {
           analytics.track(analytics.event.cashBuyOrderCompleted, {
             fiatAmount: toAnalyticsAmount(fiatAmount.amount),
             fiatCurrency: fiatAmount.currency,
             cryptoAmount: toAnalyticsAmount(cryptoAmount.amount),
-            network: cryptoAmount.asset.network,
+            network,
             timeToUsdcMs: completedTime - createdTime,
           });
         }
