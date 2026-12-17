@@ -2,7 +2,7 @@ import { Gesture } from 'react-native-gesture-handler';
 import { interpolate, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { NavigationSteps } from '@/__swaps__/screens/Swap/hooks/useSwapNavigation';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 
 export const useBottomPanelGestureHandler = () => {

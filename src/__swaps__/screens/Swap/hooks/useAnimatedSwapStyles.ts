@@ -14,33 +14,28 @@ import {
   BASE_INPUT_HEIGHT,
   BOTTOM_ACTION_BAR_HEIGHT,
   EXPANDED_INPUT_HEIGHT,
-  REVIEW_SHEET_HEIGHT,
-  REVIEW_SHEET_ROW_GAP,
   REVIEW_SHEET_ROW_HEIGHT,
-  REVIEW_SHEET_SPONSORED_GAS_OFFSET,
   SETTINGS_SHEET_HEIGHT,
   SETTINGS_SHEET_ROW_GAP,
 } from '@/__swaps__/screens/Swap/constants';
 import { NavigationSteps } from '@/__swaps__/screens/Swap/hooks/useSwapNavigation';
-import { SwapWarningType, type useSwapWarning } from '@/__swaps__/screens/Swap/hooks/useSwapWarning';
-import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
+import { SwapWarningType } from '@/__swaps__/screens/Swap/hooks/useSwapWarning';
 import { getColorValueForThemeWorklet } from '@/__swaps__/utils/swaps';
 import { spinnerExitConfig } from '@/components/animations/AnimatedSpinner';
 import { SPRING_CONFIGS, TIMING_CONFIGS } from '@/components/animations/animationConfigs';
 import { TOKEN_SEARCH_FOCUSED_INPUT_HEIGHT } from '@/components/token-search/constants';
-import { getTokenSearchButtonWrapperStyle } from '@/components/token-search/styles';
 import { useColorMode } from '@/design-system';
-import { foregroundColors } from '@/design-system/color/palettes';
 import { opacity } from '@/design-system/utils/opacity';
-import { useStoreSharedValue } from '@/state/internal/hooks/useStoreSharedValue';
-import { useIsSponsoredSwap } from '@/state/swaps/sponsoredSwapStore';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
+
+import { type SwapContextValue } from '../providers/swap-context-contract';
 
 const INSET_BOTTOM = safeAreaInsetValues.bottom + 16;
 
 export function useAnimatedSwapStyles({
-  SwapWarning,
+  swapWarningType,
+  reviewPanelHeight,
   configProgress,
   degenMode,
   gasPanelHeight,
@@ -51,19 +46,19 @@ export function useAnimatedSwapStyles({
   outputProgress,
   swapInfo,
 }: {
-  SwapWarning: ReturnType<typeof useSwapWarning>;
+  swapWarningType: Readonly<Pick<SharedValue<SwapWarningType>, 'value'>>;
+  reviewPanelHeight: Readonly<Pick<SharedValue<number>, 'value'>>;
   configProgress: SharedValue<NavigationSteps>;
   degenMode: SharedValue<boolean>;
   gasPanelHeight: SharedValue<number>;
   inputProgress: SharedValue<number>;
-  internalSelectedInputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
-  internalSelectedOutputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
+  internalSelectedInputAsset: SwapContextValue['internalSelectedInputAsset'];
+  internalSelectedOutputAsset: SwapContextValue['internalSelectedInputAsset'];
   isFetching: SharedValue<boolean>;
   outputProgress: SharedValue<number>;
   swapInfo: DerivedValue<{ areAllInputsZero: boolean; areBothAssetsSet: boolean; isBridging: boolean }>;
 }) {
   const { isDarkMode } = useColorMode();
-  const isSponsoredSwap = useStoreSharedValue(useIsSponsoredSwap, s => s);
 
   const flipButtonStyle = useAnimatedStyle(() => {
     return {
@@ -90,26 +85,24 @@ export function useAnimatedSwapStyles({
 
   const removeWhenNoPriceImpact = useAnimatedStyle(() => {
     return {
-      display: SwapWarning.swapWarning.value.type === SwapWarningType.none ? 'none' : 'flex',
+      display: swapWarningType.value === SwapWarningType.none ? 'none' : 'flex',
     };
   });
 
   const removeWhenPriceImpact = useAnimatedStyle(() => {
     return {
-      display: SwapWarning.swapWarning.value.type !== SwapWarningType.none ? 'none' : 'flex',
+      display: swapWarningType.value !== SwapWarningType.none ? 'none' : 'flex',
     };
   });
 
   const hideWhenInputsExpandedOrNoPriceImpact = useAnimatedStyle(() => {
     return {
       opacity:
-        SwapWarning.swapWarning.value.type === SwapWarningType.none || inputProgress.value > 0 || outputProgress.value > 0
+        swapWarningType.value === SwapWarningType.none || inputProgress.value > 0 || outputProgress.value > 0
           ? withTiming(0, TIMING_CONFIGS.fadeConfig)
           : withTiming(1, TIMING_CONFIGS.fadeConfig),
       pointerEvents:
-        SwapWarning.swapWarning.value.type === SwapWarningType.none || inputProgress.value > 0 || outputProgress.value > 0
-          ? 'none'
-          : 'auto',
+        swapWarningType.value === SwapWarningType.none || inputProgress.value > 0 || outputProgress.value > 0 ? 'none' : 'auto',
     };
   });
 
@@ -126,13 +119,11 @@ export function useAnimatedSwapStyles({
   const hideWhenInputsExpandedOrPriceImpact = useAnimatedStyle(() => {
     return {
       opacity:
-        SwapWarning.swapWarning.value.type !== SwapWarningType.none || inputProgress.value > 0 || outputProgress.value > 0
+        swapWarningType.value !== SwapWarningType.none || inputProgress.value > 0 || outputProgress.value > 0
           ? withTiming(0, TIMING_CONFIGS.fadeConfig)
           : withTiming(1, TIMING_CONFIGS.fadeConfig),
       pointerEvents:
-        SwapWarning.swapWarning.value.type !== SwapWarningType.none || inputProgress.value > 0 || outputProgress.value > 0
-          ? 'none'
-          : 'auto',
+        swapWarningType.value !== SwapWarningType.none || inputProgress.value > 0 || outputProgress.value > 0 ? 'none' : 'auto',
     };
   });
 
@@ -194,7 +185,7 @@ export function useAnimatedSwapStyles({
         heightForCurrentSheet = gasPanelHeight.value + INSET_BOTTOM;
         break;
       case NavigationSteps.SHOW_REVIEW:
-        heightForCurrentSheet = REVIEW_SHEET_HEIGHT;
+        heightForCurrentSheet = reviewPanelHeight.value;
         break;
       case NavigationSteps.SHOW_SETTINGS:
         heightForCurrentSheet = SETTINGS_SHEET_HEIGHT;
@@ -203,10 +194,7 @@ export function useAnimatedSwapStyles({
         heightForCurrentSheet = BOTTOM_ACTION_BAR_HEIGHT;
     }
 
-    if (isReviewing) {
-      heightForCurrentSheet -= REVIEW_SHEET_ROW_HEIGHT + REVIEW_SHEET_ROW_GAP;
-      if (isSponsoredSwap.value) heightForCurrentSheet -= REVIEW_SHEET_SPONSORED_GAS_OFFSET;
-    } else if (degenMode.value && isSettingsOpen && swapInfo.value.areBothAssetsSet) {
+    if (degenMode.value && isSettingsOpen && swapInfo.value.areBothAssetsSet) {
       heightForCurrentSheet += REVIEW_SHEET_ROW_HEIGHT + SETTINGS_SHEET_ROW_GAP * 2 + THICK_BORDER_WIDTH;
     }
 
@@ -249,24 +237,6 @@ export function useAnimatedSwapStyles({
     };
   });
 
-  const searchInputAssetButtonStyle = useAnimatedStyle(() => {
-    return {
-      color: getColorValueForThemeWorklet(internalSelectedInputAsset.value?.highContrastColor, isDarkMode),
-    };
-  });
-
-  const isPasteMode = useDerivedValue(
-    () => outputProgress.value === NavigationSteps.TOKEN_LIST_FOCUSED && !internalSelectedOutputAsset.value
-  );
-
-  const searchOutputAssetButtonStyle = useAnimatedStyle(() => {
-    const color = isPasteMode.value ? foregroundColors.blue : internalSelectedOutputAsset.value?.highContrastColor;
-
-    return {
-      color: getColorValueForThemeWorklet(color, isDarkMode),
-    };
-  });
-
   const hideWhileReviewingOrConfiguringGas = useAnimatedStyle(() => {
     return {
       opacity:
@@ -282,22 +252,6 @@ export function useAnimatedSwapStyles({
           ? 'none'
           : 'auto',
     };
-  });
-
-  const searchInputAssetButtonWrapperStyle = useAnimatedStyle(() => {
-    return getTokenSearchButtonWrapperStyle({
-      color: getColorValueForThemeWorklet(internalSelectedInputAsset.value?.highContrastColor, isDarkMode),
-      isDarkMode,
-    });
-  });
-
-  const searchOutputAssetButtonWrapperStyle = useAnimatedStyle(() => {
-    const color = isPasteMode.value ? foregroundColors.blue : internalSelectedOutputAsset.value?.highContrastColor;
-    return getTokenSearchButtonWrapperStyle({
-      color: getColorValueForThemeWorklet(color, isDarkMode),
-      isDarkMode,
-      pasteMode: isPasteMode.value,
-    });
   });
 
   const bottomControlsStyle = useAnimatedStyle(() => {
@@ -326,10 +280,6 @@ export function useAnimatedSwapStyles({
     assetToBuyIconStyle,
     hideWhileReviewingOrConfiguringGas,
     flipButtonFetchingStyle,
-    searchInputAssetButtonStyle,
-    searchOutputAssetButtonStyle,
-    searchInputAssetButtonWrapperStyle,
-    searchOutputAssetButtonWrapperStyle,
     removeWhenNoPriceImpact,
     removeWhenPriceImpact,
     bottomControlsStyle,

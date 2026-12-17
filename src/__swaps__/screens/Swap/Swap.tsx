@@ -1,38 +1,15 @@
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import React, { memo, useEffect } from 'react';
 
-import Animated from 'react-native-reanimated';
-import { ScreenCornerRadius } from 'react-native-screen-corner-radius';
-
-import { ExchangeRateBubble } from '@/__swaps__/screens/Swap/components/ExchangeRateBubble';
-import { FlipButton } from '@/__swaps__/screens/Swap/components/FlipButton';
-import { SliderAndKeyboard } from '@/__swaps__/screens/Swap/components/SliderAndKeyboard';
-import { SwapBackground } from '@/__swaps__/screens/Swap/components/SwapBackground';
-import { SwapBottomPanel } from '@/__swaps__/screens/Swap/components/SwapBottomPanel';
-import { SwapInputAsset } from '@/__swaps__/screens/Swap/components/SwapInputAsset';
-import { SwapNavbar } from '@/__swaps__/screens/Swap/components/SwapNavbar';
-import { SwapOutputAsset } from '@/__swaps__/screens/Swap/components/SwapOutputAsset';
-import { SwapAssetType } from '@/__swaps__/types/swap';
 import { parseAssetAndExtend } from '@/__swaps__/utils/swaps';
-import { AbsolutePortalRoot } from '@/components/AbsolutePortal';
-import { Page } from '@/components/layout';
-import { navbarHeight } from '@/components/navbar/Navbar';
-import { Box } from '@/design-system';
 import { clearCustomGasSettings } from '@/features/gas/hooks/useCustomGas';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { useDelayedMount } from '@/hooks/useDelayedMount';
 import { userAssetsActions } from '@/state/assets/userAssets';
 import { userAssetsSearchActions } from '@/state/assets/userAssetsSearch';
 import { useSponsoredSwapStore } from '@/state/swaps/sponsoredSwapStore';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
-import { useWalletsStore } from '@/state/wallets/walletsStore';
-import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
-import { ReviewButton } from './components/ReviewButton';
-import { SwapRouteParamsObserver } from './components/SwapRouteParamsObserver';
-import { SwapWarning } from './components/SwapWarning';
-import { SwapProvider, useSwapContext } from './providers/swap-provider';
-import { SyncSwapStateAndSharedValues } from './providers/SyncSwapStateAndSharedValues';
+import { SwapScreenLayout } from './components/SwapScreenLayout';
+import { SwapProvider } from './providers/swap-provider';
 import { useSwapsSearchStore } from './resources/search/searchV2';
 
 /** README
@@ -77,21 +54,7 @@ export const SwapScreen = memo(
     useCleanupOnUnmount();
     return (
       <SwapProvider>
-        <Box as={Page} style={styles.rootViewBackground} testID="swap-screen" width="full">
-          <SwapBackground />
-          <Box alignItems="center" height="full" paddingTop={{ custom: safeAreaInsetValues.top + (navbarHeight - 12) + 29 }} width="full">
-            <SwapInputAsset />
-            <FlipButton />
-            <SwapOutputAsset />
-            <SliderAndKeyboardAndBottomControls />
-            <ExchangeRateBubbleAndWarning />
-          </Box>
-          <SwapNavbar />
-        </Box>
-        <AbsolutePortalRoot />
-        <SwapRouteParamsObserver />
-        <WalletAddressObserver />
-        <SyncSwapStateAndSharedValues />
+        <SwapScreenLayout />
       </SwapProvider>
     );
   },
@@ -125,94 +88,3 @@ const useCleanupOnUnmount = () => {
     };
   }, []);
 };
-
-const WalletAddressObserver = () => {
-  const { hasEnoughFundsForGas, setAsset } = useSwapContext();
-  const accountAddress = useWalletsStore(state => state.accountAddress);
-  const lastAccountAddress = useRef(accountAddress);
-
-  const setNewInputAsset = useCallback(() => {
-    const preferredChainId = useSwapsStore.getState().preferredNetwork;
-
-    userAssetsSearchActions.setChainFilter(undefined);
-
-    setAsset({
-      asset: userAssetsActions.getHighestValueAsset({ nativeAsset: 'preferred', preferredChainId }),
-      didWalletChange: true,
-      type: SwapAssetType.inputAsset,
-    });
-  }, [setAsset]);
-
-  useEffect(() => {
-    if (accountAddress !== lastAccountAddress.current) {
-      hasEnoughFundsForGas.value = undefined;
-      lastAccountAddress.current = accountAddress;
-      setNewInputAsset();
-    }
-  }, [accountAddress, hasEnoughFundsForGas, setNewInputAsset]);
-
-  return null;
-};
-
-const areBothAssetsPrefilled = () => {
-  const { inputAsset, outputAsset } = useSwapsStore.getState();
-  return !!inputAsset && !!outputAsset;
-};
-
-const SliderAndKeyboardAndBottomControls = () => {
-  const [skipDelayedMount] = useState(() => areBothAssetsPrefilled());
-  const shouldMount = useDelayedMount({ skipDelayedMount });
-
-  const { AnimatedSwapStyles } = useSwapContext();
-
-  if (!shouldMount) {
-    return null;
-  }
-
-  return (
-    <Box as={Animated.View} style={[StyleSheet.absoluteFill, AnimatedSwapStyles.bottomControlsStyle]}>
-      <SliderAndKeyboard />
-      <SwapBottomPanel />
-    </Box>
-  );
-};
-
-const ExchangeRateBubbleAndWarning = () => {
-  const { AnimatedSwapStyles } = useSwapContext();
-  const isDegenModeEnabled = useSwapsStore(s => s.degenMode);
-
-  return (
-    <Box
-      as={Animated.View}
-      alignItems="center"
-      justifyContent="center"
-      paddingVertical={'20px'}
-      paddingHorizontal={'24px'}
-      style={[styles.swapWarningAndExchangeWrapper, AnimatedSwapStyles.hideWhileReviewingOrConfiguringGas]}
-    >
-      <Box flexDirection="row" justifyContent="space-between" width="full">
-        <Box as={Animated.View} style={AnimatedSwapStyles.removeWhenNoPriceImpact}>
-          <SwapWarning />
-        </Box>
-        <Box as={Animated.View} style={AnimatedSwapStyles.removeWhenPriceImpact}>
-          <ExchangeRateBubble />
-        </Box>
-        {isDegenModeEnabled && <ReviewButton />}
-      </Box>
-    </Box>
-  );
-};
-
-export const styles = StyleSheet.create({
-  rootViewBackground: {
-    borderTopLeftRadius: Platform.OS === 'android' ? 20 : ScreenCornerRadius,
-    borderTopRightRadius: Platform.OS === 'android' ? 20 : ScreenCornerRadius,
-    borderBottomLeftRadius: Platform.OS === 'android' ? 0 : ScreenCornerRadius,
-    borderBottomRightRadius: Platform.OS === 'android' ? 0 : ScreenCornerRadius,
-    flex: 1,
-    overflow: 'hidden',
-  },
-  swapWarningAndExchangeWrapper: {
-    position: 'relative',
-  },
-});
