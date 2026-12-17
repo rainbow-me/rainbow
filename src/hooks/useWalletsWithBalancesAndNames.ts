@@ -4,7 +4,9 @@ import mapValues from 'lodash/mapValues';
 import { type Address } from 'viem';
 
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
-import { subtract } from '@/helpers/utilities';
+import { useSolanaWalletListBalances } from '@/features/solana/data/solanaWalletListBalancesStore';
+import { solanaAccountId } from '@/features/wallet/data/stores/accountMetadataStore';
+import { add, subtract } from '@/helpers/utilities';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useWallets } from '@/state/wallets/walletsStore';
 
@@ -14,6 +16,7 @@ export default function useWalletsWithBalancesAndNames() {
   const nativeCurrency = userAssetsStoreManager(state => state.currency);
   const wallets = useWallets();
   const { balances } = useWalletBalances(wallets);
+  const solanaBalances = useSolanaWalletListBalances();
   const hiddenBalances = userAssetsStoreManager(state => state.hiddenAssetBalances);
 
   const walletsWithBalancesAndNames = useMemo(
@@ -28,7 +31,10 @@ export default function useWalletsWithBalancesAndNames() {
             hiddenBalances: hiddenBalances[account.address],
             balancesMinusHiddenBalances: balances[lowerCaseAddress]?.totalBalanceDisplay
               ? convertAmountToNativeDisplay(
-                  subtract(balances[lowerCaseAddress].totalBalanceAmount, hiddenBalances[account.address] ?? '0'),
+                  add(
+                    subtract(balances[lowerCaseAddress].totalBalanceAmount, hiddenBalances[account.address] ?? '0'),
+                    solanaBalances[solanaAccountId(wallet.id, account.index)] ?? '0'
+                  ),
                   nativeCurrency
                 )
               : undefined,
@@ -36,7 +42,7 @@ export default function useWalletsWithBalancesAndNames() {
         });
         return { ...wallet, addresses: updatedAccounts };
       }),
-    [balances, hiddenBalances, nativeCurrency, wallets]
+    [balances, hiddenBalances, nativeCurrency, solanaBalances, wallets]
   );
 
   return walletsWithBalancesAndNames;
