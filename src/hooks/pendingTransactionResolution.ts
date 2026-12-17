@@ -13,6 +13,7 @@ import {
 import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { applyManagedExecutionStatus } from '@/features/delegation/utils/managedExecutionStatus';
 import { relayService } from '@/features/delegation/utils/relayService';
+import { applyRelayV2Status, isRelayV2Transaction, readRelayV2Status } from '@/features/solana/data/relayTransaction';
 import { logger } from '@/logger';
 import { fetchRawTransaction } from '@/resources/transactions/transaction';
 import { RelayExecutionStatus, type RelayStatusSnapshot } from '@rainbow-me/sdk';
@@ -47,6 +48,19 @@ export async function resolveTrackedTransaction({
   currency: SupportedCurrencyKey;
   transaction: RainbowTransaction;
 }): Promise<TrackedTransactionResolution> {
+  if (isRelayV2Transaction(transaction)) {
+    const resolvedTransaction = applyRelayV2Status(transaction, await readRelayV2Status(transaction));
+    return isPendingTransaction(resolvedTransaction)
+      ? { kind: 'pending', transaction: resolvedTransaction }
+      : {
+          kind: 'settled',
+          transaction: buildSettledTransaction(
+            resolvedTransaction,
+            resolvedTransaction.status === TransactionStatus.confirmed ? TransactionStatus.confirmed : TransactionStatus.failed
+          ),
+        };
+  }
+
   if (isManagedTransaction(transaction)) {
     return resolveManagedTrackedTransaction({
       abortController,
