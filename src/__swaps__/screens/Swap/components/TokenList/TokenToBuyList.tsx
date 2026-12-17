@@ -6,7 +6,7 @@ import Animated, { runOnUI, useAnimatedRef, useAnimatedStyle, useDerivedValue, w
 import { COIN_ROW_WITH_PADDING_HEIGHT, CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { ListEmpty } from '@/__swaps__/screens/Swap/components/TokenList/ListEmpty';
 import { useSearchCurrencyLists } from '@/__swaps__/screens/Swap/hooks/useSearchCurrencyLists';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
 import { type AssetToBuySectionId, type SearchAsset, type TokenToBuyListItem } from '@/__swaps__/types/search';
 import { SwapAssetType } from '@/__swaps__/types/swap';
 import { parseSearchAsset } from '@/__swaps__/utils/assets';
@@ -130,7 +130,8 @@ const getFormattedTestId = (name: string, chainId: ChainId) => {
 const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
 
 export const TokenToBuyList = () => {
-  const { internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, outputProgress, setAsset } = useSwapContext();
+  const { internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, outputProgress, setAsset } =
+    useEvmSwapContext();
   const { results: sections, isLoading, favorites } = useSearchCurrencyLists();
 
   const [supportedChainsBooleanMap] = useState(() =>
@@ -282,7 +283,7 @@ const TokenToBuySectionHeader = memo(function TokenToBuySectionHeader({ sectionI
 
 const BridgeHeaderIcon = memo(function BridgeHeaderIcon() {
   const { isDarkMode } = useColorMode();
-  const { selectedOutputChainId } = useSwapContext();
+  const { selectedOutputChainId } = useEvmSwapContext();
 
   const iconColor = useAnimatedStyle(() => {
     return {

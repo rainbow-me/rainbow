@@ -1,11 +1,16 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Image, View } from 'react-native';
+
+import { runOnJS, useAnimatedReaction } from 'react-native-reanimated';
 
 import { useColorMode } from '@/design-system';
 import { getChainBadgeStyles } from '@/features/network/components/ChainImage';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { useSwapsStore } from '@/state/swaps/swapsStore';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
+import { SOLANA_NETWORK_BADGE } from '@/features/solana/constants/networkAssets';
+
+import { useSwapContext } from '../providers/swap-context';
 
 export function AnimatedChainImage({
   assetType,
@@ -16,9 +21,18 @@ export function AnimatedChainImage({
   showMainnetBadge?: boolean;
   size?: number;
 }) {
-  const chainIdState = useSwapsStore(state => state[assetType === 'input' ? 'inputAsset' : 'outputAsset']?.chainId);
+  const { internalSelectedInputAsset, internalSelectedOutputAsset } = useSwapContext();
+  const asset = assetType === 'input' ? internalSelectedInputAsset : internalSelectedOutputAsset;
+  const [chainIdState, setChainIdState] = useState(asset.value?.chainId);
+  useAnimatedReaction(
+    () => asset.value?.chainId,
+    (chainId, previous) => {
+      if (chainId !== previous) runOnJS(setChainIdState)(chainId);
+    }
+  );
 
   const iconSource = useMemo(() => {
+    if (chainIdState !== undefined && !isEvmChainId(chainIdState)) return SOLANA_NETWORK_BADGE;
     let source = { uri: '' };
     if (chainIdState !== undefined && !(!showMainnetBadge && chainIdState === ChainId.mainnet)) {
       source = { uri: useBackendNetworksStore.getState().getChainsBadge()[chainIdState] };
