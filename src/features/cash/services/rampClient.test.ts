@@ -81,17 +81,17 @@ const PROCESSING_BUY_ORDER: Extract<BuyOrder, { status: OrderStatus.Processing }
 const COMPLETED_ORDER_BODY = {
   id: CREATE_BUY_ORDER_PARAMS.id,
   status: OrderStatus.Completed as const,
-  cryptoAmount: { amount: '0.10', asset: CREATE_BUY_ORDER_PARAMS.cryptoAsset },
+  cryptoAmount: { amount: '0.10', asset: CREATE_BUY_ORDER_PARAMS.cryptoAsset.asset },
   fiatAmount: { amount: '0.10', currency: 'USD' },
+  network: CREATE_BUY_ORDER_PARAMS.cryptoAsset.network,
   createdTime: CREATED_TIME,
   walletAddress: CREATE_BUY_ORDER_PARAMS.walletAddress,
   transactionHash: '0xtx',
   completedTime: COMPLETED_TIME,
 };
-// Timestamps arrive as ISO strings and land as epoch ms; `asset` keeps only the network, the one part anything reads.
+// Timestamps arrive as ISO strings and land as epoch ms.
 const COMPLETED_BUY_ORDER = {
   ...COMPLETED_ORDER_BODY,
-  cryptoAmount: { amount: '0.10', asset: { network: CREATE_BUY_ORDER_PARAMS.cryptoAsset.network } },
   createdTime: new Date(CREATED_TIME).getTime(),
   completedTime: new Date(COMPLETED_TIME).getTime(),
 } satisfies Extract<BuyOrder, { status: OrderStatus.Completed }>;
@@ -363,11 +363,8 @@ describe('response validation', () => {
   const withCryptoAmount = (amount: unknown) => ({
     order: { ...COMPLETED_ORDER_BODY, cryptoAmount: { ...COMPLETED_ORDER_BODY.cryptoAmount, amount } },
   });
-  const withAsset = (asset: Record<string, unknown>) => ({
-    order: {
-      ...COMPLETED_ORDER_BODY,
-      cryptoAmount: { ...COMPLETED_ORDER_BODY.cryptoAmount, asset: { ...COMPLETED_ORDER_BODY.cryptoAmount.asset, ...asset } },
-    },
+  const withCryptoAsset = (asset: unknown) => ({
+    order: { ...COMPLETED_ORDER_BODY, cryptoAmount: { ...COMPLETED_ORDER_BODY.cryptoAmount, asset } },
   });
   const withoutField = (field: keyof typeof COMPLETED_ORDER_BODY) => {
     const order: Record<string, unknown> = { ...COMPLETED_ORDER_BODY };
@@ -394,6 +391,7 @@ describe('response validation', () => {
     { label: 'no wallet address', body: withoutField('walletAddress') },
     { label: 'no fiat amount', body: withoutField('fiatAmount') },
     { label: 'no crypto amount', body: withoutField('cryptoAmount') },
+    { label: 'no network', body: withoutField('network') },
   ];
 
   it.each(readableCompletedOrderBodies)('accepts a completed order with $label', async ({ body }) => {
@@ -407,8 +405,7 @@ describe('response validation', () => {
   });
 
   const unusableCryptoAmounts: { label: string; body: unknown }[] = [
-    { label: 'an unknown asset', body: withAsset({ asset: 'CRYPTO_ASSET_ETH' }) },
-    { label: 'an unknown network', body: withAsset({ network: 'NETWORK_SOLANA' }) },
+    { label: 'an unknown asset', body: withCryptoAsset('CRYPTO_ASSET_ETH') },
     { label: 'a malformed amount', body: withCryptoAmount('not-a-number') },
     { label: 'a zero amount', body: withCryptoAmount('0') },
     { label: 'a negative amount', body: withCryptoAmount('-1') },
@@ -427,6 +424,21 @@ describe('response validation', () => {
     expect(logger.warn).toHaveBeenCalledWith('[rampClient] normalized malformed response from getOrder', {
       issues: expect.arrayContaining([
         expect.objectContaining({ code: expect.any(String), path: expect.stringContaining('order.cryptoAmount') }),
+      ]),
+    });
+  });
+
+  it('drops an unknown network without dropping the completed status', async () => {
+    get.mockResolvedValue({ headers: new Headers(), data: { order: { ...COMPLETED_ORDER_BODY, network: 'NETWORK_SOLANA' } } });
+
+    const order = await fetchOrder(CREATE_BUY_ORDER_PARAMS.id);
+
+    expect(order.status).toBe(OrderStatus.Completed);
+    if (order.status !== OrderStatus.Completed) throw new Error('Expected a completed order');
+    expect(order.network).toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith('[rampClient] normalized malformed response from getOrder', {
+      issues: expect.arrayContaining([
+        expect.objectContaining({ code: expect.any(String), path: expect.stringContaining('order.network') }),
       ]),
     });
   });

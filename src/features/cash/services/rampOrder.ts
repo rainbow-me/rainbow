@@ -70,12 +70,11 @@ export const buyOrderSchema = z.discriminatedUnion('status', [
       'getOrder',
       z.object({
         amount: z.string().refine(value => greaterThan(value, 0)),
-        asset: z
-          .object({ asset: z.literal(RampCryptoAsset.USDC), network: cashRampNetworkSchema })
-          .transform(({ network }) => ({ network })),
+        asset: z.literal(RampCryptoAsset.USDC),
       })
     ),
     fiatAmount: lenient('getOrder', z.object({ amount: z.string(), currency: z.string() })),
+    network: lenient('getOrder', cashRampNetworkSchema),
     transactionHash: lenient('getOrder', z.string()),
     walletAddress: lenient('getOrder', z.string()),
   }),

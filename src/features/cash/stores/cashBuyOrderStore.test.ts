@@ -15,7 +15,7 @@ import {
   type BuyOrderSpec,
 } from '../services/rampClient';
 import { ORDER_REQUEST_TTL_MS, ORDER_SERVER_CLOCK_MARGIN_MS } from '../services/rampClock';
-import { OrderFailureReason, OrderStatus, RampNetwork, type BuyOrder, type TerminalBuyOrder } from '../services/rampOrder';
+import { OrderFailureReason, OrderStatus, RampCryptoAsset, RampNetwork, type BuyOrder, type TerminalBuyOrder } from '../services/rampOrder';
 import { buildCashPurchaseTransaction } from '../utils/buildCashPurchaseTransaction';
 import { useCashAuthGateStore } from './cashAuthGateStore';
 import { cashBuyOrderActions, selectCashBuyPhase, useCashBuyOrderStore, type CashBuyStatus } from './cashBuyOrderStore';
@@ -107,7 +107,8 @@ const PROCESSING_ORDER: Exclude<BuyOrder, TerminalBuyOrder> = { id: 'order-1', s
 const COMPLETED_ORDER = {
   id: 'order-1',
   status: OrderStatus.Completed,
-  cryptoAmount: { amount: '50', asset: { network: RampNetwork.Base } },
+  cryptoAmount: { amount: '50', asset: RampCryptoAsset.USDC },
+  network: RampNetwork.Base,
   fiatAmount: { amount: '50', currency: 'USD' },
   createdTime: new Date('2026-06-24T18:31:25.000Z').getTime(),
   walletAddress: RAMP_WALLET_ADDRESS,
