@@ -25,9 +25,11 @@ import { chartsActions, useChartsStore, useChartType } from '@/features/charts/s
 import { useCandlestickPrice } from '@/features/charts/stores/derived/useCandlestickPrice';
 import { ChartType, LineChartTimePeriod } from '@/features/charts/types';
 import { getHyperliquidTokenId } from '@/features/perps/utils';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { useCleanup } from '@/hooks/useCleanup';
 import Routes from '@/navigation/routesNames';
 import { type AssetAccentColors, type ExpandedSheetAsset } from '@/screens/expandedAssetSheet/context/ExpandedAssetSheetContext';
+import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useListenerRouteGuard } from '@/state/internal/hooks/useListenerRouteGuard';
 import { useStoreSharedValue } from '@/state/internal/hooks/useStoreSharedValue';
 import { selectMidPrice } from '@/state/liveTokens/selectors';
@@ -49,6 +51,7 @@ type ChartProps = ({ asset: ExpandedSheetAsset; hyperliquidSymbol?: never } | { 
 };
 
 export const Chart = memo(function Chart({ asset, backgroundColor, accentColors, hyperliquidSymbol, hideChartTypeToggle }: ChartProps) {
+  const currency = userAssetsStoreManager(state => state.currency);
   const { width: screenWidth } = useWindowDimensions();
   const candlestickConfig = useCandlestickConfig(accentColors);
   const chartType = useChartType();
@@ -80,7 +83,13 @@ export const Chart = memo(function Chart({ asset, backgroundColor, accentColors,
     [selectedTimespan]
   );
 
-  const tokenId = hyperliquidSymbol === undefined ? asset.uniqueId : getHyperliquidTokenId(hyperliquidSymbol);
+  // Solana uses currency-keyed metadata while legacy live quotes retain values across currency changes.
+  const tokenId =
+    asset?.chainId === SOLANA_CHAIN_ID
+      ? undefined
+      : hyperliquidSymbol === undefined
+        ? asset.uniqueId
+        : getHyperliquidTokenId(hyperliquidSymbol);
 
   const liveTokenPercentageChange = useLiveTokenSharedValue({
     tokenId,
@@ -164,6 +173,7 @@ export const Chart = memo(function Chart({ asset, backgroundColor, accentColors,
             paddingTop={{ custom: CHART_TOP_PADDING }}
           >
             <LineChart
+              key={asset?.chainId === SOLANA_CHAIN_ID ? `${asset.uniqueId}:${currency}` : undefined}
               asset={asset}
               backgroundColor={backgroundColor}
               chartGestureUnixTimestamp={chartGestureUnixTimestamp}

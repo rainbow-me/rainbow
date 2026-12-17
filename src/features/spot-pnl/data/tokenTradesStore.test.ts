@@ -6,6 +6,7 @@ import { useChartsStore } from '@/features/charts/stores/chartsStore';
 import type { Token } from '@/features/charts/types';
 import { SPOT_PNL } from '@/features/config/constants/experimental';
 import { useExperimentalConfigStore } from '@/features/config/stores/experimentalConfigStore';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { logger } from '@/logger';
 import { externalTokenQueryFunction } from '@/resources/assets/externalAssetsQuery';
 import { setExternalTokenType } from '@/resources/assets/testing/mockExternalTokenTypes';
@@ -125,6 +126,14 @@ describe('useTokenTradesStore', () => {
       tokenId: '0xviewed:8453',
       limit: 1,
     });
+  });
+
+  it('does not request Solana trades using the EVM wallet address', async () => {
+    await viewToken({ address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', chainId: Number(SOLANA_CHAIN_ID) });
+    subscribe();
+    await settle();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(useTokenTradesStore.getState().getData()).toBeNull();
   });
 
   it('does not request Codex for a stablecoin', async () => {

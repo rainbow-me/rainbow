@@ -12,6 +12,7 @@ import { useChartType } from '@/features/charts/stores/chartsStore';
 import { useCandlestickPrice } from '@/features/charts/stores/derived/useCandlestickPrice';
 import { ChartType } from '@/features/charts/types';
 import { convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { type SpotPnlVariant } from '@/features/spot-pnl/core/spotPnl';
 import { SpotPnlPill } from '@/features/spot-pnl/ui/SpotPnlPill';
 import { greaterThanWorklet, mulWorklet } from '@/framework/core/safeMath';
@@ -31,11 +32,13 @@ export function BalanceSection() {
   const chartType = useChartType();
 
   const balanceAmount = asset?.balance?.amount ?? '0';
-  const tokenId = asset?.uniqueId;
+  const parsedBalanceDisplay = asset?.native?.balance?.display ?? '';
+  const isSolana = basicAsset.chainId === SOLANA_CHAIN_ID;
+  const tokenId = isSolana ? undefined : asset?.uniqueId;
 
   const liveTokenPrice = useLiveTokenSharedValue({
     tokenId,
-    fallback: asset?.native?.price?.amount ?? '0',
+    fallback: isSolana ? String(basicAsset.price.value ?? 0) : (asset?.native?.price?.amount ?? '0'),
     fallbackUpdatedAt: asset?.price?.changed_at ?? 0,
   });
 
@@ -64,6 +67,9 @@ export function BalanceSection() {
   );
 
   const tokenBalanceData = useDerivedValue(() => {
+    // Without a live cap feed, preserve the backend valuation instead of repricing the holding.
+    if (!tokenId) return { displayValue: parsedBalanceDisplay, isCapped: false, uncappedValue: parsedBalanceDisplay };
+
     const priceToUse =
       chartType === ChartType.Candlestick ? (currentCandlestickPrice.value?.price ?? liveTokenPrice.value) : liveTokenPrice.value;
 
@@ -99,6 +105,7 @@ export function BalanceSection() {
     return tokenBalanceData.value.displayValue;
   });
 
+  if (!isOwnedAsset && basicAsset.chainId === SOLANA_CHAIN_ID) return null;
   if (!isOwnedAsset) {
     return (
       <SpotPnlPill
@@ -175,18 +182,20 @@ export function BalanceSection() {
             </Text>
           </Box>
         </Animated.View>
-        <SpotPnlPill
-          surfaceColor={accentColors.opacity6}
-          onShown={onPillShown}
-          token={{
-            address: asset.address,
-            balance: balanceAmount,
-            chainId: asset.chainId,
-            initialPrice: asset.native.price?.amount ?? '',
-            initialPriceUpdatedAt: asset.price?.changed_at ?? 0,
-            uniqueId: asset.uniqueId,
-          }}
-        />
+        {basicAsset.chainId !== SOLANA_CHAIN_ID && (
+          <SpotPnlPill
+            surfaceColor={accentColors.opacity6}
+            onShown={onPillShown}
+            token={{
+              address: asset.address,
+              balance: balanceAmount,
+              chainId: asset.chainId,
+              initialPrice: asset.native.price?.amount ?? '',
+              initialPriceUpdatedAt: asset.price?.changed_at ?? 0,
+              uniqueId: asset.uniqueId,
+            }}
+          />
+        )}
       </Box>
       <SheetSeparator />
     </Box>
