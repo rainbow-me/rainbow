@@ -41,6 +41,8 @@ export type SearchAsset = {
   chainName?: string;
 };
 
+export type SwapTokenListAsset = Omit<SearchAsset, 'address' | 'chainId'> & Pick<RainbowToken, 'address' | 'chainId'>;
+
 export type AssetToBuySectionId = 'bridge' | 'recent' | 'favorites' | 'verified' | 'unverified' | 'other_networks' | 'popular';
 
 export interface AssetToBuySection {
