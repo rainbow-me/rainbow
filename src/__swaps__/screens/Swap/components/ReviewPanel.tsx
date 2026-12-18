@@ -410,11 +410,6 @@ export function ReviewPanel() {
             </>
           )}
         </Box>
-        {isSdkRoute && trade && (
-          <Text color="labelTertiary" size="13pt" weight="medium" align="center">
-            {i18n.t(isEvmChainId(trade.inputAsset.chainId) ? i18n.l.swap.sponsored_evm_route : i18n.l.swap.sponsored_provider_fees)}
-          </Text>
-        )}
       </Stack>
     </Box>
   );

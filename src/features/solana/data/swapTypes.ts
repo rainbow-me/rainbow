@@ -6,6 +6,6 @@ export type PreparedSwap = Omit<SwapReview, 'prepared'> & {
   networkFeeLamports: bigint;
   account: EnabledSolanaAccount;
 } & (
-    | { sourceChain: 'evm'; prepared: PreparedRouteExecution<'evm'> }
+    | { sourceChain: 'evm'; willDelegate: boolean; prepared: PreparedRouteExecution<'evm'> }
     | { sourceChain: 'solana'; prepared: PreparedRouteExecution<'solana'> }
   );

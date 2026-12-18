@@ -13,7 +13,9 @@ import { RNBW_REWARDS } from '@/features/config/constants/experimental';
 import { useExperimentalFlag } from '@/features/config/hooks/experimentalHooks';
 import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { SmartWalletActivationCallout } from '@/features/delegation/components/SmartWalletActivationCallout';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { convertRawAmountToDecimalFormat, truncateToDecimalsWithThreshold } from '@/helpers/utilities';
+import { useSharedValueState } from '@/hooks/reanimated/useSharedValueState';
 import * as i18n from '@/languages';
 import { logger, RainbowError } from '@/logger';
 import { useNavigation } from '@/navigation/Navigation';
@@ -142,7 +144,7 @@ export function SwapBottomPanel() {
             onPressRightIconJS={showRewards ? handleRewardsInfoPress : undefined}
             scaleTo={0.9}
           />
-          {!isSdkRoute && <DelegationCallout />}
+          <DelegationCallout />
         </Box>
       </SwapActionRow>
     </SwapBottomPanelFrame>
@@ -152,7 +154,22 @@ export function SwapBottomPanel() {
 const DelegationCallout = memo(function DelegationCallout() {
   const address = useAccountAddress();
   const chainId = useSwapsStore(s => s.inputAsset?.chainId);
-  if (!chainId) return null;
+  const {
+    isSdkRoute,
+    sdk: { trade },
+    isFetching,
+    isQuoteStale,
+  } = useSwapContext();
+  const fetching = useSharedValueState(isFetching);
+  const stale = useSharedValueState(isQuoteStale);
+  if (!chainId || !isEvmChainId(chainId)) return null;
+  if (isSdkRoute)
+    return (
+      <SmartWalletActivationCallout
+        willDelegate={!!trade && trade.sourceChain === 'evm' && trade.willDelegate && !fetching && !stale}
+        style={styles.smartWalletActivationCallout}
+      />
+    );
 
   return <SmartWalletActivationCallout address={address} chainId={chainId} style={styles.smartWalletActivationCallout} />;
 });

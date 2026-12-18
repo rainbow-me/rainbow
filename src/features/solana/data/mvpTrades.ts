@@ -11,7 +11,7 @@ import { useBackendNetworksStore } from '@/features/network/stores/backendNetwor
 import { type SolanaAddress } from '@/features/solana/core/address';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { isSameRouteAsset, toRouteAsset, validateSwapReview } from '@/features/solana/core/swap';
-import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
+import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeRouteReviewDetails } from '@/features/solana/data/mvpSdk';
 import { getRelayV2Transaction, trackRelayV2Swap, updateRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
 import { readRelayV2Status } from '@/features/solana/data/relayTransaction';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
@@ -198,7 +198,8 @@ export async function prepareSwapTrade(
       gasless: true,
       sponsorship: 'required',
     });
-    trade = { sourceChain: 'evm', account, inputAsset, outputAsset, input, prepared, networkFeeLamports: 0n };
+    const { willDelegate } = takeRouteReviewDetails(prepared.executionId);
+    trade = { sourceChain: 'evm', account, inputAsset, outputAsset, input, prepared, networkFeeLamports: 0n, willDelegate };
   } else {
     const prepared = await execute.prepare.route({
       account: account.address,
@@ -206,7 +207,8 @@ export async function prepareSwapTrade(
       destination,
       sponsorship: 'required',
     });
-    const message = takeSolanaRouteMessage(prepared.executionId);
+    const { solanaMessage: message } = takeRouteReviewDetails(prepared.executionId);
+    if (!message) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
     let networkFeeLamports = 0n;
     if (!prepared.review.gasless) {
       const fee = await getSolanaRpc().getFeeForMessage(message, { commitment: 'confirmed' }).send();
