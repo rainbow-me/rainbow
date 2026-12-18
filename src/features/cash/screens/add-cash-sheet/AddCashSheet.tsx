@@ -1,5 +1,5 @@
-import React, { memo, useCallback } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { memo, useCallback, useEffect } from 'react';
+import { Platform, requireNativeComponent, StyleSheet, View, type ViewProps } from 'react-native';
 
 import { destroyStore, shallowEqual, useStableValue } from '@storesjs/stores';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -15,9 +15,11 @@ import {
   PANEL_BACKGROUND_LIGHT,
   PanelSheet,
 } from '@/components/PanelSheet/PanelSheet';
-import { Box, globalColors, Inline, Text, useColorMode } from '@/design-system';
-import { opacity } from '@/design-system/utils/opacity';
-import { CASH_GREEN, CashIcon } from '@/features/cash/components/CashIcon';
+import { enableActionsOnReadOnlyWallet } from '@/config/debug';
+import { Box, Inline, Text, useColorMode } from '@/design-system';
+import { CashIcon } from '@/features/cash/components/CashIcon';
+import { getIsCashEnabled, useIsCashEnabled } from '@/features/cash/hooks/useIsCashEnabled';
+import { useApplePayStore } from '@/features/cash/stores/applePayStore';
 import {
   createAddCashEstimateStore,
   getAddCashQuoteState,
@@ -26,7 +28,8 @@ import {
 import { formatUsd } from '@/features/currency/utils/formatUsd';
 import { useCleanup } from '@/hooks/useCleanup';
 import * as i18n from '@/languages';
-import { getAccountAddress } from '@/state/wallets/walletsStore';
+import Navigation from '@/navigation/Navigation';
+import { getAccountAddress, useAccountAddress, useIsReadOnlyWallet } from '@/state/wallets/walletsStore';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { DEVICE_HEIGHT, DEVICE_WIDTH } from '@/utils/deviceUtils';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
@@ -44,9 +47,6 @@ const l = i18n.l.cash.add_cash_screen;
 
 /** The design's 9–17% `CASH_GREEN` tint over black, flattened to the solid color the amount's edge masks need. */
 const BACKGROUND_DARK = '#01190B';
-/** `CASH_GREEN` under a 30% black overlay. */
-const BUTTON_GREEN = '#067E37';
-
 const ACTION_BUTTON_HEIGHT = 48;
 const ACTION_BUTTON_INSET = 32;
 const RECEIVE_ROW_HEIGHT = 28;
@@ -186,67 +186,48 @@ function ReceiveRow({ amount, estimateStore }: { amount: AddCashAmount; estimate
   );
 }
 
-function AddWithApplePayButton({ amount, estimateStore }: { amount: AddCashAmount; estimateStore: AddCashEstimateStore }) {
-  const { isDarkMode } = useColorMode();
-  const isEnabled = useAddCashQuote(amount, estimateStore).reason === 'ready';
+const ApplePayButton = requireNativeComponent<ViewProps & { enabled: boolean; onPress: () => void }>('RainbowApplePayButton');
+
+function AddWithApplePayButton({
+  amount,
+  estimateStore,
+  walletAddress,
+}: {
+  amount: AddCashAmount;
+  estimateStore: AddCashEstimateStore;
+  walletAddress: string;
+}) {
+  const isCashEnabled = useIsCashEnabled();
+  const isReadOnly = useIsReadOnlyWallet() && !enableActionsOnReadOnlyWallet;
+  const idle = useApplePayStore(s => s.payment.status === 'idle');
+  const isEnabled = useAddCashQuote(amount, estimateStore).reason === 'ready' && idle && isCashEnabled && !isReadOnly;
 
   const handlePress = useCallback(() => {
-    analytics.track(analytics.event.cashAmountEntered, {
-      amount: toAnalyticsAmount(amount.useAddCashStore.getState().amount),
-      entryMode: 'keypad',
-    });
-  }, [amount.useAddCashStore]);
+    const input = amount.useAddCashStore.getState().amount;
+    if (
+      isReadOnly ||
+      !getIsCashEnabled() ||
+      getAccountAddress() !== walletAddress ||
+      getAddCashQuoteState(input, estimateStore.getState()).reason !== 'ready'
+    ) {
+      return;
+    }
+    analytics.track(analytics.event.cashAmountEntered, { amount: toAnalyticsAmount(input), entryMode: 'keypad' });
+    void useApplePayStore.getState().pay(walletAddress, Number(input).toFixed(2));
+  }, [amount.useAddCashStore, estimateStore, isReadOnly, walletAddress]);
 
-  return (
-    <View
-      accessibilityLabel={i18n.t(l.add_with, { payment_method: 'Apple Pay' })}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !isEnabled }}
-      accessible
-      testID="add-cash-apple-pay-button"
-    >
-      <ButtonPressAnimation disabled={!isEnabled} onPress={handlePress} scaleTo={0.96}>
-        <Box
-          alignItems="center"
-          background={!isEnabled && !isDarkMode ? 'fillTertiary' : undefined}
-          borderRadius={ACTION_BUTTON_HEIGHT / 2}
-          height={{ custom: ACTION_BUTTON_HEIGHT }}
-          justifyContent="center"
-          style={isEnabled ? styles.buttonEnabled : isDarkMode ? styles.buttonDisabledDark : undefined}
-        >
-          <Text align="center" color={isEnabled ? { custom: globalColors.white100 } : 'labelTertiary'} size="20pt" weight="heavy">
-            {i18n.t(l.add_with, { payment_method: '􀣺Pay' })}
-          </Text>
-        </Box>
-      </ButtonPressAnimation>
-    </View>
-  );
+  return <ApplePayButton enabled={isEnabled} onPress={handlePress} style={styles.payButton} testID="add-cash-apple-pay-button" />;
 }
 
-export const AddCashSheet = memo(function AddCashSheet() {
-  const { isDarkMode } = useColorMode();
-  const amount = useAddCashAmount();
-  const estimateStore = useStableValue(() => createAddCashEstimateStore(amount.useAddCashStore, getAccountAddress()));
+function Keypad({ walletAddress, backgroundColor, amount }: { walletAddress: string; backgroundColor: string; amount: AddCashAmount }) {
+  const estimateStore = useStableValue(() => createAddCashEstimateStore(amount.useAddCashStore, walletAddress));
 
   useCleanup(() => {
     destroyStore(estimateStore, { clearQueryCache: true });
   }, [estimateStore]);
 
-  const backgroundColor = isDarkMode ? BACKGROUND_DARK : PANEL_BACKGROUND_LIGHT;
-
   return (
-    <PanelSheet
-      borderBottomRadius={ScreenCornerRadius}
-      borderTopRadius={ScreenCornerRadius}
-      bottomOffset={0}
-      height={DEVICE_HEIGHT}
-      innerBorderWidth={0}
-      panelStyle={[styles.panel, { backgroundColor }]}
-      showHandle={false}
-    >
-      <KeypadHandle />
-      <AddCashHeader />
-
+    <>
       <Box style={styles.amountArea}>
         <AmountDisplay backgroundColor={backgroundColor} displayedAmount={amount.displayedAmount} shakeOffset={amount.shakeOffset} />
       </Box>
@@ -268,8 +249,62 @@ export const AddCashSheet = memo(function AddCashSheet() {
         paddingBottom={{ custom: Math.max(safeAreaInsetValues.bottom, ACTION_BUTTON_INSET) }}
         paddingHorizontal={{ custom: ACTION_BUTTON_INSET }}
       >
-        <AddWithApplePayButton amount={amount} estimateStore={estimateStore} />
+        <AddWithApplePayButton amount={amount} estimateStore={estimateStore} walletAddress={walletAddress} />
       </Box>
+    </>
+  );
+}
+
+export const AddCashSheet = memo(function AddCashSheet() {
+  const { isDarkMode } = useColorMode();
+  const isCashEnabled = useIsCashEnabled();
+  const walletAddress = useAccountAddress();
+  const amount = useAddCashAmount();
+  const payment = useApplePayStore(s => s.payment);
+  const paymentWallet = useApplePayStore(s => s.walletAddress);
+  const canRetry = payment.status === 'failed' && paymentWallet === walletAddress && isCashEnabled;
+
+  useEffect(() => {
+    if (Platform.OS === 'ios') useApplePayStore.getState().resume();
+  }, []);
+
+  useCleanup(() => useApplePayStore.getState().reset());
+
+  const handleEndStateAction = useCallback(() => {
+    if (canRetry && getIsCashEnabled()) useApplePayStore.getState().reset();
+    else Navigation.goBack();
+  }, [canRetry]);
+
+  if (Platform.OS !== 'ios') return null;
+
+  const backgroundColor = isDarkMode ? BACKGROUND_DARK : PANEL_BACKGROUND_LIGHT;
+
+  return (
+    <PanelSheet
+      borderBottomRadius={ScreenCornerRadius}
+      borderTopRadius={ScreenCornerRadius}
+      bottomOffset={0}
+      height={DEVICE_HEIGHT}
+      innerBorderWidth={0}
+      panelStyle={[styles.panel, { backgroundColor }]}
+      showHandle={false}
+    >
+      <KeypadHandle />
+      {/* TODO(APP-4158): don't show the current wallet's avatar for an order paid from another wallet. */}
+      <AddCashHeader />
+
+      {payment.status === 'idle' || payment.status === 'authorizing' ? (
+        <Keypad amount={amount} key={walletAddress} walletAddress={walletAddress} backgroundColor={backgroundColor} />
+      ) : (
+        <Box style={styles.amountArea} paddingHorizontal="24px" gap={24}>
+          {/* TODO(APP-4158): show the order's status here. */}
+          <ButtonPressAnimation onPress={handleEndStateAction}>
+            <Text color="blue" size="17pt" weight="bold">
+              {i18n.t(canRetry ? l.retry : i18n.l.button.done)}
+            </Text>
+          </ButtonPressAnimation>
+        </Box>
+      )}
     </PanelSheet>
   );
 });
@@ -282,18 +317,7 @@ const styles = StyleSheet.create({
     // The design sets the amount 16 pt above the center of the space between the header and the receive row.
     paddingBottom: 32,
   },
-  buttonDisabledDark: {
-    backgroundColor: opacity(CASH_GREEN, 0.1),
-  },
-  buttonEnabled: {
-    backgroundColor: BUTTON_GREEN,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderWidth: 2,
-    shadowColor: CASH_GREEN,
-    shadowOffset: { height: 0, width: 0 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-  },
+  payButton: { height: ACTION_BUTTON_HEIGHT },
   handle: {
     borderRadius: 3,
     height: 5,

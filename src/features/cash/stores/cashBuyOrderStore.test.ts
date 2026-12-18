@@ -6,12 +6,7 @@ import { logger } from '@/logger';
 import { pendingTransactionsActions } from '@/state/pendingTransactions';
 import { delay } from '@/utils/delay';
 
-import {
-  CASH_BUY_DESTINATION_ASSET,
-  ORDER_REQUEST_TTL_MS,
-  ORDER_SERVER_CLOCK_MARGIN_MS,
-  ORDER_SUBMISSION_REPLAY_BASE_DELAY_MS,
-} from '../constants';
+import { CASH_BUY_DESTINATION_ASSET, ORDER_SUBMISSION_REPLAY_BASE_DELAY_MS } from '../constants';
 import { CashAccessRefusedError } from '../services/cashAccessRefusal';
 import { isPasskeyCancellation } from '../services/cashPasskeyService';
 import {
@@ -24,6 +19,7 @@ import {
   type BuyOrderSpec,
   type TerminalBuyOrder,
 } from '../services/rampClient';
+import { ORDER_REQUEST_TTL_MS, ORDER_SERVER_CLOCK_MARGIN_MS } from '../services/rampClock';
 import { buildCashPurchaseTransaction } from '../utils/buildCashPurchaseTransaction';
 import { useCashAuthGateStore } from './cashAuthGateStore';
 import { cashBuyOrderActions, selectCashBuyPhase, useCashBuyOrderStore, type CashBuyStatus } from './cashBuyOrderStore';

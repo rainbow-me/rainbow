@@ -13,7 +13,6 @@ import {
   completeCardLinkSession,
   createBuyOrder,
   getOrderWithCachedAuth,
-  getServerNow,
   linkWallet,
   listCards,
   listCardsWithCachedAuth,
@@ -28,6 +27,7 @@ import {
   type CreateBuyOrderParams,
   type WalletSignature,
 } from './rampClient';
+import { getServerNow } from './rampClock';
 
 let mockIsTesting: 'true' | 'false' = 'false';
 
