@@ -236,6 +236,7 @@ export function useSwapController() {
   );
   const sdk = useSolanaSwapExecution({
     active: isSdkRoute,
+    currentCurrency,
     solanaAddress,
     isSwapping,
     onRetry: () => refreshSdkQuote(),
@@ -249,7 +250,7 @@ export function useSwapController() {
       configProgress.value = NavigationSteps.INPUT_ELEMENT_FOCUSED;
     }
   }, [invalidateSdkPreparation, isSdkRoute, runtimeQuote, isQuoteStale, configProgress]);
-  const { isCurrent: isSdkQuoteCurrent, onError: onSdkQuoteError } = sdkQuoteAdapter;
+  const { getPrice: getSdkQuotePrice, isCurrent: isSdkQuoteCurrent, onError: onSdkQuoteError } = sdkQuoteAdapter;
   const { onError: onEvmQuoteError } = evmQuoteAdapter;
   const quoteAdapter: SwapQuoteAdapter<SelectedSwapAsset, Quote | CrosschainQuote | SdkSwapQuote> = {
     enabled: quoteEnabled,
@@ -259,7 +260,7 @@ export function useSwapController() {
         : evmQuoteAdapter.request({ ...params, inputAsset: evmInputAsset, outputAsset: evmOutputAsset }),
     getPrice: (asset, _quote, side) => {
       'worklet';
-      return usesSdk.value ? null : getQuotePrice(asset, quote, side);
+      return usesSdk.value ? getSdkQuotePrice(asset, _quote, side) : getQuotePrice(asset, quote, side);
     },
     normalizeSliderAmount: (amount, asset) => {
       'worklet';
