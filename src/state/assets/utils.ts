@@ -4,7 +4,7 @@ import type { ParsedAddressAsset, UnderlyingStock } from '@/entities/tokens';
 import { convertAmountAndPriceToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
+import { getEvmSupportedChainIds } from '@/features/network/utils/evmNetwork';
 import { time } from '@/framework/core/utils/time';
 import { isNativeAsset } from '@/handlers/assets';
 import { compareAssetsByNativeBalance } from '@/helpers/compareAssetsByNativeBalance';
@@ -36,7 +36,7 @@ export async function fetchUserAssets(params: UserAssetsParams, abortController:
   if (testnetMode) return fetchAnvilUserAssets(address);
 
   try {
-    const chainIds = useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId);
+    const chainIds = getEvmSupportedChainIds();
     const res = await getPlatformClient().get<GetAssetsResponse>('/assets/GetAssetUpdates', {
       abortController,
       params: { currency: currency, chainIds: chainIds.join(','), address: address },
@@ -141,7 +141,7 @@ function getChainBalances(userAssets: UserAssetsState['userAssets']): UserAssets
     chainBalances.set(asset.chainId, (chainBalances.get(asset.chainId) ?? 0) + balance);
   }
 
-  for (const chainId of useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId)) {
+  for (const chainId of getEvmSupportedChainIds()) {
     if (!chainBalances.has(chainId)) chainBalances.set(chainId, 0);
   }
 

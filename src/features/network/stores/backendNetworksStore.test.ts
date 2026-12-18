@@ -6,7 +6,7 @@ import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { SOLANA_NETWORK } from '../constants/solanaNetwork';
 import { chainAnvil, ChainId, type BackendNetwork } from '../types/backendNetworks';
 import { isEvmChainId } from '../types/supportedChainId';
-import { getViemChain, isEvmNetwork } from '../utils/evmNetwork';
+import { getEvmMainnetChainIds, getEvmNetworks, getEvmSupportedChainIds, getViemChain, isEvmNetwork } from '../utils/evmNetwork';
 import { useBackendNetworksStore } from './backendNetworksStore';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), isTest: false, connectedToAnvil: false }));
@@ -138,4 +138,35 @@ it('keeps test-mode Anvil networks in the derived chain list', () => {
 
 it('rejects Solana at the Ethereum client boundary', () => {
   expect(() => getViemChain(SOLANA_CHAIN_ID)).toThrow('Ethereum client cannot use network');
+});
+
+it('keeps EVM list boundaries separate from service capabilities and reads refreshed metadata', () => {
+  const sepolia = { ...ethereum, id: String(ChainId.sepolia), testnet: true };
+  const withoutHistory = {
+    ...ethereum,
+    enabledServices: { ...ethereum.enabledServices, addys: { ...ethereum.enabledServices.addys, transactions: false } },
+  };
+  useBackendNetworksStore.setState({ backendNetworks: [withoutHistory, sepolia, SOLANA_NETWORK] });
+  expect(getEvmSupportedChainIds()).toEqual([ChainId.mainnet, ChainId.sepolia]);
+  expect(getEvmMainnetChainIds()).toEqual([ChainId.mainnet]);
+  expect(getEvmNetworks().map(network => network.id)).toEqual([ChainId.mainnet, ChainId.sepolia]);
+  expect(useBackendNetworksStore.getState().getTransactionsSupportedChainIds()).toEqual([]);
+
+  useBackendNetworksStore.setState({ backendNetworks: [sepolia, SOLANA_NETWORK] });
+  expect(getEvmSupportedChainIds()).toEqual([ChainId.sepolia]);
+  expect(getEvmMainnetChainIds()).toEqual([]);
+  expect(getEvmNetworks().map(network => network.id)).toEqual([ChainId.sepolia]);
+});
+
+it('refreshes gas units after metadata changes while preserving EVM fallback and Solana absence', () => {
+  const getGasUnits = useBackendNetworksStore.getState().getChainGasUnits;
+  expect(getGasUnits()).toEqual(ethereum.gasUnits);
+  expect(getGasUnits(ChainId.polygon)).toEqual(ethereum.gasUnits);
+  expect(getGasUnits(SOLANA_CHAIN_ID)).toBeUndefined();
+
+  const gasUnits = { ...ethereum.gasUnits, basic: { ...ethereum.gasUnits.basic, swap: '300000' } };
+  useBackendNetworksStore.setState({ backendNetworks: [{ ...ethereum, gasUnits }, SOLANA_NETWORK] });
+  expect(getGasUnits(ChainId.mainnet)).toEqual(gasUnits);
+  expect(getGasUnits(ChainId.polygon)).toEqual(gasUnits);
+  expect(getGasUnits(SOLANA_CHAIN_ID)).toBeUndefined();
 });
