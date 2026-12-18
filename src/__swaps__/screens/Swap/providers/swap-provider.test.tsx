@@ -31,6 +31,9 @@ const mocks = vi.hoisted(() => ({
   evmExecute: vi.fn(),
   address: 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS' as string | null,
   walletId: 'wallet-a',
+  currency: 'USD' as 'USD' | 'KRW',
+  conversionRate: 1 as number | null,
+  fetchConversion: vi.fn(),
 }));
 vi.mock('react', () => {
   const slot = () => {
@@ -245,7 +248,18 @@ vi.mock('@/features/network/stores/backendNetworksStore', () => {
 });
 vi.mock('@/features/solana/data/solanaBalancesStore', () => ({ useSolanaBalancesAddress: () => mocks.address }));
 vi.mock('@/state/assets/userAssetsStoreManager', () => ({
-  userAssetsStoreManager: Object.assign(() => 'USD', { getState: () => ({ currency: 'USD' }) }),
+  userAssetsStoreManager: Object.assign(() => mocks.currency, { getState: () => ({ currency: mocks.currency }) }),
+}));
+vi.mock('@/features/currency/stores/currencyConversionStore', () => ({
+  useCurrencyConversionStore: {
+    getState: () => ({
+      fetch: mocks.fetchConversion,
+      getData: ({ toCurrency }: { toCurrency: string }) =>
+        toCurrency === mocks.currency && mocks.conversionRate !== null
+          ? { usdToNativeCurrencyConversionRate: mocks.conversionRate }
+          : undefined,
+    }),
+  },
 }));
 vi.mock('@/state/internal/hooks/useStoreSharedValue', () => ({ useStoreSharedValue: () => ({ value: false }) }));
 vi.mock('@/state/swaps/sponsoredSwapStore', () => ({ useIsSponsoredSwap: () => false }));
@@ -396,6 +410,11 @@ beforeEach(() => {
   selection.amount = '0.001';
   mocks.address = 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS';
   mocks.walletId = 'wallet-a';
+  mocks.currency = 'USD';
+  mocks.conversionRate = 1;
+  mocks.fetchConversion
+    .mockReset()
+    .mockImplementation(async () => (mocks.conversionRate === null ? null : { usdToNativeCurrencyConversionRate: mocks.conversionRate }));
   mocks.queued = undefined;
   mocks.prepare.mockReset().mockImplementation(async () => quote());
   mocks.execute.mockReset();
@@ -854,4 +873,77 @@ it('keeps the selected EVM asset when falling back between buy/sell quote prices
     [TEST_SWAP_ASSETS['base-usdc'].uniqueId, 'output'],
     [TEST_SWAP_ASSETS['base-usdc'].uniqueId, 'input'],
   ]);
+});
+
+it.each([
+  ['USD', 1],
+  ['KRW', 1400],
+] as const)('prices an unowned SDK output in %s from the relay valuation', async (currency, rate) => {
+  mocks.currency = currency;
+  mocks.conversionRate = rate;
+  selection.inputAsset = TEST_SWAP_ASSETS['base-usdc'];
+  selection.outputAsset = TEST_SWAP_ASSETS.usdc;
+  selection.amount = '1.461';
+  delete mocks.holdings[selection.outputAsset.uniqueId];
+  mocks.prepare.mockImplementation(async () => {
+    const next = quote();
+    return {
+      ...next,
+      prepared: {
+        ...next.prepared,
+        review: { ...next.prepared.review, output: { ...next.prepared.review.output, amount: 1461000n, amountUsd: 1.460693 } },
+      },
+    };
+  });
+  mount();
+  await advance();
+  expect(Number(current.SwapInputController.inputValues.value.outputAmount)).toBe(1.461);
+  expect(Number(current.SwapInputController.inputValues.value.outputNativeValue)).toBeCloseTo(1.460693 * rate, 6);
+  expect(current.SwapInputController.outputNativePrice.value).toBeCloseTo((1.460693 / 1.461) * rate, 8);
+  expect(mocks.fetchConversion).toHaveBeenCalledWith({ toCurrency: currency });
+
+  // An old quote must never value the newly selected mint.
+  current.selectListAsset(TEST_SWAP_ASSETS.bonk, true);
+  render();
+  expect(current.SwapInputController.outputNativePrice.value).toBe(0);
+});
+
+it.each(['valuation', 'conversion'] as const)('keeps the holding-price fallback when SDK %s is unavailable', async missing => {
+  selection.outputAsset = TEST_SWAP_ASSETS.usdc;
+  mocks.holdings[selection.outputAsset.uniqueId].nativePrice = 0.97;
+  if (missing === 'conversion') {
+    mocks.currency = 'KRW';
+    mocks.conversionRate = null;
+    mocks.prepare.mockImplementation(async () => {
+      const next = quote();
+      return {
+        ...next,
+        prepared: { ...next.prepared, review: { ...next.prepared.review, output: { ...next.prepared.review.output, amountUsd: 20 } } },
+      };
+    });
+  }
+  mount();
+  await advance();
+  expect(current.SwapInputController.outputNativePrice.value).toBe(0.97);
+  expect(Number(current.SwapInputController.inputValues.value.outputNativeValue)).toBeCloseTo(19.4);
+  expect(current.sdk.trade).not.toBeNull();
+});
+
+it('retains the selected-currency cached rate after a failed conversion refresh', async () => {
+  mocks.currency = 'KRW';
+  mocks.conversionRate = 1400;
+  mocks.fetchConversion.mockResolvedValue(null);
+  selection.outputAsset = TEST_SWAP_ASSETS.usdc;
+  delete mocks.holdings[selection.outputAsset.uniqueId];
+  mocks.prepare.mockImplementation(async () => {
+    const next = quote();
+    return {
+      ...next,
+      prepared: { ...next.prepared, review: { ...next.prepared.review, output: { ...next.prepared.review.output, amountUsd: 19.99 } } },
+    };
+  });
+  mount();
+  await advance();
+  expect(Number(current.SwapInputController.inputValues.value.outputNativeValue)).toBeCloseTo(27986);
+  expect(current.SwapInputController.outputNativePrice.value).toBeCloseTo(1399.3);
 });

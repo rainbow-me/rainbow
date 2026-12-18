@@ -6,7 +6,10 @@ import { formatUnits } from 'viem';
 import { type SwapQuoteAdapter } from '@/__swaps__/screens/Swap/hooks/useSwapInputState';
 import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { TransactionStatus } from '@/entities/transactions/transaction';
+import { useCurrencyConversionStore } from '@/features/currency/stores/currencyConversionStore';
+import { type NativeCurrencyKey } from '@/features/currency/types';
 import { validateSwapReview } from '@/features/solana/core/swap';
+import { divWorklet, mulWorklet } from '@/framework/core/safeMath';
 import { WrappedAlert as Alert } from '@/helpers/alert';
 import useLatestCallback from '@/hooks/useLatestCallback';
 import * as i18n from '@/languages';
@@ -20,18 +23,26 @@ import { executeMvpTrade, prepareSwapTrade } from '../data/mvpTrades';
 import { getRelayV2Transaction } from '../data/pendingTransactions';
 import { type PreparedSwap } from '../data/swapTypes';
 
-// Prepared SDK executions stay on JS; worklets carry only identity and expiry.
-export type SdkSwapQuote = { executionId: RelayExecutionId; request: number; expiresAt: number };
+// Prepared SDK executions stay on JS; worklets carry identity, expiry and display pricing.
+export type SdkSwapQuote = {
+  executionId: RelayExecutionId;
+  request: number;
+  expiresAt: number;
+  outputAssetId: string;
+  outputPrice: number | null;
+};
 export type SwapQuote = Quote | CrosschainQuote | SdkSwapQuote;
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Unable to complete the swap.');
 
 export function useSolanaSwapExecution({
   active,
+  currentCurrency,
   solanaAddress,
   isSwapping,
   onRetry,
 }: {
   active: boolean;
+  currentCurrency: NativeCurrencyKey;
   solanaAddress: string | null;
   isSwapping: SharedValue<boolean>;
   onRetry: () => void;
@@ -75,22 +86,41 @@ export function useSolanaSwapExecution({
       const currentRequest = requestId.current;
       uiRequestId.value = currentRequest;
       try {
-        const next = await prepareSwapTrade(source, destination, String(inputAmount));
+        const [next, conversion] = await Promise.all([
+          prepareSwapTrade(source, destination, String(inputAmount)),
+          useCurrencyConversionStore.getState().fetch({ toCurrency: currentCurrency }),
+        ]);
+        const outputAmount = formatUnits(next.prepared.review.output.amount, destination.decimals);
+        const amountUsd = next.prepared.review.output.amountUsd;
+        const rate =
+          conversion?.usdToNativeCurrencyConversionRate ??
+          useCurrencyConversionStore.getState().getData({ toCurrency: currentCurrency })?.usdToNativeCurrencyConversionRate;
+        const outputPrice =
+          amountUsd !== undefined && rate !== undefined ? Number(divWorklet(mulWorklet(amountUsd, rate), outputAmount)) : null;
         const data = {
           executionId: next.prepared.executionId,
           request: currentRequest,
           expiresAt: Number(next.prepared.review.expiresAt) * 1000,
+          outputAssetId: destination.uniqueId,
+          outputPrice,
         };
         if (mounted.current && currentRequest === requestId.current) prepared.current.set(data.executionId, next);
-        return { data, outputAmount: formatUnits(next.prepared.review.output.amount, destination.decimals) };
+        return { data, outputAmount, outputPrice };
       } catch (error) {
         logger.warn('[Solana swap]', { error: messageOf(error) });
         return { data: { error: true, message: messageOf(error), request: currentRequest } };
       }
     }),
-    getPrice: () => {
+    getPrice: (asset, quote: { readonly value: SwapQuote | QuoteError | null }, side) => {
       'worklet';
-      return null;
+      const data = quote.value;
+      return side === 'output' &&
+        data &&
+        'executionId' in data &&
+        data.request === uiRequestId.value &&
+        asset.value?.uniqueId === data.outputAssetId
+        ? data.outputPrice
+        : null;
     },
     isCurrent: data => {
       'worklet';
