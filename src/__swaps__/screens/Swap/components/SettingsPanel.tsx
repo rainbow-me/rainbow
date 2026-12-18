@@ -13,7 +13,7 @@ import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 
-import { useEvmSwapContext } from '../providers/evm-swap-provider';
+import { useSwapContext } from '../providers/swap-context';
 import { AnimatedSwitch } from './AnimatedSwitch';
 import { SlippageRow } from './ReviewPanel';
 
@@ -45,7 +45,7 @@ const PreferredNetworkMenu = () => {
 
 export function SettingsPanel() {
   const { isDarkMode } = useColorMode();
-  const { SwapSettings, configProgress, swapInfo } = useEvmSwapContext();
+  const { SwapSettings, configProgress, swapInfo } = useSwapContext();
 
   const separator = useForegroundColor('separator');
 

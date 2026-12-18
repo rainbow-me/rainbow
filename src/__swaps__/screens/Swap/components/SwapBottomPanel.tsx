@@ -5,7 +5,7 @@ import { Easing, runOnJS, useDerivedValue, useSharedValue, withSpring, withTimin
 import { triggerHaptics } from 'react-native-turbo-haptics';
 
 import { NavigationSteps } from '@/__swaps__/screens/Swap/hooks/useSwapNavigation';
-import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import { Box, globalColors } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
@@ -25,6 +25,7 @@ import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { GasButton } from './GasButton';
 import { GasPanel } from './GasPanel';
 import { ReviewPanel } from './ReviewPanel';
+import { SdkSwapGasFee } from './SdkSwapGasFee';
 import { SettingsPanel } from './SettingsPanel';
 import { SwapActionButton } from './SwapActionButton';
 import { SwapActionRow, SwapBottomPanelFrame } from './SwapBottomPanelFrame';
@@ -32,15 +33,22 @@ import { SwapActionRow, SwapBottomPanelFrame } from './SwapBottomPanelFrame';
 const HOLD_TO_SWAP_DURATION_MS = 400;
 
 export function SwapBottomPanel() {
-  const { SwapNavigation, configProgress, confirmButtonIconStyle, confirmButtonProps, internalSelectedOutputAsset, quoteFetchingInterval } =
-    useEvmSwapContext();
+  const {
+    isSdkRoute,
+    SwapNavigation,
+    configProgress,
+    confirmButtonIconStyle,
+    confirmButtonProps,
+    internalSelectedOutputAsset,
+    quoteFetchingInterval,
+  } = useSwapContext();
 
   const { rnbw_rewards_enabled } = useRemoteConfig('rnbw_rewards_enabled');
   const rnbwRewardsEnabled = useExperimentalFlag(RNBW_REWARDS) || rnbw_rewards_enabled;
 
   const isRewardEligible = useSwapsStore(state => state.rewardsEstimate?.eligible === true);
   const rewardsEstimate = useSwapsStore(state => state.rewardsEstimate);
-  const showRewards = rnbwRewardsEnabled && isRewardEligible && confirmButtonProps.value.type === 'hold';
+  const showRewards = !isSdkRoute && rnbwRewardsEnabled && isRewardEligible && confirmButtonProps.value.type === 'hold';
 
   const holdProgress = useSharedValue(0);
 
@@ -53,7 +61,7 @@ export function SwapBottomPanel() {
   const { navigate } = useNavigation();
   const handleHwConnectionAndSwap = useCallback(() => {
     try {
-      if (getIsHardwareWallet() && configProgress.value === NavigationSteps.SHOW_REVIEW) {
+      if (!isSdkRoute && getIsHardwareWallet() && configProgress.value === NavigationSteps.SHOW_REVIEW) {
         navigate(Routes.HARDWARE_WALLET_TX_NAVIGATOR, {
           submit: SwapNavigation.handleSwapAction,
         });
@@ -65,7 +73,7 @@ export function SwapBottomPanel() {
         message: (e as Error).message,
       });
     }
-  }, [configProgress.value, navigate, SwapNavigation]);
+  }, [isSdkRoute, configProgress.value, navigate, SwapNavigation]);
 
   const handleRewardsInfoPress = useCallback(() => {
     const rawTokenAmount = Number(rewardsEstimate?.rewardRnbw ?? 0);
@@ -80,9 +88,9 @@ export function SwapBottomPanel() {
   return (
     <SwapBottomPanelFrame>
       <ReviewPanel />
-      <SettingsPanel />
-      <GasPanel />
-      <SwapActionRow fee={<GasButton />}>
+      {!isSdkRoute && <SettingsPanel />}
+      {!isSdkRoute && <GasPanel />}
+      <SwapActionRow fee={isSdkRoute ? <SdkSwapGasFee /> : <GasButton />}>
         <Box style={{ flex: 1 }} testID="swap-bottom-action-button">
           <SwapActionButton
             asset={internalSelectedOutputAsset}
@@ -134,7 +142,7 @@ export function SwapBottomPanel() {
             onPressRightIconJS={showRewards ? handleRewardsInfoPress : undefined}
             scaleTo={0.9}
           />
-          <DelegationCallout />
+          {!isSdkRoute && <DelegationCallout />}
         </Box>
       </SwapActionRow>
     </SwapBottomPanelFrame>

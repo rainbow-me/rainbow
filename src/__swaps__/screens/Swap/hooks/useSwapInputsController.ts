@@ -10,7 +10,7 @@ import { getCrosschainQuote, getQuote, type CrosschainQuote, type Quote } from '
 import { analyticsTrackQuoteFailed } from './analyticsTrackQuoteFailed';
 import { useSwapInputState, type SwapQuoteAdapter } from './useSwapInputState';
 
-const evmQuoteAdapter: SwapQuoteAdapter<ExtendedAnimatedAssetWithColors, Quote | CrosschainQuote> = {
+export const evmQuoteAdapter: SwapQuoteAdapter<ExtendedAnimatedAssetWithColors, Quote | CrosschainQuote> = {
   async request({ inputAsset, outputAsset, inputAmount, outputAmount, lastTypedInput }) {
     const currentAddress = getAccountAddress();
     const { slippage, source } = swapsStore.getState();

@@ -15,22 +15,15 @@ import { useAccountProfileInfo } from '@/state/wallets/walletsStore';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
 import { useSwapContext } from '../providers/swap-context';
-import { useSwapScreenComponents } from '../providers/swap-screen-context';
+import { SwapSettings } from './SwapScreenDetails';
 
 const SWAP_TITLE_LABEL = i18n.t(i18n.l.swap.modal_types.swap);
 const BRIDGE_TITLE_LABEL = i18n.t(i18n.l.swap.modal_types.bridge);
 
 export function SwapNavbar() {
   const { AnimatedSwapStyles, swapInfo } = useSwapContext();
-  const { NavbarAccessory } = useSwapScreenComponents();
   const title = useDerivedValue(() => (swapInfo.value.isBridging ? BRIDGE_TITLE_LABEL : SWAP_TITLE_LABEL));
-  return (
-    <SwapNavbarView
-      title={title}
-      style={AnimatedSwapStyles.focusedSearchStyle}
-      rightComponent={NavbarAccessory ? <NavbarAccessory /> : undefined}
-    />
-  );
+  return <SwapNavbarView title={title} style={AnimatedSwapStyles.focusedSearchStyle} rightComponent={<SwapSettings />} />;
 }
 
 export function SwapNavbarView({

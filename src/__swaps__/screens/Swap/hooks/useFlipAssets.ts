@@ -3,29 +3,34 @@ import { InteractionManager } from 'react-native';
 
 import { runOnJS } from 'react-native-reanimated';
 
-import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
+import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { SwapAssetType } from '@/__swaps__/types/swap';
 import { analytics } from '@/analytics';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
 
-import { type EvmSwapContextValue } from '../providers/evm-swap-provider';
+import { type SwapContextValue } from '../providers/swap-provider';
+import { NavigationSteps } from './useSwapNavigation';
 
-export function useEvmFlipAssets({
+export function useFlipAssets({
   SwapInputController,
   internalSelectedInputAsset,
   internalSelectedOutputAsset,
   isQuoteStale,
   selectedOutputChainId,
+  isSwapping,
+  configProgress,
   setAsset,
 }: Pick<
-  EvmSwapContextValue,
+  SwapContextValue,
   | 'SwapInputController'
   | 'internalSelectedInputAsset'
   | 'internalSelectedOutputAsset'
   | 'isQuoteStale'
   | 'selectedOutputChainId'
+  | 'isSwapping'
+  | 'configProgress'
   | 'setAsset'
 >) {
   const chainSetTimeoutId = useRef<NodeJS.Timeout | null>(null);
@@ -38,35 +43,19 @@ export function useEvmFlipAssets({
       inputAmount,
       outputChainId,
     }: {
-      assetChainId: ChainId | undefined;
-      assetToSet: ExtendedAnimatedAssetWithColors | null;
+      assetChainId: SupportedChainId | undefined;
+      assetToSet: SelectedSwapAsset | null;
       assetTypeToSet: SwapAssetType;
       inputAmount: string | number;
       outputChainId: SupportedChainId;
     }) => {
+      const { inputAsset, outputAsset } = useSwapsStore.getState();
+      const previousInputAsset = inputAsset && { address: inputAsset.address, chainId: inputAsset.chainId, symbol: inputAsset.symbol };
+      const previousOutputAsset = outputAsset && { address: outputAsset.address, chainId: outputAsset.chainId, symbol: outputAsset.symbol };
+      const newInputChainId = outputAsset?.chainId ?? null;
+      const shouldUpdateSelectedOutputChainId =
+        newInputChainId !== null && useSwapsStore.getState().selectedOutputChainId !== newInputChainId;
       setAsset({ asset: assetToSet, type: assetTypeToSet });
-
-      let shouldUpdateSelectedOutputChainId = false;
-      let newInputChainId: ChainId | null = null;
-      let previousInputAsset: { address: string; chainId: ChainId; symbol: string } | null = null;
-      let previousOutputAsset: { address: string; chainId: ChainId; symbol: string } | null = null;
-
-      useSwapsStore.setState(state => {
-        const { outputAsset: newInputAsset, inputAsset: newOutputAsset } = state;
-
-        if (newInputAsset) {
-          shouldUpdateSelectedOutputChainId = state.selectedOutputChainId !== newInputAsset.chainId;
-          newInputChainId = newInputAsset.chainId;
-          previousOutputAsset = { address: newInputAsset.address, chainId: newInputAsset.chainId, symbol: newInputAsset.symbol };
-        }
-        if (newOutputAsset) {
-          previousInputAsset = { address: newOutputAsset.address, chainId: newOutputAsset.chainId, symbol: newOutputAsset.symbol };
-        }
-        return {
-          inputAsset: newInputAsset,
-          outputAsset: newOutputAsset,
-        };
-      });
 
       const shouldUpdateAnimatedSelectedOutputChainId = outputChainId !== assetChainId;
 
@@ -98,6 +87,7 @@ export function useEvmFlipAssets({
 
   const handleFlipAssets = useCallback(() => {
     'worklet';
+    if (isSwapping.value || configProgress.value === NavigationSteps.SHOW_REVIEW) return;
     if (internalSelectedInputAsset.value || internalSelectedOutputAsset.value) {
       isQuoteStale.value = 1;
       const assetTypeToSet = internalSelectedInputAsset.value ? SwapAssetType.outputAsset : SwapAssetType.inputAsset;
@@ -112,6 +102,8 @@ export function useEvmFlipAssets({
       });
     }
   }, [
+    isSwapping,
+    configProgress,
     SwapInputController.inputValues,
     flipWithTracking,
     internalSelectedInputAsset,

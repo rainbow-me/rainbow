@@ -18,6 +18,7 @@ export function useSwapNavigation<Asset>({
   executeSwap,
   inputProgress,
   isDegenMode,
+  isSwapping,
   outputProgress,
   quoteFetchingInterval,
   selectedInputAsset,
@@ -28,6 +29,7 @@ export function useSwapNavigation<Asset>({
   executeSwap: () => void;
   inputProgress: SharedValue<number>;
   isDegenMode: SharedValue<boolean>;
+  isSwapping?: SharedValue<boolean>;
   outputProgress: SharedValue<number>;
   quoteFetchingInterval: ReturnType<typeof useAnimatedInterval>;
   selectedInputAsset: SharedValue<Asset | null>;
@@ -68,10 +70,11 @@ export function useSwapNavigation<Asset>({
 
   const handleDismissReview = useCallback(() => {
     'worklet';
+    if (isSwapping?.value) return;
     if (configProgress.value === NavigationSteps.SHOW_REVIEW) {
       configProgress.value = NavigationSteps.INPUT_ELEMENT_FOCUSED;
     }
-  }, [configProgress]);
+  }, [isSwapping, configProgress]);
 
   const handleDismissSettings = useCallback(
     ({ skipAssetChecks = false } = {}) => {
@@ -164,6 +167,7 @@ export function useSwapNavigation<Asset>({
 
   const handleFocusInputSearch = useCallback(() => {
     'worklet';
+    if (isSwapping?.value) return;
     handleDismissReview();
     handleDismissGas();
     handleDismissSettings({ skipAssetChecks: true });
@@ -171,10 +175,11 @@ export function useSwapNavigation<Asset>({
     if (inputProgress.value !== NavigationSteps.SEARCH_FOCUSED) {
       inputProgress.value = NavigationSteps.SEARCH_FOCUSED;
     }
-  }, [handleDismissGas, handleDismissReview, handleDismissSettings, inputProgress]);
+  }, [isSwapping, handleDismissGas, handleDismissReview, handleDismissSettings, inputProgress]);
 
   const handleFocusOutputSearch = useCallback(() => {
     'worklet';
+    if (isSwapping?.value) return;
     handleDismissReview();
     handleDismissGas();
     handleDismissSettings({ skipAssetChecks: true });
@@ -182,10 +187,11 @@ export function useSwapNavigation<Asset>({
     if (outputProgress.value !== NavigationSteps.SEARCH_FOCUSED) {
       outputProgress.value = NavigationSteps.SEARCH_FOCUSED;
     }
-  }, [handleDismissGas, handleDismissReview, handleDismissSettings, outputProgress]);
+  }, [isSwapping, handleDismissGas, handleDismissReview, handleDismissSettings, outputProgress]);
 
   const handleInputPress = useCallback(() => {
     'worklet';
+    if (isSwapping?.value) return;
     handleDismissReview();
     handleDismissGas();
     handleDismissSettings({ skipAssetChecks: true });
@@ -197,10 +203,11 @@ export function useSwapNavigation<Asset>({
     } else {
       inputProgress.value = NavigationSteps.INPUT_ELEMENT_FOCUSED;
     }
-  }, [handleDismissReview, handleDismissGas, handleDismissSettings, inputProgress, outputProgress, quoteFetchingInterval]);
+  }, [isSwapping, handleDismissReview, handleDismissGas, handleDismissSettings, inputProgress, outputProgress, quoteFetchingInterval]);
 
   const handleOutputPress = useCallback(() => {
     'worklet';
+    if (isSwapping?.value) return;
     handleDismissReview();
     handleDismissGas();
     handleDismissSettings({ skipAssetChecks: true });
@@ -212,7 +219,7 @@ export function useSwapNavigation<Asset>({
     } else {
       outputProgress.value = NavigationSteps.INPUT_ELEMENT_FOCUSED;
     }
-  }, [handleDismissReview, handleDismissGas, handleDismissSettings, inputProgress, outputProgress, quoteFetchingInterval]);
+  }, [isSwapping, handleDismissReview, handleDismissGas, handleDismissSettings, inputProgress, outputProgress, quoteFetchingInterval]);
 
   const handleSwapAction = useCallback(() => {
     'worklet';

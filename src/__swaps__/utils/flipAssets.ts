@@ -1,6 +1,6 @@
 import { withSpring, type SharedValue } from 'react-native-reanimated';
 
-import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
+import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type InputKeys, type InputMethods, type InputValues } from '@/__swaps__/types/swap';
 import { valueBasedDecimalFormatter } from '@/__swaps__/utils/decimalFormatter';
 import { niceIncrementFormatter } from '@/__swaps__/utils/swaps';
@@ -18,7 +18,7 @@ export function getInputValuesForSliderPositionWorklet({
 }: {
   inputNativePrice?: number;
   percentageToSwap: number;
-  selectedInputAsset: Pick<ExtendedAnimatedAssetWithColors, 'maxSwappableAmount' | 'type' | 'nativePrice' | 'price'> | null;
+  selectedInputAsset: Pick<SelectedSwapAsset, 'maxSwappableAmount' | 'type' | 'nativePrice' | 'price'> | null;
   sliderXPosition: number;
 }) {
   'worklet';
@@ -64,8 +64,8 @@ export const updateInputValuesAfterFlip = ({
   inputMethod: SharedValue<InputMethods>;
   inputNativePrice: number;
   inputValues: SharedValue<InputValues>;
-  internalSelectedInputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
-  internalSelectedOutputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
+  internalSelectedInputAsset: SharedValue<SelectedSwapAsset | null>;
+  internalSelectedOutputAsset: SharedValue<SelectedSwapAsset | null>;
   lastTypedInput: InputKeys;
   outputNativePrice: number;
   resetValuesToZeroWorklet: ({ updateSlider, inputKey }: { updateSlider: boolean; inputKey?: InputKeys }) => void;

@@ -12,16 +12,16 @@ import { useDelayedMount } from '@/hooks/useDelayedMount';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
 import { useSwapContext } from '../providers/swap-context';
-import { useSwapScreenComponents } from '../providers/swap-screen-context';
 import { FlipButton } from './FlipButton';
 import { SliderAndKeyboard } from './SliderAndKeyboard';
 import { SwapBackground } from './SwapBackground';
+import { SwapBottomPanel } from './SwapBottomPanel';
 import { SwapInputAsset } from './SwapInputAsset';
 import { SwapNavbar } from './SwapNavbar';
 import { SwapOutputAsset } from './SwapOutputAsset';
+import { SwapObservers, SwapQuoteDetails } from './SwapScreenDetails';
 
 export function SwapScreenLayout() {
-  const { QuoteDetails, Observers } = useSwapScreenComponents();
   return (
     <>
       <Box as={Page} style={styles.rootViewBackground} testID="swap-screen" width="full">
@@ -31,19 +31,18 @@ export function SwapScreenLayout() {
           <FlipButton />
           <SwapOutputAsset />
           <SliderAndKeyboardAndBottomControls />
-          <QuoteDetails />
+          <SwapQuoteDetails />
         </Box>
         <SwapNavbar />
       </Box>
       <AbsolutePortalRoot />
-      {Observers && <Observers />}
+      <SwapObservers />
     </>
   );
 }
 
 const SliderAndKeyboardAndBottomControls = () => {
   const { AnimatedSwapStyles, swapInfo } = useSwapContext();
-  const { BottomPanel } = useSwapScreenComponents();
   const [skipDelayedMount] = useState(() => swapInfo.value.areBothAssetsSet);
   const shouldMount = useDelayedMount({ skipDelayedMount });
 
@@ -54,7 +53,7 @@ const SliderAndKeyboardAndBottomControls = () => {
   return (
     <Box as={Animated.View} style={[StyleSheet.absoluteFill, AnimatedSwapStyles.bottomControlsStyle]}>
       <SliderAndKeyboard />
-      <BottomPanel />
+      <SwapBottomPanel />
     </Box>
   );
 };

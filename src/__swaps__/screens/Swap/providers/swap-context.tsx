@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-import { type SwapContextValue } from './swap-context-contract';
+import { type SwapContextValue } from './swap-provider';
 
 const SwapContext = createContext<SwapContextValue | undefined>(undefined);
 export const SwapContextProvider = SwapContext.Provider;

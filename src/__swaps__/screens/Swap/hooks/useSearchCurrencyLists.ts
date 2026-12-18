@@ -14,7 +14,7 @@ import {
   useTokenSearchStore,
   useUnverifiedTokenSearchStore,
 } from '@/__swaps__/screens/Swap/resources/search/searchV2';
-import { type ExtendedAnimatedAssetWithColors, type ParsedSearchAsset } from '@/__swaps__/types/assets';
+import { type ParsedSearchAsset, type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { analytics } from '@/analytics';
 import { getUniqueId } from '@/entities/assetId';
@@ -24,7 +24,6 @@ import { isEvmChainId, type SupportedChainId } from '@/features/network/types/su
 import { isSolanaAddress } from '@/features/solana/core/address';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
-import { useSolanaSwapSelection } from '@/features/solana/data/swapSelection';
 import { useTokenSearchV2EnabledStore } from '@/features/token-search/data/tokenSearch';
 import { time } from '@/framework/core/utils/time';
 import { isNativeAsset } from '@/handlers/assets';
@@ -60,12 +59,10 @@ export function useSearchCurrencyLists() {
   const cachedPopularAssets = usePopularTokensStore(state => state.getData());
   const { favoritesMetadata: favorites } = useFavorites();
 
-  const sdkSelection = useSolanaSwapSelection(state => state.selection);
-  const evmBridgedInputAsset = useSwapsStore(
+  const bridgedInputAsset = useSwapsStore(
     state => getBridgedAsset(state.inputAsset, state.selectedOutputChainId ?? ChainId.mainnet),
     isUniqueIdEqual
   );
-  const bridgedInputAsset = sdkSelection ? null : evmBridgedInputAsset;
   const query = useSwapsSearchStore(state => state.searchQuery.trim());
   const popularAssets = isEvmChainId(toChainId) ? cachedPopularAssets : undefined;
 
@@ -180,12 +177,10 @@ export function useSearchCurrencyLists() {
   return { ...data, favorites };
 }
 
-function getBridgedAsset(
-  inputAsset: ExtendedAnimatedAssetWithColors | ParsedSearchAsset | null,
-  toChainId: SupportedChainId
-): SwapTokenListAsset | null {
+function getBridgedAsset(inputAsset: SelectedSwapAsset | ParsedSearchAsset | null, toChainId: SupportedChainId): SwapTokenListAsset | null {
   const isCrosschainSearch = inputAsset ? inputAsset.chainId !== toChainId : false;
-  if (!inputAsset || !isCrosschainSearch || !inputAsset.bridging?.networks?.[toChainId]?.bridgeable) return null;
+  if (!inputAsset || !('bridging' in inputAsset) || !isCrosschainSearch || !inputAsset.bridging?.networks?.[toChainId]?.bridgeable)
+    return null;
 
   if (!isEvmChainId(toChainId)) return null;
   const network = getEvmAssetNetwork(inputAsset.networks, toChainId);

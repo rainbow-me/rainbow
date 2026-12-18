@@ -2273,6 +2273,8 @@
       "no_balance": "No Balance",
       "find_a_token_to_buy": "Find a token to buy",
       "search_your_tokens": "Search your tokens",
+      "sponsored_evm_route": "Gas and provider fees sponsored. This route may authorize Rainbow EVM delegation.",
+      "sponsored_provider_fees": "Provider fees are sponsored.",
       "error_executing_swap": "Error executing swap",
       "sponsorship_unavailable": "Free swaps are temporarily unavailable on this network. Please try again with network fees.",
       "tokens_input": {
