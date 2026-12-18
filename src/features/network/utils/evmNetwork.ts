@@ -12,6 +12,18 @@ export function isEvmNetwork(network: SupportedBackendNetwork): network is Suppo
   return isEvmChainId(network.id);
 }
 
+export function getEvmSupportedChainIds(): ChainId[] {
+  return useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId);
+}
+
+export function getEvmMainnetChainIds(): ChainId[] {
+  return useBackendNetworksStore.getState().getSupportedMainnetChainIds().filter(isEvmChainId);
+}
+
+export function getEvmNetworks(): SupportedBackendNetwork<ChainId>[] {
+  return Object.values(useBackendNetworksStore.getState().getDefaultChains()).filter(isEvmNetwork);
+}
+
 export function getEvmNetwork(chainId: ChainId): SupportedBackendNetwork<ChainId> {
   if (!isEvmChainId(chainId)) throw new RainbowError(`Ethereum client cannot use network ${chainId}`);
   return useBackendNetworksStore.getState().getDefaultChains()[chainId];
