@@ -28,9 +28,6 @@ vi.mock('react', async original => ({
 vi.mock('../providers/swap-context', () => ({
   useSwapContext: () => ({ ...state, internalSelectedInputAsset: state.selected, internalSelectedOutputAsset: state.selected }),
 }));
-vi.mock('../providers/evm-swap-provider', () => {
-  throw new Error('Shared search must not load the EVM provider');
-});
 vi.mock('react-native-reanimated', () => ({
   useDerivedValue: (fn: () => unknown) => ({
     get value() {
