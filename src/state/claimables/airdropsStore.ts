@@ -3,8 +3,7 @@ import { qs } from 'url-parse';
 import { type Address } from 'viem';
 
 import type { NativeCurrencyKey } from '@/features/currency/types';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
+import { getEvmSupportedChainIds } from '@/features/network/utils/evmNetwork';
 import { time } from '@/framework/core/utils/time';
 import { getSizedImageUrl } from '@/handlers/imgix';
 import { logger, RainbowError } from '@/logger';
@@ -256,7 +255,7 @@ async function fetchAirdrops(
     return EMPTY_RETURN_DATA;
   }
 
-  const chainIds = useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId).join(',');
+  const chainIds = getEvmSupportedChainIds().join(',');
   const url = `/${chainIds}/${address}/claimables/rainbow?${qs.stringify({
     currency: currency.toLowerCase(),
     page: page.toString(),

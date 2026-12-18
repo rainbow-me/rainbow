@@ -352,24 +352,20 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
       });
     },
 
-    getChainGasUnits: createParameterizedSelector(
-      networks =>
-        <C extends SupportedChainId = ChainId>(chainId?: C): BackendNetwork<C>['gasUnits'] => {
-          const chainsGasUnits = networks.reduce(
-            (acc, backendNetwork) => {
-              acc[toChainId(backendNetwork.id)] = backendNetwork.gasUnits;
-              return acc;
-            },
-            {} as Record<number, BackendNetwork<SupportedChainId>['gasUnits']>
-          );
+    getChainGasUnits: createParameterizedSelector(networks => {
+      const chainsGasUnits = networks.reduce(
+        (acc, backendNetwork) => {
+          acc[toChainId(backendNetwork.id)] = backendNetwork.gasUnits;
+          return acc;
+        },
+        {} as Record<number, BackendNetwork<SupportedChainId>['gasUnits']>
+      );
 
-          return (
-            chainId && !isEvmChainId(chainId)
-              ? chainsGasUnits[chainId]
-              : (chainId ? chainsGasUnits[chainId] : undefined) || chainsGasUnits[ChainId.mainnet]
-          ) as BackendNetwork<C>['gasUnits'];
-        }
-    ),
+      return <C extends SupportedChainId = ChainId>(chainId?: C): BackendNetwork<C>['gasUnits'] =>
+        (chainId && !isEvmChainId(chainId)
+          ? chainsGasUnits[chainId]
+          : (chainId ? chainsGasUnits[chainId] : undefined) || chainsGasUnits[ChainId.mainnet]) as BackendNetwork<C>['gasUnits'];
+    }),
 
     getChainSimulationSupport: (chainId: SupportedChainId) =>
       get().backendNetworks.find(network => toChainId(network.id) === chainId)?.enabledServices.simulation,

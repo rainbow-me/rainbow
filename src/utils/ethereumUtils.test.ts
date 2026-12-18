@@ -10,11 +10,6 @@ vi.mock('@/state/wallets/walletsStore', () => ({}));
 vi.mock('@/handlers/assets', () => ({}));
 vi.mock('@/handlers/web3', () => ({}));
 vi.mock('@/utils/openInBrowser', () => ({}));
-vi.mock('@/features/network/utils/blockExplorer', () => ({
-  getBlockExplorer: vi.fn(),
-  openAddressInBlockExplorer: vi.fn(),
-  openTokenInBlockExplorer: vi.fn(),
-}));
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: { getState: () => ({ getChainsIdByName: () => ({ mainnet: 1, solana: SOLANA_CHAIN_ID }) }) },
 }));
