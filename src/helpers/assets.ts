@@ -1,6 +1,6 @@
 import { chunk, compact, groupBy, isEmpty, slice, sortBy } from 'lodash';
 
-import { type ParsedSearchAsset, type UniqueId } from '@/__swaps__/types/assets';
+import { type UniqueId } from '@/__swaps__/types/assets';
 import { type AssetListType } from '@/components/asset-list/RecyclerAssetList2';
 import { CellType, type CellTypes } from '@/components/asset-list/RecyclerAssetList2/core/ViewTypes';
 import type { UniqueAsset } from '@/entities/uniqueAssets';
@@ -11,7 +11,6 @@ import { assetIsUniqueAsset } from '@/handlers/web3';
 import { type BooleanMap } from '@/hooks/useCoinListEditOptions';
 import * as i18n from '@/languages';
 import { parseUniqueId } from '@/resources/nfts/utils';
-import { parsedSearchAssetToParsedAddressAsset } from '@/state/assets/utils';
 import { type Collection, type CollectionId } from '@/state/nfts/types';
 
 import { add, greaterThan } from './utilities';
@@ -34,7 +33,7 @@ const getTotal = (assets: any) =>
   }, 0);
 
 export const buildCoinsList = (
-  sortedAssets: Map<UniqueId, ParsedSearchAsset>,
+  sortedAssets: Map<UniqueId, CoinListAsset>,
   nativeCurrency: NativeCurrencyKey,
   isCoinListEdited: boolean,
   pinnedCoins: Record<string, boolean>,
@@ -54,8 +53,7 @@ export const buildCoinsList = (
     hiddenAssets: any = [];
 
   // separate into standard, pinned, small balances, hidden assets
-  sortedAssets.forEach(parsedAsset => {
-    const asset = parsedSearchAssetToParsedAddressAsset(parsedAsset);
+  sortedAssets.forEach(asset => {
     if (hiddenCoins.has(asset.uniqueId)) {
       hiddenAssets.push({
         isCoin: true,
@@ -70,7 +68,7 @@ export const buildCoinsList = (
         isSmall: false,
         ...asset,
       });
-    } else if (greaterThan(parsedAsset.native.balance.amount, supportedNativeCurrencies[nativeCurrency].smallThreshold)) {
+    } else if (greaterThan(asset.native.balance.amount, supportedNativeCurrencies[nativeCurrency].smallThreshold)) {
       standardAssets.push({ isCoin: true, isSmall: false, ...asset });
     } else {
       smallAssets.push({ isCoin: true, isSmall: true, ...asset });
@@ -125,8 +123,13 @@ export const buildCoinsList = (
   };
 };
 
+export type CoinListAsset = {
+  uniqueId: UniqueId;
+  native: { balance: { amount: string } };
+};
+
 export const buildBriefCoinsList = (
-  sortedAssets: Map<UniqueId, ParsedSearchAsset>,
+  sortedAssets: Map<UniqueId, CoinListAsset>,
   nativeCurrency: NativeCurrencyKey,
   isCoinListEdited: boolean,
   pinnedCoins: BooleanMap,
