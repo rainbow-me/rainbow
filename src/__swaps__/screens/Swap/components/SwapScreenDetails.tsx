@@ -17,25 +17,26 @@ import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 
 import { NavigationSteps } from '../hooks/useSwapNavigation';
-import { useEvmSwapContext } from '../providers/evm-swap-provider';
+import { useSwapContext } from '../providers/swap-context';
 import { SyncSwapStateAndSharedValues } from '../providers/SyncSwapStateAndSharedValues';
 import { ExchangeRateBubble } from './ExchangeRateBubble';
 import { ReviewButton } from './ReviewButton';
 import { SwapRouteParamsObserver } from './SwapRouteParamsObserver';
 import { SwapWarning } from './SwapWarning';
 
-export function EvmSwapObservers() {
+export function SwapObservers() {
+  const { isSdkRoute } = useSwapContext();
   return (
     <>
       <SwapRouteParamsObserver />
       <WalletAddressObserver />
-      <SyncSwapStateAndSharedValues />
+      {!isSdkRoute && <SyncSwapStateAndSharedValues />}
     </>
   );
 }
 
 const WalletAddressObserver = () => {
-  const { hasEnoughFundsForGas, setAsset } = useEvmSwapContext();
+  const { hasEnoughFundsForGas, setAsset } = useSwapContext();
   const accountAddress = useWalletsStore(state => state.accountAddress);
   const lastAccountAddress = useRef(accountAddress);
 
@@ -62,8 +63,8 @@ const WalletAddressObserver = () => {
   return null;
 };
 
-export const EvmSwapQuoteDetails = () => {
-  const { AnimatedSwapStyles } = useEvmSwapContext();
+export const SwapQuoteDetails = () => {
+  const { AnimatedSwapStyles, isSdkRoute } = useSwapContext();
   const isDegenModeEnabled = useSwapsStore(s => s.degenMode);
 
   return (
@@ -82,14 +83,14 @@ export const EvmSwapQuoteDetails = () => {
         <Box as={Animated.View} style={AnimatedSwapStyles.removeWhenPriceImpact}>
           <ExchangeRateBubble />
         </Box>
-        {isDegenModeEnabled && <ReviewButton />}
+        {isDegenModeEnabled && !isSdkRoute && <ReviewButton />}
       </Box>
     </Box>
   );
 };
 
 export function SwapSettings() {
-  const { SwapNavigation, configProgress } = useEvmSwapContext();
+  const { SwapNavigation, configProgress, isSdkRoute } = useSwapContext();
 
   const separatorSecondary = useForegroundColor('separatorSecondary');
   const separatorTertiary = useForegroundColor('separatorTertiary');
@@ -99,7 +100,7 @@ export function SwapSettings() {
   const remoteConfig = useRemoteConfig();
   const degenModeEnabled = useExperimentalFlag(DEGEN_MODE) || remoteConfig.degen_mode;
 
-  if (!degenModeEnabled) return null;
+  if (!degenModeEnabled || isSdkRoute) return null;
 
   return (
     <Bleed space="10px">

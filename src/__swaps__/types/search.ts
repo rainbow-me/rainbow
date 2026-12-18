@@ -50,6 +50,10 @@ export function isEvmSearchAsset(asset: SwapTokenListAsset): asset is SearchAsse
   return asset.chainId !== SOLANA_CHAIN_ID;
 }
 
+export function isSolanaSearchAsset(asset: SwapTokenListAsset): asset is SolanaSearchAsset {
+  return asset.chainId === SOLANA_CHAIN_ID;
+}
+
 export type AssetToBuySectionId = 'bridge' | 'recent' | 'favorites' | 'verified' | 'unverified' | 'other_networks' | 'popular';
 
 export interface AssetToBuySection {
