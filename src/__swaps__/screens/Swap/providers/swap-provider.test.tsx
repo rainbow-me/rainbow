@@ -627,8 +627,13 @@ it('invalidates an old account execution even when token IDs and amount are unch
   mount();
   await advance();
   const old = current.sdk.trade!.prepared.executionId;
+  current.SwapNavigation.handleSwapAction();
+  render();
+  expect(current.configProgress.value).toBe(4);
   mocks.walletId = 'wallet-b';
   render();
+  expect(current.configProgress.value).toBe(0);
+  expect(current.isQuoteStale.value).toBe(1);
   await current.sdk.submit(old);
   expect(current.sdk.trade).toBeNull();
   expect(mocks.execute).not.toHaveBeenCalled();
@@ -687,6 +692,51 @@ it('submits once and locks shared navigation and flip while signing', async () =
   expect(current.internalSelectedInputAsset.value?.uniqueId).toBe(TEST_SWAP_ASSETS['base-eth'].uniqueId);
   finish();
   await advance(0);
+});
+it('keeps SDK review locked when its quote expires during submission', async () => {
+  const expiring = quote();
+  expiring.prepared.review.expiresAt = BigInt(Math.floor(Date.now() / 1000)) + 2n;
+  mocks.prepare.mockResolvedValueOnce(expiring);
+  let finish!: () => void;
+  mocks.execute.mockImplementation(
+    () =>
+      new Promise<void>(resolve => {
+        finish = resolve;
+      })
+  );
+  mount();
+  await advance();
+  current.SwapNavigation.handleSwapAction();
+  current.SwapNavigation.handleSwapAction();
+  await advance(2000);
+  expect(current.isSwapping.value).toBe(true);
+  expect(current.configProgress.value).toBe(4);
+  expect(current.sdk.trade).toBe(expiring);
+  expect(mocks.prepare).toHaveBeenCalledTimes(1);
+  finish();
+  await advance();
+  expect(current.isSwapping.value).toBe(false);
+  expect(current.configProgress.value).toBe(0);
+  expect(mocks.prepare).toHaveBeenCalledTimes(2);
+});
+it('cancels SDK quote expiry when returning to an EVM route', async () => {
+  const expiring = quote();
+  expiring.prepared.review.expiresAt = BigInt(Math.floor(Date.now() / 1000)) + 2n;
+  mocks.prepare.mockResolvedValueOnce(expiring);
+  mount();
+  await advance();
+  current.selectListAsset(TEST_SWAP_ASSETS['base-usdc'], true);
+  render();
+  await advance();
+  const evmQuote = current.quote.value;
+  current.SwapNavigation.handleSwapAction();
+  render();
+  await advance(2000);
+  expect(current.isSdkRoute).toBe(false);
+  expect(current.sdk.trade).toBeNull();
+  expect(current.configProgress.value).toBe(4);
+  expect(current.quote.value).toBe(evmQuote);
+  expect(mocks.prepare).toHaveBeenCalledTimes(1);
 });
 it('invalidates review when shared search opens, and refreshes after it closes', async () => {
   mount();
@@ -785,6 +835,9 @@ it('requires a new review after dismissing SDK review and keeps degen preference
   expect(current.sdk.trade).toBeNull();
   current.executeSwap();
   expect(mocks.execute).not.toHaveBeenCalled();
+  await advance();
+  expect(current.sdk.trade).not.toBeNull();
+  expect(current.configProgress.value).toBe(0);
   current.selectListAsset(TEST_SWAP_ASSETS['base-usdc'], true);
   render();
   expect(current.SwapSettings.degenMode.value).toBe(true);

@@ -236,17 +236,19 @@ export function useSwapController() {
   );
   const sdk = useSolanaSwapExecution({
     active: isSdkRoute,
-    accountKey,
     solanaAddress,
     isSwapping,
-    isQuoteStale,
-    configProgress,
-    invalidateQuote: () => {
-      runtimeQuote.value = null;
-    },
-    refreshQuote: () => SwapInputController.debouncedFetchQuote(),
+    onRetry: () => refreshSdkQuote(),
   });
-  const { invalidate: invalidateSdkQuote, canExecute: canExecuteSdkSwap, submit: submitSdkSwap, quoteAdapter: sdkQuoteAdapter } = sdk;
+  const { invalidate: invalidateSdkPreparation, canExecute: canExecuteSdkSwap, submit: submitSdkSwap, quoteAdapter: sdkQuoteAdapter } = sdk;
+  const invalidateSdkQuote = useCallback(() => {
+    invalidateSdkPreparation();
+    if (isSdkRoute) {
+      runtimeQuote.value = null;
+      isQuoteStale.value = 1;
+      configProgress.value = NavigationSteps.INPUT_ELEMENT_FOCUSED;
+    }
+  }, [invalidateSdkPreparation, isSdkRoute, runtimeQuote, isQuoteStale, configProgress]);
   const { isCurrent: isSdkQuoteCurrent, onError: onSdkQuoteError } = sdkQuoteAdapter;
   const { onError: onEvmQuoteError } = evmQuoteAdapter;
   const quoteAdapter: SwapQuoteAdapter<SelectedSwapAsset, Quote | CrosschainQuote | SdkSwapQuote> = {
@@ -319,6 +321,31 @@ export function useSwapController() {
     resetValuesToZeroWorklet,
   } = SwapInputController;
 
+  const refreshSdkQuote = useCallback(() => {
+    invalidateSdkQuote();
+    debouncedFetchQuote();
+  }, [invalidateSdkQuote, debouncedFetchQuote]);
+  const previousIdentity = useRef({ isSdkRoute, accountKey, solanaAddress });
+  useEffect(() => {
+    const previous = previousIdentity.current;
+    previousIdentity.current = { isSdkRoute, accountKey, solanaAddress };
+    if (previous.isSdkRoute === isSdkRoute && previous.accountKey === accountKey && previous.solanaAddress === solanaAddress) return;
+    if (isSdkRoute) refreshSdkQuote();
+    else invalidateSdkQuote();
+  }, [isSdkRoute, accountKey, solanaAddress, invalidateSdkQuote, refreshSdkQuote]);
+
+  const sdkQuoteExpiresAt = sdk.trade?.prepared.review.expiresAt;
+  useEffect(() => {
+    if (sdkQuoteExpiresAt === undefined) return;
+    const timer = setTimeout(
+      () => {
+        if (!isSwapping.value) refreshSdkQuote();
+      },
+      Math.max(0, Number(sdkQuoteExpiresAt) * 1000 - Date.now())
+    );
+    return () => clearTimeout(timer);
+  }, [sdkQuoteExpiresAt, refreshSdkQuote, isSwapping]);
+
   const SwapSettings = useSwapSettings({
     debouncedFetchQuote,
     slippage,
@@ -336,7 +363,7 @@ export function useSwapController() {
     quoteFetchingInterval,
     canExecute: () => {
       'worklet';
-      if (usesSdk.value) return canExecuteSdkSwap(runtimeQuote.value);
+      if (usesSdk.value) return !isQuoteStale.value && canExecuteSdkSwap(runtimeQuote.value);
       return !!(evmInputAsset.value && evmOutputAsset.value && quote.value && !('error' in quote.value));
     },
     submit: () => {
@@ -433,9 +460,10 @@ export function useSwapController() {
 
   const { swapWarning } = SwapWarning;
   const syncSdkNavigation = (searching: boolean) => {
-    invalidateSdkQuote();
-    if (searching) quoteFetchingInterval.stop();
-    else debouncedFetchQuote();
+    if (searching) {
+      invalidateSdkQuote();
+      quoteFetchingInterval.stop();
+    } else refreshSdkQuote();
   };
   useAnimatedReaction(
     () => ({
