@@ -51,9 +51,12 @@ export function useSolanaSwapExecution({
   const prepared = useRef(new Map<RelayExecutionId, PreparedSwap>());
   const mounted = useRef(true);
   const previousIdentity = useRef({ active, accountKey, solanaAddress });
-  const request = useSharedValue(0);
+  // JS owns request IDs; shared-value writes reach the UI asynchronously.
+  const requestId = useRef(0);
+  const uiRequestId = useSharedValue(0);
   const invalidate = useLatestCallback(() => {
-    request.value += 1;
+    requestId.current += 1;
+    uiRequestId.value = requestId.current;
     accepted.current = null;
     prepared.current.clear();
     setTrade(null);
@@ -68,11 +71,12 @@ export function useSolanaSwapExecution({
     const pending = prepared.current;
     return () => {
       mounted.current = false;
-      request.value += 1;
+      requestId.current += 1;
+      uiRequestId.value = requestId.current;
       accepted.current = null;
       pending.clear();
     };
-  }, [request]);
+  }, [uiRequestId]);
   useEffect(() => {
     const previous = previousIdentity.current;
     previousIdentity.current = { active, accountKey, solanaAddress };
@@ -90,8 +94,9 @@ export function useSolanaSwapExecution({
       const source = inputAsset.value;
       const destination = outputAsset.value;
       if (!active || !source || !destination || !solanaAddress || source.uniqueId === destination.uniqueId) return null;
-      request.value += 1;
-      const currentRequest = request.value;
+      requestId.current += 1;
+      const currentRequest = requestId.current;
+      uiRequestId.value = currentRequest;
       try {
         const next = await prepareSwapTrade(source, destination, String(inputAmount));
         const data = {
@@ -99,7 +104,7 @@ export function useSolanaSwapExecution({
           request: currentRequest,
           expiresAt: Number(next.prepared.review.expiresAt) * 1000,
         };
-        if (mounted.current && currentRequest === request.value) prepared.current.set(data.executionId, next);
+        if (mounted.current && currentRequest === requestId.current) prepared.current.set(data.executionId, next);
         return { data, outputAmount: formatUnits(next.prepared.review.output.amount, destination.decimals) };
       } catch (error) {
         logger.warn('[Solana swap]', { error: messageOf(error) });
@@ -112,13 +117,13 @@ export function useSolanaSwapExecution({
     },
     isCurrent: data => {
       'worklet';
-      return !data || !('request' in data) || data.request === request.value;
+      return !data || !('request' in data) || data.request === uiRequestId.value;
     },
     onApplied: data => {
       if (!mounted.current || !data || 'error' in data) return;
       const next = prepared.current.get(data.executionId);
       prepared.current.delete(data.executionId);
-      if (next && data.request === request.value) {
+      if (next && data.request === requestId.current) {
         accepted.current = next;
         setTrade(next);
       }
@@ -174,7 +179,7 @@ export function useSolanaSwapExecution({
   });
   const canExecute = (quote: SwapQuote | QuoteError | null) => {
     'worklet';
-    return !!quote && 'executionId' in quote && quote.request === request.value && !isQuoteStale.value && quote.expiresAt > Date.now();
+    return !!quote && 'executionId' in quote && quote.request === uiRequestId.value && !isQuoteStale.value && quote.expiresAt > Date.now();
   };
   return { trade, quoteAdapter, invalidate, canExecute, submit };
 }

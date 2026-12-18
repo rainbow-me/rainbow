@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 import { formatUnits } from 'viem';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest';
 
 import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
@@ -17,6 +17,7 @@ type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void }
 
 // Run the controller's hooks without mounting native views (same approach as the EVM lifecycle tests).
 const hooks = vi.hoisted(() => ({ slots: [] as Slot[], cursor: 0, dirty: false, effects: [] as (() => void)[] }));
+const sharedWrites = vi.hoisted(() => ({ deferred: false, pending: [] as (() => void)[] }));
 const mocks = vi.hoisted(() => ({
   prepare: vi.fn(),
   execute: vi.fn(),
@@ -112,10 +113,14 @@ vi.mock('react-native-reanimated', () => ({
           return value;
         },
         set value(next) {
-          if (JSON.stringify(value) !== JSON.stringify(next)) {
-            value = next;
-            hooks.dirty = true;
-          }
+          const apply = () => {
+            if (JSON.stringify(value) !== JSON.stringify(next)) {
+              value = next;
+              hooks.dirty = true;
+            }
+          };
+          if (sharedWrites.deferred) sharedWrites.pending.push(apply);
+          else apply();
         },
         modify(fn) {
           this.value = fn(this.value);
@@ -346,6 +351,15 @@ async function advance(ms = 500) {
   await vi.advanceTimersByTimeAsync(ms);
   render();
 }
+function withDeferredSharedWrites<T>(callback: () => T): T {
+  sharedWrites.deferred = true;
+  try {
+    return callback();
+  } finally {
+    sharedWrites.deferred = false;
+    sharedWrites.pending.splice(0).forEach(write => write());
+  }
+}
 function changeAmount(inputAmount: string) {
   current.SwapInputController.inputMethod.value = 'inputAmount';
   current.SwapInputController.inputValues.modify(v => ({ ...v, inputAmount }));
@@ -514,6 +528,100 @@ it('discards a late preparation after an amount change', async () => {
   finish(quote());
   await advance(0);
   expect(current.sdk.trade?.prepared.executionId).toBe('new');
+});
+it('applies an SDK quote and clears fetching when JS shared-value writes are deferred', async () => {
+  mount();
+  await advance();
+  const next = quote();
+  next.prepared.executionId = 'deferred-write';
+  mocks.prepare.mockResolvedValueOnce(next);
+
+  withDeferredSharedWrites(() => current.SwapInputController.fetchQuote());
+  await advance(0);
+
+  expect(current.sdk.trade?.prepared.executionId).toBe('deferred-write');
+  expect(current.isFetching.value).toBe(false);
+  expect(current.isQuoteStale.value).toBe(0);
+  expect(Number(current.SwapInputController.inputValues.value.outputAmount)).toBe(0.02);
+});
+it('keeps only the newest SDK preparation when two requests start before shared writes flush', async () => {
+  mount();
+  await advance();
+  let finishFirst!: (trade: ReturnType<typeof quote>) => void;
+  let finishSecond!: (trade: ReturnType<typeof quote>) => void;
+  mocks.prepare
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishFirst = resolve;
+        })
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishSecond = resolve;
+        })
+    );
+  const params = {
+    inputAsset: current.internalSelectedInputAsset,
+    outputAsset: current.internalSelectedOutputAsset,
+    inputAmount: selection.amount,
+    outputAmount: 0,
+    lastTypedInput: 'inputAmount' as const,
+  };
+  const [first, second] = withDeferredSharedWrites(() => [
+    current.sdk.quoteAdapter.request(params),
+    current.sdk.quoteAdapter.request(params),
+  ]);
+  const newest = quote();
+  newest.prepared.executionId = 'newest';
+  finishSecond(newest);
+  const secondResult = await second;
+  assert(secondResult);
+  expect(current.sdk.quoteAdapter.isCurrent(secondResult.data)).toBe(true);
+  current.sdk.quoteAdapter.onApplied(secondResult.data);
+  render();
+
+  finishFirst(quote());
+  const firstResult = await first;
+  assert(firstResult);
+  expect(firstResult.data.request).not.toBe(secondResult.data.request);
+  expect(current.sdk.quoteAdapter.isCurrent(firstResult.data)).toBe(false);
+  current.sdk.quoteAdapter.onDiscarded(firstResult.data);
+  render();
+  expect(current.sdk.trade?.prepared.executionId).toBe('newest');
+});
+it('rejects a pending SDK preparation invalidated before shared writes flush', async () => {
+  mount();
+  await advance();
+  let finish!: (trade: ReturnType<typeof quote>) => void;
+  mocks.prepare.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  const pending = withDeferredSharedWrites(() => {
+    const result = current.sdk.quoteAdapter.request({
+      inputAsset: current.internalSelectedInputAsset,
+      outputAsset: current.internalSelectedOutputAsset,
+      inputAmount: selection.amount,
+      outputAmount: 0,
+      lastTypedInput: 'inputAmount',
+    });
+    current.sdk.invalidate();
+    return result;
+  });
+  finish(quote());
+  const result = await pending;
+  assert(result);
+  expect(current.sdk.quoteAdapter.isCurrent(result.data)).toBe(false);
+  current.sdk.quoteAdapter.onApplied(result.data);
+  render();
+  expect(current.sdk.trade).toBeNull();
+  assert('executionId' in result.data);
+  await current.sdk.submit(result.data.executionId);
+  expect(mocks.execute).not.toHaveBeenCalled();
 });
 it('invalidates an old account execution even when token IDs and amount are unchanged', async () => {
   mount();
