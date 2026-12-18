@@ -66,7 +66,7 @@ export type SwapQuoteAdapter<Asset extends SwapInputAsset, QuoteData extends obj
     quote: SharedValue<QuoteData | QuoteError | null>,
     side: 'input' | 'output'
   ) => number | null;
-  normalizeSliderAmount?: (amount: string, asset: Asset) => string;
+  normalizeSliderAmount?: (amount: InputValues['inputAmount'], asset: Asset) => InputValues['inputAmount'];
   isCurrent?: (data: QuoteData | QuoteError | null) => boolean;
   onDiscarded?: (data: QuoteData | QuoteError | null) => void;
   enabled?: { readonly value: boolean };
@@ -730,7 +730,7 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
                 });
 
                 const normalizedAmount = normalizeSliderAmount
-                  ? normalizeSliderAmount(String(inputAmount), internalSelectedInputAsset.value)
+                  ? normalizeSliderAmount(inputAmount, internalSelectedInputAsset.value)
                   : inputAmount;
                 inputValues.modify(values => ({
                   ...values,

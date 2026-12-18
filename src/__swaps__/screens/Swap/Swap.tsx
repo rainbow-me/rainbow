@@ -3,13 +3,10 @@ import React, { memo, useEffect } from 'react';
 import { parseAssetAndExtend } from '@/__swaps__/utils/swaps';
 import { clearCustomGasSettings } from '@/features/gas/hooks/useCustomGas';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
-import { useSolanaSwapSelection } from '@/features/solana/data/swapSelection';
 import { userAssetsActions } from '@/state/assets/userAssets';
 import { userAssetsSearchActions } from '@/state/assets/userAssetsSearch';
 import { useSponsoredSwapStore } from '@/state/swaps/sponsoredSwapStore';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
-import { useWalletsStore } from '@/state/wallets/walletsStore';
 
 import { SwapScreenLayout } from './components/SwapScreenLayout';
 import { SwapProvider } from './providers/swap-provider';
@@ -55,17 +52,8 @@ import { useSwapsSearchStore } from './resources/search/searchV2';
 export const SwapScreen = memo(
   function SwapScreen() {
     useCleanupOnUnmount();
-    const solanaAddress = useSolanaBalancesAddress();
-    const accountKey = useWalletsStore(state => `${state.selected?.id}:${state.accountAddress.toLowerCase()}`);
-    const selection = useSolanaSwapSelection(state => state.selection);
-    useEffect(() => () => useSolanaSwapSelection.setState({ selection: null }), []);
-    useEffect(() => {
-      if (selection && (selection.address !== solanaAddress || selection.accountKey !== accountKey))
-        useSolanaSwapSelection.setState({ selection: null });
-    }, [selection, solanaAddress, accountKey]);
-    const activeSelection = selection && selection.address === solanaAddress && selection.accountKey === accountKey ? selection : undefined;
     return (
-      <SwapProvider selection={activeSelection}>
+      <SwapProvider>
         <SwapScreenLayout />
       </SwapProvider>
     );

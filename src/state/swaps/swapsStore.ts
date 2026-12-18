@@ -1,7 +1,7 @@
 import { createBaseStore, type StorageValue } from '@storesjs/stores';
 
 import { INITIAL_SLIDER_POSITION } from '@/__swaps__/screens/Swap/constants';
-import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
+import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { type RecentSwap } from '@/__swaps__/types/swap';
 import { clamp, getDefaultSlippage } from '@/__swaps__/utils/swaps';
@@ -15,8 +15,8 @@ import { type CrosschainQuote, type Quote, type QuoteError, type Source } from '
 
 export interface SwapsState {
   // assets
-  inputAsset: ExtendedAnimatedAssetWithColors | null;
-  outputAsset: ExtendedAnimatedAssetWithColors | null;
+  inputAsset: SelectedSwapAsset | null;
+  outputAsset: SelectedSwapAsset | null;
 
   // core swaps state
   isSwapsOpen: boolean;
