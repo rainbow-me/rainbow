@@ -18,8 +18,8 @@ const assets = createBaseStore(() => ({ getLegacyUserAsset: mocks.getLegacyUserA
 vi.mock('@/state/assets/userAssets', () => ({ useUserAssetsStore: (selector: Parameters<typeof assets>[0]) => assets(selector) }));
 vi.mock('@/state/swaps/swapsStore', () => ({ useSwapsStore: { getState: () => ({ preferredNetwork: ChainId.base }) } }));
 vi.mock('../navigateToSwaps', () => ({ getSwapsNavigationParams: () => ({ inputAsset: undefined }) }));
-vi.mock('./swap-provider', () => ({
-  useSwapContext: () => ({
+vi.mock('./evm-swap-provider', () => ({
+  useEvmSwapContext: () => ({
     SwapInputController: { updateMaxSwappableAmount: vi.fn() },
     hasEnoughFundsForGas: mocks.hasEnoughFundsForGas,
     internalSelectedInputAsset: { value: undefined },
