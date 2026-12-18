@@ -2,6 +2,9 @@ import React from 'react';
 
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { useWillExecuteDelegation } from '@/features/delegation/utils/willDelegate';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+
 import { ReviewPanel } from './ReviewPanel';
 import { SdkSwapGasFee } from './SdkSwapGasFee';
 import { SwapBottomPanel } from './SwapBottomPanel';
@@ -9,9 +12,16 @@ import { SwapBottomPanel } from './SwapBottomPanel';
 type Element = React.ReactElement<Record<string, any>>;
 const state = vi.hoisted(() => ({
   sdk: false,
+  chainId: 8453,
+  evmWillDelegate: false,
   hardware: false,
   price: undefined as number | undefined,
-  trade: null as null | { networkFeeLamports: bigint; prepared: { review: { gasless: boolean; sponsorship: string } } },
+  trade: null as null | {
+    sourceChain?: 'evm' | 'solana';
+    willDelegate?: boolean;
+    networkFeeLamports: bigint;
+    prepared: { review: { gasless: boolean; sponsorship: string } };
+  },
   fetching: { value: false },
   stale: { value: 0 },
   progress: { value: 0 },
@@ -22,7 +32,11 @@ const state = vi.hoisted(() => ({
   start: vi.fn(),
   format: vi.fn((n: string) => `$${n}`),
 }));
-vi.mock('react', async original => ({ ...(await original<typeof import('react')>()), useCallback: (fn: unknown) => fn }));
+vi.mock('react', async original => ({
+  ...(await original<typeof import('react')>()),
+  useCallback: (fn: unknown) => fn,
+  memo: (fn: unknown) => fn,
+}));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, StyleSheet: { create: (s: unknown) => s } }));
 vi.mock('react-native-reanimated', () => ({
   useSharedValue: (value: unknown) => ({ value }),
@@ -56,13 +70,14 @@ vi.mock('@/design-system', () => ({ Box: 'Box', Text: 'Text', Inline: 'Inline', 
 vi.mock('@/design-system/utils/opacity', () => ({ opacity: () => 'black' }));
 vi.mock('@/features/config/hooks/experimentalHooks', () => ({ useExperimentalFlag: () => true }));
 vi.mock('@/features/config/stores/remoteConfig', () => ({ useRemoteConfig: () => ({ rnbw_rewards_enabled: true }) }));
-vi.mock('@/features/delegation/components/SmartWalletActivationCallout', () => ({ SmartWalletActivationCallout: 'Delegation' }));
+vi.mock('@/features/delegation/utils/willDelegate', () => ({ useWillExecuteDelegation: vi.fn(() => state.evmWillDelegate) }));
 vi.mock('@/helpers/utilities', () => ({ convertRawAmountToDecimalFormat: vi.fn(), truncateToDecimalsWithThreshold: vi.fn() }));
 vi.mock('@/languages', async () => ({ t: (key: string) => key, l: (await import('@/languages/en_US.json')).default.translation }));
 vi.mock('@/logger', () => ({ logger: { error: vi.fn() }, RainbowError: Error }));
 vi.mock('@/navigation/Navigation', () => ({ useNavigation: () => ({ navigate: state.navigate }) }));
 vi.mock('@/state/swaps/swapsStore', () => ({
-  useSwapsStore: (select: (s: unknown) => unknown) => select({ rewardsEstimate: { eligible: true } }),
+  useSwapsStore: (select: (s: unknown) => unknown) =>
+    select({ rewardsEstimate: { eligible: true }, inputAsset: { chainId: state.chainId } }),
 }));
 vi.mock('@/state/wallets/walletsStore', () => ({ getIsHardwareWallet: () => state.hardware, useAccountAddress: () => '0x123' }));
 vi.mock('@/styles/constants', () => ({ THICK_BORDER_WIDTH: 1 }));
@@ -91,6 +106,8 @@ function required(node: unknown, type: unknown) {
 beforeEach(() => {
   vi.clearAllMocks();
   state.sdk = false;
+  state.chainId = 8453;
+  state.evmWillDelegate = false;
   state.hardware = false;
   state.price = undefined;
   state.trade = null;
@@ -157,4 +174,54 @@ it.each(['missing', 'fetching', 'stale'])('shows an unknown fee while %s', phase
   state.fetching.value = phase === 'fetching';
   state.stale.value = phase === 'stale' ? 1 : 0;
   expect(required(SdkSwapGasFee({ review: true }), 'Inline').props.children[1].props.children).toBe('--');
+});
+
+function renderedText(node: unknown): string[] {
+  if (typeof node === 'string') return [node];
+  if (Array.isArray(node)) return node.flatMap(renderedText);
+  if (!React.isValidElement(node)) return [];
+  const element = node as Element;
+  if (typeof element.type === 'function') return renderedText((element.type as (props: Element['props']) => unknown)(element.props));
+  return renderedText(element.props.children);
+}
+
+it('uses the existing activation wording and EVM decision for ordinary swaps', () => {
+  expect(renderedText(SwapBottomPanel())).not.toContain('Includes Smart Wallet activation');
+  state.evmWillDelegate = true;
+  expect(renderedText(SwapBottomPanel())).toContain('Includes Smart Wallet activation');
+  expect(useWillExecuteDelegation).toHaveBeenLastCalledWith('0x123', 8453);
+});
+
+it('follows the prepared SDK activation decision across EVM/Solana input changes', () => {
+  state.sdk = true;
+  expect(renderedText(SwapBottomPanel())).not.toContain('Includes Smart Wallet activation');
+  state.trade = {
+    sourceChain: 'evm',
+    willDelegate: true,
+    networkFeeLamports: 0n,
+    prepared: { review: { gasless: true, sponsorship: 'full' } },
+  };
+  expect(renderedText(SwapBottomPanel())).toContain('Includes Smart Wallet activation');
+  state.chainId = SOLANA_CHAIN_ID;
+  expect(renderedText(SwapBottomPanel())).not.toContain('Includes Smart Wallet activation');
+  state.trade.sourceChain = 'solana';
+  state.chainId = 8453;
+  expect(renderedText(SwapBottomPanel())).not.toContain('Includes Smart Wallet activation');
+  state.trade.sourceChain = 'evm';
+  state.trade.willDelegate = false;
+  expect(renderedText(SwapBottomPanel())).not.toContain('Includes Smart Wallet activation');
+  expect(useWillExecuteDelegation).not.toHaveBeenCalled();
+});
+
+it.each(['fetching', 'stale'])('hides SDK activation for a %s quote', phase => {
+  state.sdk = true;
+  state.trade = {
+    sourceChain: 'evm',
+    willDelegate: true,
+    networkFeeLamports: 0n,
+    prepared: { review: { gasless: true, sponsorship: 'full' } },
+  };
+  state.fetching.value = phase === 'fetching';
+  state.stale.value = phase === 'stale' ? 1 : 0;
+  expect(renderedText(SwapBottomPanel())).not.toContain('Includes Smart Wallet activation');
 });
