@@ -498,6 +498,8 @@ type ParamsByRoute = {
     asset: ExpandedSheetParamAsset;
     hideClaimSection?: boolean;
     chartType?: ChartTime;
+    /** The perp market of the stock the token tracks, when the opener knows it, so the footer doesn't change on load */
+    stockPerpSymbol?: string;
   };
   [Routes.POSITION_SHEET]: {
     position: RainbowPosition;

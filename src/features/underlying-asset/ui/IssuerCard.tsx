@@ -60,10 +60,12 @@ function IssuerIcon({ iconUrl, name }: { iconUrl: string; name: string }) {
 
 export function IssuerCard({
   listing,
+  perpSymbol,
   underlying,
   viewed,
 }: {
   listing: IssuerListing;
+  perpSymbol: string | null;
   underlying: UnderlyingStock & { accentColor: string };
   viewed: ViewedListing;
 }) {
@@ -81,7 +83,7 @@ export function IssuerCard({
           destinationAddress: token.address,
           destinationChainId: token.chainId,
         });
-        openIssuerToken(token, viewed, underlying);
+        openIssuerToken(token, viewed, underlying, perpSymbol);
       }}
     >
       <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={8}>

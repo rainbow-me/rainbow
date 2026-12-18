@@ -7,7 +7,8 @@ import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { useUserAssetSearch } from '@/state/assets/userAssetsSearch';
 
-type OpenPositionPrerequisite = {
+export type OpenPositionPrerequisite = {
+  type: 'fund_wallet' | 'deposit';
   label: string;
   navigate: () => void;
 };
@@ -20,8 +21,8 @@ export function useOpenPositionPrerequisite(): OpenPositionPrerequisite | undefi
 
   return useMemo(() => {
     if (hasPerpsBalance) return undefined;
-    if (hasDefaultAssets) return { label: i18n.t(i18n.l.perps.deposit.title), navigate: navigateToDeposit };
-    return { label: i18n.t(i18n.l.perps.actions.fund_wallet), navigate: () => navigateToAddCash() };
+    if (hasDefaultAssets) return { type: 'deposit', label: i18n.t(i18n.l.perps.deposit.title), navigate: navigateToDeposit };
+    return { type: 'fund_wallet', label: i18n.t(i18n.l.perps.actions.fund_wallet), navigate: () => navigateToAddCash() };
   }, [hasDefaultAssets, hasPerpsBalance, navigateToAddCash]);
 }
 

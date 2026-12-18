@@ -4,7 +4,6 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { analytics } from '@/analytics';
 import { Box } from '@/design-system';
-import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { HyperliquidLogo } from '@/features/perps/components/HyperliquidLogo';
 import { PerpMarketCard } from '@/features/perps/components/PerpMarketCard';
 import { navigateToPerpDetailScreen } from '@/features/perps/navigation/marketNavigation';
@@ -15,6 +14,7 @@ import { CollapsibleSection, LAYOUT_ANIMATION } from '@/screens/expandedAssetShe
 import { useHighlightedRowColors } from '@/screens/expandedAssetSheet/components/shared/Row';
 import { SheetSeparator } from '@/screens/expandedAssetSheet/components/shared/Separator';
 import { SectionId, useExpandedAssetSheetContext } from '@/screens/expandedAssetSheet/context/ExpandedAssetSheetContext';
+import { useLinkedPerpSymbol } from '@/screens/expandedAssetSheet/hooks/useLinkedPerpSymbol';
 
 const ENTERING = FadeIn.duration(160);
 
@@ -41,11 +41,9 @@ const PerpCard = memo(function PerpCard({ market }: { market: PerpMarket }) {
 
 /** The perp market the token metadata links the token to, when the app lists it */
 export const PerpSection = memo(function PerpSection() {
-  const { assetMetadata } = useExpandedAssetSheetContext();
-  const symbol = assetMetadata?.asset?.perpMarket?.market;
-  const perpsEnabled = useRemoteConfig('perps_enabled').perps_enabled;
+  const symbol = useLinkedPerpSymbol();
 
-  if (!perpsEnabled || !symbol) return null;
+  if (!symbol) return null;
   return <ListedPerpSection symbol={symbol} />;
 });
 

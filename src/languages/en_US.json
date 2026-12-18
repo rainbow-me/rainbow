@@ -697,6 +697,7 @@
         "about_asset": "About %{assetName}",
         "balance": "Balance",
         "buy_asset": "Buy %{assetSymbol}",
+        "trade_perp": "Trade Perp",
         "market_cap": "Market cap",
         "l2_disclaimer": "This %{symbol} is on the %{network} network",
         "l2_disclaimer_send": "Sending on the %{network} network",

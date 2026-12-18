@@ -76,7 +76,12 @@ const SpotTokenCard = memo(function SpotTokenCard({
       destinationAddress: token.address,
       destinationChainId: token.chainId,
     });
-    Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { address: token.address, chainId: token.chainId, asset: token });
+    Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, {
+      address: token.address,
+      chainId: token.chainId,
+      asset: token,
+      stockPerpSymbol: symbol,
+    });
   }, [symbol, token]);
 
   return (

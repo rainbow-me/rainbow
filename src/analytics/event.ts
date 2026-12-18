@@ -332,6 +332,7 @@ export const event = {
   // linked markets (a perp's spot token, a token's perp)
   linkedMarketCardPressed: 'linked_market_card.pressed',
   perpUnderlyingAssetPressed: 'perp_underlying_asset.pressed',
+  tokenTradePerpPressed: 'token_trade_perp.pressed',
 
   // spot p&l
   spotPnlSheetViewed: 'spot_pnl.sheet.viewed',
@@ -1330,6 +1331,14 @@ export type EventProperties = {
     underlyingAsset: string;
     spotTokenAddress: string;
     spotTokenChainId: ChainId;
+  };
+  /** The Trade Perp button on a tokenized stock's sheet; `destination` is where the press led */
+  [event.tokenTradePerpPressed]: {
+    sourceAddress: string;
+    sourceChainId: ChainId;
+    sourceSymbol: string;
+    destinationMarket: string;
+    destination: 'position' | 'fund_wallet' | 'deposit' | 'new_position';
   };
 
   // spot p&l
