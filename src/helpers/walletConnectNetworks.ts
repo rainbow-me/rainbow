@@ -2,15 +2,14 @@ import { type MenuItem } from '@/components/DropdownMenu';
 import { type MenuActionConfig } from '@/components/native-context-menu/contextMenu';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { isEvmNetwork } from '@/features/network/utils/evmNetwork';
+import { getEvmNetworks } from '@/features/network/utils/evmNetwork';
 import { showActionSheetWithOptions } from '@/framework/ui/utils/actionsheet';
 import * as i18n from '@/languages';
 import store from '@/redux/store';
 
 const androidNetworkActions = () => {
   const { testnetsEnabled } = store.getState().settings;
-  return Object.values(useBackendNetworksStore.getState().getDefaultChains())
-    .filter(isEvmNetwork)
+  return getEvmNetworks()
     .filter(chain => testnetsEnabled || !chain.testnet)
     .map(chain => `${chain.id}`);
 };
@@ -20,8 +19,7 @@ export const NETWORK_MENU_ACTION_KEY_FILTER = 'switch-to-network-';
 export const networksMenuItems: () => MenuItem<string>[] = () => {
   const { testnetsEnabled } = store.getState().settings;
 
-  return Object.values(useBackendNetworksStore.getState().getDefaultChains())
-    .filter(isEvmNetwork)
+  return getEvmNetworks()
     .filter(chain => testnetsEnabled || !chain.testnet)
     .map(chain => ({
       actionKey: `${NETWORK_MENU_ACTION_KEY_FILTER}${chain.id}`,

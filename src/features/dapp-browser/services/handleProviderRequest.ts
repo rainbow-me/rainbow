@@ -10,6 +10,7 @@ import { getDappHost } from '@/features/dapp/utils/dappUrls';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { isEvmChainId } from '@/features/network/types/supportedChainId';
+import { getEvmSupportedChainIds } from '@/features/network/utils/evmNetwork';
 import { time } from '@/framework/core/utils/time';
 import { isValidUrl } from '@/framework/core/utils/url';
 import { getProvider } from '@/handlers/web3';
@@ -153,11 +154,7 @@ const messengerProviderRequestFn = async (messenger: Messenger, request: Provide
 
 const isSupportedChainId = (chainId: number | string) => {
   const numericChainId = BigNumber.from(chainId).toNumber();
-  return !!useBackendNetworksStore
-    .getState()
-    .getSupportedChainIds()
-    .filter(isEvmChainId)
-    .find(chainId => chainId === numericChainId);
+  return !!getEvmSupportedChainIds().find(chainId => chainId === numericChainId);
 };
 const getActiveSession = ({ host }: { host: string }): ActiveSession => {
   const hostSessions = useAppSessionsStore.getState().getActiveSession({ host });
@@ -337,7 +334,7 @@ export const handleProviderRequestApp = ({ messenger, data, meta }: { messenger:
     callbackOptions?: CallbackOptions;
   }) => {
     const { chainId } = proposedChain;
-    const supportedChainId = useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId).includes(Number(chainId));
+    const supportedChainId = getEvmSupportedChainIds().includes(Number(chainId));
     if (supportedChainId) {
       const host = getDappHost(callbackOptions?.sender.url) || '';
       const activeSession = getActiveSession({ host });

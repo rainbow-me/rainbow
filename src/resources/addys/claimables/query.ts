@@ -4,8 +4,7 @@ import { type Address } from 'viem';
 import { analytics } from '@/analytics';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
-import { isEvmChainId } from '@/features/network/types/supportedChainId';
+import { getEvmSupportedChainIds } from '@/features/network/utils/evmNetwork';
 import { time } from '@/framework/core/utils/time';
 import { add, greaterThan } from '@/helpers/utilities';
 import { logger, RainbowError } from '@/logger';
@@ -28,7 +27,7 @@ const STABLE_CLAIMABLES: ClaimablesStore = {
 };
 
 export async function getClaimables({ address, currency, abortController }: ClaimablesArgs) {
-  const claimablesUrl = `/${useBackendNetworksStore.getState().getSupportedChainIds().filter(isEvmChainId).join(',')}/${address}/claimables`;
+  const claimablesUrl = `/${getEvmSupportedChainIds().join(',')}/${address}/claimables`;
 
   const claimables = await getAddysHttpClient().get<ConsolidatedClaimablesResponse>(claimablesUrl, {
     params: {
