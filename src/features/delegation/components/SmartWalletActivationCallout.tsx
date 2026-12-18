@@ -10,21 +10,14 @@ import * as i18n from '@/languages';
 import { useWillExecuteDelegation } from '../utils/willDelegate';
 
 type SmartWalletActivationCalloutProps = {
-  address: Address;
-  chainId: ChainId;
   style?: StyleProp<ViewStyle>;
-};
+} & ({ address: Address; chainId: ChainId } | { willDelegate: boolean });
 
-/**
- * Renders the Smart Wallet activation callout when execution will delegate.
- */
-export const SmartWalletActivationCallout = memo(function SmartWalletActivationCallout({
-  address,
-  chainId,
-  style,
-}: SmartWalletActivationCalloutProps) {
-  const willDelegate = useWillExecuteDelegation(address, chainId);
-  if (!willDelegate) return null;
+/** Renders the existing activation disclosure from the execution path's decision. */
+export const SmartWalletActivationCallout = memo(function SmartWalletActivationCallout(props: SmartWalletActivationCalloutProps) {
+  if ('address' in props) return <AccountActivationCallout address={props.address} chainId={props.chainId} style={props.style} />;
+  if (!props.willDelegate) return null;
+  const { style } = props;
 
   return (
     <Box alignItems="center" justifyContent="center" style={style}>
@@ -34,3 +27,8 @@ export const SmartWalletActivationCallout = memo(function SmartWalletActivationC
     </Box>
   );
 });
+
+function AccountActivationCallout({ address, chainId, style }: { address: Address; chainId: ChainId; style?: StyleProp<ViewStyle> }) {
+  const willDelegate = useWillExecuteDelegation(address, chainId);
+  return <SmartWalletActivationCallout willDelegate={willDelegate} style={style} />;
+}
