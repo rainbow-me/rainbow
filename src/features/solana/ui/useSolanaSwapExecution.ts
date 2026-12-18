@@ -4,7 +4,6 @@ import { runOnJS, useSharedValue, type SharedValue } from 'react-native-reanimat
 import { formatUnits } from 'viem';
 
 import { type SwapQuoteAdapter } from '@/__swaps__/screens/Swap/hooks/useSwapInputState';
-import { NavigationSteps } from '@/__swaps__/screens/Swap/hooks/useSwapNavigation';
 import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { TransactionStatus } from '@/entities/transactions/transaction';
 import { validateSwapReview } from '@/features/solana/core/swap';
@@ -28,29 +27,19 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 export function useSolanaSwapExecution({
   active,
-  accountKey,
   solanaAddress,
   isSwapping,
-  isQuoteStale,
-  configProgress,
-  invalidateQuote,
-  refreshQuote,
+  onRetry,
 }: {
   active: boolean;
-  accountKey: string;
   solanaAddress: string | null;
   isSwapping: SharedValue<boolean>;
-  isQuoteStale: SharedValue<number>;
-  configProgress: SharedValue<number>;
-  invalidateQuote: () => void;
-  refreshQuote: () => void;
+  onRetry: () => void;
 }) {
-  const refresh = useLatestCallback(refreshQuote);
   const [trade, setTrade] = useState<PreparedSwap | null>(null);
   const accepted = useRef<PreparedSwap | null>(null);
   const prepared = useRef(new Map<RelayExecutionId, PreparedSwap>());
   const mounted = useRef(true);
-  const previousIdentity = useRef({ active, accountKey, solanaAddress });
   // JS owns request IDs; shared-value writes reach the UI asynchronously.
   const requestId = useRef(0);
   const uiRequestId = useSharedValue(0);
@@ -60,11 +49,6 @@ export function useSolanaSwapExecution({
     accepted.current = null;
     prepared.current.clear();
     setTrade(null);
-    if (active) {
-      invalidateQuote();
-      isQuoteStale.value = 1;
-      configProgress.value = NavigationSteps.INPUT_ELEMENT_FOCUSED;
-    }
   });
   useEffect(() => {
     mounted.current = true;
@@ -77,13 +61,6 @@ export function useSolanaSwapExecution({
       pending.clear();
     };
   }, [uiRequestId]);
-  useEffect(() => {
-    const previous = previousIdentity.current;
-    previousIdentity.current = { active, accountKey, solanaAddress };
-    if (previous.active === active && previous.accountKey === accountKey && previous.solanaAddress === solanaAddress) return;
-    invalidate();
-    if (active) refresh();
-  }, [active, accountKey, solanaAddress, invalidate, refresh]);
 
   const clearTrade = useLatestCallback(() => {
     accepted.current = null;
@@ -137,19 +114,6 @@ export function useSolanaSwapExecution({
       runOnJS(clearTrade)();
     },
   } satisfies SwapQuoteAdapter<SelectedSwapAsset, SdkSwapQuote>;
-  useEffect(() => {
-    if (!trade) return;
-    const timer = setTimeout(
-      () => {
-        if (!isSwapping.value) {
-          invalidate();
-          refresh();
-        }
-      },
-      Math.max(0, Number(trade.prepared.review.expiresAt) * 1000 - Date.now())
-    );
-    return () => clearTimeout(timer);
-  }, [trade, invalidate, refresh, isSwapping]);
 
   const submit = useLatestCallback(async (executionId: RelayExecutionId) => {
     const execution = accepted.current;
@@ -169,17 +133,14 @@ export function useSolanaSwapExecution({
       if (mounted.current) {
         const queued = getRelayV2Transaction(execution.account.sourceEvmAddress, execution.prepared.executionId);
         if (queued && queued.status !== TransactionStatus.failed) Navigation.goBack();
-        else {
-          invalidate();
-          refresh();
-        }
+        else onRetry();
       }
       isSwapping.value = false;
     }
   });
   const canExecute = (quote: SwapQuote | QuoteError | null) => {
     'worklet';
-    return !!quote && 'executionId' in quote && quote.request === uiRequestId.value && !isQuoteStale.value && quote.expiresAt > Date.now();
+    return !!quote && 'executionId' in quote && quote.request === uiRequestId.value && quote.expiresAt > Date.now();
   };
   return { trade, quoteAdapter, invalidate, canExecute, submit };
 }
