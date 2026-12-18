@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { pendingTransactionsActions } from '@/state/pendingTransactions';
+
 import { applePay } from '../services/applePay';
+import { buildCashPurchaseTransaction } from '../utils/buildCashPurchaseTransaction';
 
 vi.mock('../services/applePay', () => ({
   APPLE_PAY_MERCHANT_ID: 'merchant.test',
@@ -16,6 +19,12 @@ vi.mock('react-native-dotenv', () => ({
   CASH_PLATFORM_BASE_URL: 'https://staging.test',
 }));
 vi.mock('@/env', () => ({ IS_STORE_INSTALL: true }));
+vi.mock('@/logger', () => ({
+  logger: { debug: vi.fn(), error: vi.fn(), warn: vi.fn() },
+  RainbowError: class RainbowError extends Error {},
+}));
+vi.mock('@/state/pendingTransactions', () => ({ pendingTransactionsActions: { addPendingTransaction: vi.fn() } }));
+vi.mock('../utils/buildCashPurchaseTransaction', () => ({ buildCashPurchaseTransaction: vi.fn() }));
 vi.mock('./cashPlatformSettingStore', () => ({ useCashPlatformSettingStore: { getState: () => ({ useStagingPlatform: false }) } }));
 const saved = vi.hoisted(() => new Map<string, string>());
 vi.mock('react-native-mmkv', () => ({
@@ -56,6 +65,26 @@ function json(data: unknown, status = 200) {
 
 function lookup(id: string, status: string) {
   return json({ order: { id, status } });
+}
+
+const txHash = '0xABCDEF0000000000000000000000000000000000000000000000000000000001';
+
+function completed(id: string) {
+  return json({
+    order: {
+      id,
+      status: 'ORDER_STATUS_COMPLETED',
+      walletAddress: wallet.toLowerCase(),
+      transactionHash: txHash,
+      cryptoAmount: { amount: '9.5', asset: 'CRYPTO_ASSET_USDC' },
+      network: 'NETWORK_BASE',
+      fiatAmount: fiat,
+    },
+  });
+}
+
+function failed(id: string, failureReason: string) {
+  return json({ order: { id, status: 'ORDER_STATUS_FAILED', failureReason } });
 }
 
 async function loadStore() {
@@ -103,7 +132,7 @@ it('persists only the ID and server-anchored expiry before charging, preserves s
   const first = state().pay(wallet, fiat.amount);
   await state().pay(wallet, fiat.amount);
   await first;
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls.map(([, opts]) => opts?.method)).toEqual(['post', 'post', 'get']);
   expect(applePay.presentPayment).toHaveBeenCalledExactlyOnceWith('merchant.test', fiat.amount, 'US', 'USD');
   const [url, options] = request.mock.calls[1];
   expect(url).toBe('https://platform.test/v1/ramp/orders/buy');
@@ -126,8 +155,8 @@ it('persists only the ID and server-anchored expiry before charging, preserves s
       },
     },
   });
-  expect(state().payment.status).toBe('processing');
-  expect(saved.size).toBe(0);
+  expect(state().payment).toEqual({ status: 'pending', placedAt: Date.now() });
+  expect(saved.size).toBe(1);
   expect(applePay.completeAuthorization).toHaveBeenCalledWith(true);
 });
 
@@ -158,15 +187,15 @@ it('resumes after restart, ignores routing 404s and pre-expiry absence, and unlo
   await vi.advanceTimersByTimeAsync(0);
   state().reset();
   await state().pay(wallet, fiat.amount);
-  expect(state().payment.status).toBe('unknown');
+  expect(state().payment).toEqual({ status: 'pending', placedAt: 0 });
   expect(applePay.presentPayment).toHaveBeenCalledTimes(1);
 
   await vi.advanceTimersByTimeAsync(2000);
-  expect(state().payment.status).toBe('unknown');
+  expect(state().payment.status).toBe('pending');
   await vi.advanceTimersByTimeAsync(4000);
-  expect(state().payment.status).toBe('unknown');
+  expect(state().payment.status).toBe('pending');
   await vi.advanceTimersByTimeAsync(8000);
-  expect(state().payment.status).toBe('unknown');
+  expect(state().payment.status).toBe('pending');
   await vi.advanceTimersByTimeAsync(16000);
 
   expect(state().payment).toEqual({ status: 'failed', reason: 'generic' });
@@ -180,12 +209,18 @@ it('recovers a late order when the post-expiry confirmation lookup succeeds', as
   const state = await loadStore();
   const id = '00000000-0000-4000-8000-000000000004';
   saved.set('production', JSON.stringify({ id, expireTime: new Date(Date.now() - 10_000).toISOString() }));
-  request.mockResolvedValueOnce(missing(Date.now() + 5_000)).mockResolvedValueOnce(lookup(id, 'ORDER_STATUS_PROCESSING'));
+  request
+    .mockResolvedValueOnce(missing(Date.now() + 5_000))
+    .mockResolvedValueOnce(lookup(id, 'ORDER_STATUS_PROCESSING'))
+    .mockResolvedValueOnce(completed(id));
 
   state().resume();
   await vi.advanceTimersByTimeAsync(0);
+  expect(state().payment).toEqual({ status: 'pending', placedAt: 0 });
+  expect(saved.size).toBe(1);
 
-  expect(state().payment).toEqual({ status: 'processing' });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(state().payment).toEqual({ status: 'completed' });
   expect(saved.size).toBe(0);
 });
 
@@ -196,11 +231,13 @@ it('retries INTERNAL once with the identical body after not found, and stops if 
     .mockResolvedValueOnce(missing())
     .mockImplementationOnce(async () => json({ id: savedOrder().id, status: 'ORDER_STATUS_PENDING' }));
   await state().pay(wallet, fiat.amount);
-  expect(request.mock.calls.map(([, opts]) => opts?.method)).toEqual(['post', 'get', 'post']);
+  expect(request.mock.calls.map(([, opts]) => opts?.method).slice(0, 3)).toEqual(['post', 'get', 'post']);
   expect(request.mock.calls[2][1]?.body).toBe(request.mock.calls[0][1]?.body);
-  expect(state().payment.status).toBe('processing');
+  expect(state().payment.status).toBe('pending');
 
-  state().reset();
+  vi.clearAllTimers();
+  saved.clear();
+  const fresh = await loadStore();
   request.mockReset();
   vi.mocked(applePay.completeAuthorization).mockReset();
   request
@@ -208,18 +245,18 @@ it('retries INTERNAL once with the identical body after not found, and stops if 
     .mockResolvedValueOnce(missing())
     .mockResolvedValueOnce(json({ code: 500, message: 'internal server error' }, 500))
     .mockResolvedValueOnce(missing());
-  await state().pay(wallet, fiat.amount);
+  await fresh().pay(wallet, fiat.amount);
   expect(request.mock.calls.map(([, opts]) => opts?.method)).toEqual(['post', 'get', 'post', 'get']);
   expect(applePay.completeAuthorization).toHaveBeenCalledExactlyOnceWith(false);
-  expect(state().payment).toEqual({ status: 'failed', reason: 'generic' });
+  expect(fresh().payment).toEqual({ status: 'failed', reason: 'generic' });
   expect(saved.size).toBe(0);
 });
 
 it.each([
   [9, 'decline', { status: 'failed', reason: 'declined' }, false, 0],
   [400, "apple pay couldn't complete this purchase", { status: 'failed', reason: 'declined' }, false, 0],
-  [400, 'invalid deposit amount', { status: 'failed', reason: 'amount' }, false, 0],
-  [400, 'order request expired', { status: 'unknown' }, true, 1],
+  [400, 'invalid deposit amount', { status: 'failed', reason: 'generic' }, false, 0],
+  [400, 'order request expired', { status: 'pending', placedAt: expect.any(Number) }, true, 1],
 ] as const)('handles 400 (%s %s)', async (code, message, expectedPayment, authorized, expectedSaved) => {
   const state = await loadStore();
   request.mockResolvedValueOnce(json({ code, message }, 400)).mockResolvedValueOnce(unavailable());
@@ -236,19 +273,21 @@ it('resolves 409 ALREADY_EXISTS via GetOrder for both existing and unowned order
     .mockResolvedValueOnce(json({ code: 400, message: 'order already exists with different fields' }, 409))
     .mockImplementationOnce(async () => lookup(String(savedOrder().id), 'ORDER_STATUS_PROCESSING'));
   await state().pay(wallet, fiat.amount);
-  expect(request.mock.calls.map(([, opts]) => opts?.method)).toEqual(['post', 'get']);
+  expect(request.mock.calls.map(([, opts]) => opts?.method).slice(0, 2)).toEqual(['post', 'get']);
   expect(applePay.completeAuthorization).toHaveBeenCalledExactlyOnceWith(true);
-  expect(state().payment.status).toBe('processing');
-  expect(saved.size).toBe(0);
+  expect(state().payment.status).toBe('pending');
+  expect(saved.size).toBe(1);
 
-  state().reset();
+  vi.clearAllTimers();
+  saved.clear();
+  const fresh = await loadStore();
   request.mockReset();
   vi.mocked(applePay.completeAuthorization).mockReset();
   request.mockResolvedValueOnce(json({ code: 6, message: 'already exists' }, 409)).mockResolvedValueOnce(missing());
-  await state().pay(wallet, fiat.amount);
+  await fresh().pay(wallet, fiat.amount);
   expect(request.mock.calls.map(([, opts]) => opts?.method)).toEqual(['post', 'get']);
   expect(applePay.completeAuthorization).toHaveBeenCalledExactlyOnceWith(false);
-  expect(state().payment).toEqual({ status: 'failed', reason: 'generic' });
+  expect(fresh().payment).toEqual({ status: 'failed', reason: 'generic' });
   expect(saved.size).toBe(0);
 });
 
@@ -281,7 +320,7 @@ it('waits for POST timeout and completes authorization exactly once even if poll
   await pending;
 
   expect(applePay.completeAuthorization).toHaveBeenCalledExactlyOnceWith(true);
-  expect(state().payment.status).toBe('unknown');
+  expect(state().payment.status).toBe('pending');
 
   request.mockImplementationOnce(async () => lookup(savedOrder().id, 'ORDER_STATUS_FAILED'));
   await vi.advanceTimersByTimeAsync(2_000);
@@ -298,7 +337,7 @@ it('keeps polling when INTERNAL lookup is 503 or POST returns a malformed 2xx', 
     .mockResolvedValueOnce(unavailable());
   await state().pay(wallet, fiat.amount);
   await vi.advanceTimersByTimeAsync(0);
-  expect(state().payment.status).toBe('unknown');
+  expect(state().payment.status).toBe('pending');
   expect(saved.size).toBe(1);
   expect(applePay.completeAuthorization).toHaveBeenCalledExactlyOnceWith(true);
 
@@ -312,7 +351,71 @@ it('keeps polling when INTERNAL lookup is 503 or POST returns a malformed 2xx', 
     .mockResolvedValueOnce(unavailable());
   await fresh().pay(wallet, fiat.amount);
   await vi.advanceTimersByTimeAsync(0);
-  expect(fresh().payment.status).toBe('unknown');
+  expect(fresh().payment.status).toBe('pending');
   expect(saved.size).toBe(1);
   expect(applePay.completeAuthorization).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+it.each([
+  ['completed', completed, { status: 'completed' }, 1],
+  ['declined', (id: string) => failed(id, 'ORDER_FAILURE_REASON_PAYMENT_REJECTED'), { status: 'failed', reason: 'declined' }, 0],
+  ['failed', (id: string) => failed(id, 'ORDER_FAILURE_REASON_UNSPECIFIED'), { status: 'failed', reason: 'generic' }, 0],
+] as const)('polls through PENDING and PROCESSING until the order is %s, then stops', async (_, terminal, expected, recorded) => {
+  vi.resetModules();
+  const restarted = await import('./applePayStore');
+  const state = restarted.useApplePayStore.getState;
+  const id = '00000000-0000-4000-8000-000000000006';
+  saved.set('production', JSON.stringify({ id, expireTime: new Date(Date.now() + 60_000).toISOString() }));
+  request
+    .mockResolvedValueOnce(lookup(id, 'ORDER_STATUS_PENDING'))
+    .mockResolvedValueOnce(lookup(id, 'ORDER_STATUS_PROCESSING'))
+    .mockResolvedValueOnce(terminal(id));
+
+  state().resume();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(state().payment).toEqual({ status: 'pending', placedAt: 0 });
+  expect(restarted.hasPendingApplePayOrder()).toBe(true);
+  await state().pay(wallet, fiat.amount);
+  expect(applePay.presentPayment).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(state().payment).toEqual(expected);
+  expect(saved.size).toBe(0);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(pendingTransactionsActions.addPendingTransaction).toHaveBeenCalledTimes(recorded);
+});
+
+it('records a completed purchase for the order wallet, even after the sheet reset it', async () => {
+  const state = await loadStore();
+  request
+    .mockImplementationOnce(async () => json({ id: savedOrder().id, status: 'ORDER_STATUS_PROCESSING' }))
+    .mockImplementationOnce(async () => lookup(savedOrder().id, 'ORDER_STATUS_PROCESSING'))
+    .mockImplementationOnce(async () => completed(savedOrder().id));
+  const transaction = { hash: txHash };
+  vi.mocked(buildCashPurchaseTransaction).mockReturnValueOnce(transaction as never);
+  await state().pay(wallet, fiat.amount);
+  const { id } = savedOrder();
+  state().reset();
+  await vi.advanceTimersByTimeAsync(2000);
+
+  expect(state().payment).toEqual({ status: 'completed' });
+  expect((await import('./applePayStore')).hasPendingApplePayOrder()).toBe(false);
+  expect(buildCashPurchaseTransaction).toHaveBeenCalledExactlyOnceWith({
+    order: expect.objectContaining({
+      id,
+      status: 'ORDER_STATUS_COMPLETED',
+      transactionHash: txHash,
+      cryptoAmount: { amount: '9.5', asset: 'CRYPTO_ASSET_USDC' },
+      network: 'NETWORK_BASE',
+      fiatAmount: fiat,
+    }),
+    walletAddress: wallet,
+  });
+  expect(pendingTransactionsActions.addPendingTransaction).toHaveBeenCalledExactlyOnceWith({
+    address: wallet,
+    pendingTransaction: transaction,
+  });
+  state().reset();
+  expect(state().payment).toEqual({ status: 'idle' });
 });

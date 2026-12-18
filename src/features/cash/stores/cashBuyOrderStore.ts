@@ -3,26 +3,13 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { analytics } from '@/analytics';
 import { toAnalyticsAmount } from '@/analytics/utils';
-import { requireAddress } from '@/features/address/core/requireAddress';
 import { logger, RainbowError } from '@/logger';
-import { pendingTransactionsActions } from '@/state/pendingTransactions';
 import { delay } from '@/utils/delay';
 
 import { CASH_BUY_DESTINATION_ASSET, ORDER_SUBMISSION_REPLAY_BASE_DELAY_MS } from '../constants';
 import { isCashAccessRefusedError } from '../services/cashAccessRefusal';
 import { isPasskeyCancellation } from '../services/cashPasskeyService';
-import {
-  createBuyOrder,
-  getOrderWithCachedAuth,
-  isDefinitiveRejection,
-  isNotFoundError,
-  isTerminalBuyOrder,
-  OrderFailureReason,
-  OrderStatus,
-  type BuyOrder,
-  type BuyOrderSpec,
-  type TerminalBuyOrder,
-} from '../services/rampClient';
+import { createBuyOrder, getOrderWithCachedAuth, isDefinitiveRejection, isNotFoundError, type BuyOrderSpec } from '../services/rampClient';
 import {
   getCreationClosedAt,
   getErrorServerTime,
@@ -30,7 +17,8 @@ import {
   ORDER_REQUEST_TTL_MS,
   ORDER_SERVER_CLOCK_MARGIN_MS,
 } from '../services/rampClock';
-import { buildCashPurchaseTransaction } from '../utils/buildCashPurchaseTransaction';
+import { isTerminalBuyOrder, OrderFailureReason, OrderStatus, type BuyOrder, type TerminalBuyOrder } from '../services/rampOrder';
+import { recordCashPurchase } from '../utils/recordCashPurchase';
 import { useCashAuthGateStore } from './cashAuthGateStore';
 import { useCashWalletStore } from './cashWalletStore';
 
@@ -110,28 +98,17 @@ export const useCashBuyOrderStore = createBaseStore<CashBuyOrderState>(
   (set, get) => {
     function applyTerminalOrder(order: TerminalBuyOrder): void {
       if (order.status === OrderStatus.Completed) {
-        const { completedTime, createdTime, cryptoAmount, fiatAmount } = order;
-        if (cryptoAmount && fiatAmount && createdTime !== undefined && completedTime !== undefined) {
+        const { completedTime, createdTime, cryptoAmount, fiatAmount, network } = order;
+        if (cryptoAmount && network && fiatAmount && createdTime !== undefined && completedTime !== undefined) {
           analytics.track(analytics.event.cashBuyOrderCompleted, {
             fiatAmount: toAnalyticsAmount(fiatAmount.amount),
             fiatCurrency: fiatAmount.currency,
             cryptoAmount: toAnalyticsAmount(cryptoAmount.amount),
-            network: cryptoAmount.asset.network,
+            network,
             timeToUsdcMs: completedTime - createdTime,
           });
         }
-        try {
-          const walletAddress = requireAddress(order.walletAddress, '[cashBuyOrderStore] ramp returned an invalid wallet address');
-          pendingTransactionsActions.addPendingTransaction({
-            address: walletAddress,
-            pendingTransaction: buildCashPurchaseTransaction({ order, walletAddress }),
-          });
-        } catch (error) {
-          logger.error(new RainbowError('[cashBuyOrderStore] failed to enqueue purchase transaction', error), {
-            orderId: order.id,
-            transactionHash: order.transactionHash,
-          });
-        }
+        recordCashPurchase(order, 'cashBuyOrderStore');
         set({ status: { step: 'success', order } });
       } else if (order.status === OrderStatus.Failed) {
         const errorCode: CashBuyErrorCode = order.failureReason === OrderFailureReason.PaymentRejected ? 'PAYMENT_REJECTED' : 'GENERIC';

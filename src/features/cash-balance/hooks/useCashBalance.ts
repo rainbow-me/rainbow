@@ -2,7 +2,7 @@ import { createDerivedStore } from '@storesjs/stores';
 
 import { getUniqueId } from '@/entities/assetId';
 import { CASH_USDC_BY_NETWORK } from '@/features/cash/constants';
-import { RampNetwork } from '@/features/cash/services/rampClient';
+import { RampNetwork } from '@/features/cash/services/rampOrder';
 import { convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
