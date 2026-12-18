@@ -7,11 +7,11 @@ import { Box, Text, TextIcon, useColorMode } from '@/design-system';
 import * as i18n from '@/languages';
 import { LIGHT_SEPARATOR_COLOR, SEPARATOR_COLOR, THICK_BORDER_WIDTH } from '@/styles/constants';
 
-import { useEvmSwapContext } from '../providers/evm-swap-provider';
+import { useSwapContext } from '../providers/swap-context';
 
 export function ReviewButton() {
   const { isDarkMode } = useColorMode();
-  const { AnimatedSwapStyles, SwapNavigation, confirmButtonProps, isFetching } = useEvmSwapContext();
+  const { AnimatedSwapStyles, SwapNavigation, confirmButtonProps, isFetching } = useSwapContext();
 
   const disabledWrapper = useAnimatedStyle(() => {
     const shouldDisable = isFetching.value || confirmButtonProps.value.disabled;

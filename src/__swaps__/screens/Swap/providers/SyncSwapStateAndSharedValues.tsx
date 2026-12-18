@@ -35,8 +35,7 @@ import { deepEqual } from '@/worklets/comparisons';
 import { type CrosschainQuote, type Quote, type QuoteError } from '@rainbow-me/swaps';
 
 import { useSwapEstimatedGasLimit } from '../hooks/useSwapEstimatedGasLimit';
-import { getSwapsNavigationParams } from '../navigateToSwaps';
-import { useEvmSwapContext } from './evm-swap-provider';
+import { useSwapContext } from './swap-context';
 import { SyncSwapRewardsEstimate } from './SyncSwapRewardsEstimate';
 
 const BUFFER_RATIO = 0.5;
@@ -59,7 +58,7 @@ const setInternalSyncedSwapStore = debounce((state: InternalSyncedSwapState) => 
 });
 
 const SyncQuoteSharedValuesToState = () => {
-  const { internalSelectedInputAsset: assetToSell, quote } = useEvmSwapContext();
+  const { evmInputAsset: assetToSell, quote } = useSwapContext();
 
   // Updates the state as a single block in response to quote changes to ensure the gas fee is cleanly updated once
   useAnimatedReaction(
@@ -152,13 +151,14 @@ function SyncGasStateToSharedValues() {
     SwapInputController: { updateMaxSwappableAmount },
     hasEnoughFundsForGas,
     internalSelectedInputAsset,
-  } = useEvmSwapContext();
+    evmInputAsset,
+  } = useSwapContext();
 
   const [initialInfo] = useState(() => {
-    const params = getSwapsNavigationParams();
+    const inputAsset = evmInputAsset.value;
     return {
-      assetToSell: params.inputAsset,
-      chainId: params.inputAsset?.chainId || useSwapsStore.getState().preferredNetwork || ChainId.mainnet,
+      assetToSell: inputAsset,
+      chainId: inputAsset?.chainId || useSwapsStore.getState().preferredNetwork || ChainId.mainnet,
     };
   });
 
@@ -304,6 +304,13 @@ function SyncGasStateToSharedValues() {
 }
 
 export function SyncSwapStateAndSharedValues(): ReactNode {
+  useEffect(
+    () => () => {
+      setInternalSyncedSwapStore.cancel();
+      useSyncedSwapQuoteStore.setState({ assetToSell: undefined, chainId: undefined, quote: null });
+    },
+    []
+  );
   return (
     <>
       <SyncQuoteSharedValuesToState />

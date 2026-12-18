@@ -1,9 +1,4 @@
-import {
-  type AddressOrEth,
-  type ExtendedAnimatedAssetWithColors,
-  type ParsedSearchAsset,
-  type SupportedAssetAddress,
-} from '@/__swaps__/types/assets';
+import { type AddressOrEth, type ParsedSearchAsset, type SelectedSwapAsset, type SupportedAssetAddress } from '@/__swaps__/types/assets';
 import { type SwapAssetType } from '@/__swaps__/types/swap';
 import { type CardType } from '@/components/cards/GenericCard';
 import { type LearnCategory } from '@/components/cards/utils/types';
@@ -737,8 +732,8 @@ export type EventProperties = {
   // swaps related events
   [event.swapsGasUpdatedPrice]: { gasPriceOption: string };
   [event.swapsSelectedAsset]: {
-    asset: ParsedSearchAsset | ExtendedAnimatedAssetWithColors | null;
-    otherAsset: ParsedSearchAsset | ExtendedAnimatedAssetWithColors | null;
+    asset: ParsedSearchAsset | SelectedSwapAsset | null;
+    otherAsset: ParsedSearchAsset | SelectedSwapAsset | null;
     type: SwapAssetType;
   };
 
@@ -748,7 +743,7 @@ export type EventProperties = {
   };
 
   [event.swapsChangedChainId]: {
-    inputAsset: ParsedSearchAsset | ExtendedAnimatedAssetWithColors | null;
+    inputAsset: ParsedSearchAsset | SelectedSwapAsset | null;
     type: 'input' | 'output';
     chainId: ChainId | undefined;
   };
@@ -764,8 +759,8 @@ export type EventProperties = {
   };
 
   [event.swapsReceivedQuote]: {
-    inputAsset: ParsedSearchAsset | ExtendedAnimatedAssetWithColors | null;
-    outputAsset: ParsedSearchAsset | ExtendedAnimatedAssetWithColors | null;
+    inputAsset: ParsedSearchAsset | SelectedSwapAsset | null;
+    outputAsset: ParsedSearchAsset | SelectedSwapAsset | null;
     quote: Quote | CrosschainQuote | QuoteError | null;
   };
 
