@@ -165,10 +165,15 @@ function SyncGasStateToSharedValues() {
   const { assetToSell = initialInfo.assetToSell, chainId = initialInfo.chainId, quote } = useSyncedSwapQuoteStore();
   const gasSettings = useSelectedGas(chainId);
 
-  const nativeCurrencyUniqueId = useBackendNetworksStore(state => getUniqueId(state.getChainsNativeAsset()[chainId]?.address, chainId));
+  const nativeCurrencyUniqueId = useBackendNetworksStore(state => {
+    const nativeAddress = state.getChainsNativeAsset()[chainId]?.address;
+    return nativeAddress ? getUniqueId(nativeAddress, chainId) : undefined;
+  });
 
   const isLoadingNativeNetworkAsset = useUserAssetsStore(state => state.getStatus('isInitialLoad'));
-  const userNativeNetworkAsset = useUserAssetsStore(state => state.getLegacyUserAsset(nativeCurrencyUniqueId));
+  const userNativeNetworkAsset = useUserAssetsStore(state =>
+    nativeCurrencyUniqueId ? state.getLegacyUserAsset(nativeCurrencyUniqueId) : null
+  );
 
   const estimatedGasLimit = useSwapEstimatedGasLimit({ chainId, assetToSell, quote });
 
