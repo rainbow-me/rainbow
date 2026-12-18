@@ -9,6 +9,7 @@ import type { ETH_ADDRESS } from '@/references/constants';
 import { type ResponseByTheme } from '@/theme/types';
 
 export type AddressOrEth = Address | typeof ETH_ADDRESS;
+export type SupportedAssetAddress = AddressOrEth | SolanaAddress;
 
 export interface ExtendedAnimatedAssetWithColors extends ParsedSearchAsset {
   // colors

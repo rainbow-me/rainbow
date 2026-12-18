@@ -148,7 +148,7 @@ export function useConsolidatedTransactions(
   { address, currency }: Pick<ConsolidatedTransactionsArgs, 'address' | 'currency'>,
   config: InfiniteQueryConfig<ConsolidatedTransactionsResult, Error, ConsolidatedTransactionsResult> = {}
 ) {
-  const chainIds = backendNetworksActions.getSupportedMainnetChainIds();
+  const chainIds = backendNetworksActions.getTransactionsSupportedChainIds();
 
   return useInfiniteQuery(
     consolidatedTransactionsQueryKey({

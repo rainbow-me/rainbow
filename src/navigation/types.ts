@@ -23,6 +23,7 @@ import { type REGISTRATION_MODES } from '@/features/ens/utils/helpers';
 import { type GasTrend } from '@/features/gas/utils/meteorology';
 import { type LEDGER_ERROR_CODES } from '@/features/hardware-wallet/utils/ledger';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type HlTrade, type PerpMarket, type PerpsPosition, type TriggerOrderSource, type TriggerOrderType } from '@/features/perps/types';
 import { type PolymarketPosition } from '@/features/polymarket/types';
 import { type PolymarketEvent, type PolymarketMarket, type PolymarketMarketEvent } from '@/features/polymarket/types/polymarket-event';
@@ -503,14 +504,14 @@ type ParamsByRoute = {
     position: RainbowPosition;
   };
   [Routes.NETWORK_SELECTOR]: {
-    selected: SharedValue<ChainId> | SharedValue<ChainId | undefined> | ChainId | undefined;
-    setSelected: (chainId: ChainId | undefined) => void;
+    selected: SharedValue<SupportedChainId> | SharedValue<SupportedChainId | undefined> | SupportedChainId | undefined;
+    setSelected: (chainId: SupportedChainId | undefined) => void;
     onClose?: VoidFunction;
     fillPinnedSection?: boolean;
     canSelect?: boolean;
     canEdit?: boolean;
     canSelectAllNetworks?: boolean;
-    allowedNetworks?: ChainId[];
+    allowedNetworks?: SupportedChainId[];
     goBackOnSelect?: boolean;
     title?: string;
     actionButton?: {

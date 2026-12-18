@@ -4,6 +4,11 @@ import type { Address } from 'viem';
 import * as chain from 'viem/chains';
 
 import type { AddressOrEth } from '@/__swaps__/types/assets';
+import { type SolanaAddress } from '@/features/solana/core/address';
+import { type SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+
+import { type SupportedBackendNetwork } from './supportedBackendNetwork';
+import { type SupportedChainId } from './supportedChainId';
 
 const ANVIL_CHAIN_ID = 1337;
 const ANVIL_OP_CHAIN_ID = 1338;
@@ -111,7 +116,7 @@ export enum ChainName {
   zoraSepolia = 'zora-sepolia',
 }
 
-export const chainAnvil: chain.Chain = {
+export const chainAnvil: SupportedBackendNetwork<ChainId> = {
   id: ANVIL_CHAIN_ID,
   name: 'Anvil',
   nativeCurrency: {
@@ -126,7 +131,7 @@ export const chainAnvil: chain.Chain = {
   testnet: true,
 };
 
-export const chainAnvilOptimism: chain.Chain = {
+export const chainAnvilOptimism: SupportedBackendNetwork<ChainId> = {
   id: ANVIL_OP_CHAIN_ID,
   name: 'Anvil OP',
   nativeCurrency: {
@@ -176,7 +181,7 @@ export interface BackendNetworkServices {
     enabled: boolean;
     bulk: boolean;
   };
-  launcher: {
+  launcher?: {
     v1: {
       enabled: boolean;
       contractAddress: Address;
@@ -184,7 +189,7 @@ export interface BackendNetworkServices {
   };
 }
 
-export interface BackendNetwork {
+export interface BackendNetwork<C extends SupportedChainId = ChainId> {
   id: string;
   name: string;
   label: string;
@@ -204,25 +209,17 @@ export interface BackendNetwork {
     transactionURL: string;
     tokenURL: string;
   };
-  defaultRPC: {
-    enabledDevices: string[];
-    url: string;
-  };
-  gasUnits: {
-    basic: {
-      approval: string;
-      swap: string;
-      swapPermit: string;
-      eoaTransfer: string;
-      tokenTransfer: string;
-    };
-    wrapped: {
-      wrap: string;
-      unwrap: string;
-    };
-  };
+  defaultRPC: C extends typeof SOLANA_CHAIN_ID
+    ? { enabledDevices: string[]; url: string } | undefined
+    : { enabledDevices: string[]; url: string };
+  gasUnits: C extends typeof SOLANA_CHAIN_ID
+    ? undefined
+    : {
+        basic: { approval: string; swap: string; swapPermit: string; eoaTransfer: string; tokenTransfer: string };
+        wrapped: { wrap: string; unwrap: string };
+      };
   nativeAsset: {
-    address: AddressOrEth;
+    address: C extends typeof SOLANA_CHAIN_ID ? SolanaAddress : AddressOrEth;
     name: string;
     symbol: string;
     decimals: number;
@@ -234,7 +231,7 @@ export interface BackendNetwork {
     };
   };
   nativeWrappedAsset: {
-    address: Address;
+    address: C extends typeof SOLANA_CHAIN_ID ? SolanaAddress : Address;
     name: string;
     symbol: string;
     decimals: number;
