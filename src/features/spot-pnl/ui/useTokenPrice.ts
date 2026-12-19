@@ -2,7 +2,7 @@ import { useLiveTokenValue } from '@/components/live-token-text/useLiveTokenValu
 import { getUniqueId } from '@/entities/assetId';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import type { ChainId } from '@/features/network/types/backendNetworks';
-import useAccountAsset from '@/hooks/useAccountAsset';
+import { useWalletAsset } from '@/hooks/useWalletAsset';
 import { useExternalToken } from '@/resources/assets/externalAssetsQuery';
 
 /** The token's live native price, until a quote arrives the selected wallet's or the fetched token's price; `''` without either. */
@@ -16,7 +16,7 @@ export function useTokenPrice({
   tokenAddress: string;
 }): string {
   const uniqueId = getUniqueId(tokenAddress, chainId);
-  const accountAsset = useAccountAsset(uniqueId, nativeCurrency);
+  const accountAsset = useWalletAsset(uniqueId, nativeCurrency);
   const { data: externalToken } = useExternalToken({ address: tokenAddress, chainId, currency: nativeCurrency });
   return useLiveTokenValue({
     tokenId: uniqueId,
