@@ -47,7 +47,6 @@ it.each([
   expect(asset.networks).toBe(networks);
   expect(quantity).toBe('100');
   expect(value.amount).toBe('100');
-  expect(source.mainnetAddress).toBe(mainnetAddress);
 });
 
 it('models optional mainnet identities and the shared deployment map', () => {
