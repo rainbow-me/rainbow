@@ -1,5 +1,6 @@
 import { type Address } from 'viem';
 
+import { type AssetNetworks } from '@/entities/assetNetworks';
 import type { ParsedAddressAsset } from '@/entities/tokens';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 
@@ -67,20 +68,29 @@ export type FormattedAmount = {
   display: string;
 };
 
+// Claimable assets are enriched by the backend with their deployment mappings.
+interface AddysClaimableAsset extends Omit<AddysAsset, 'networks'> {
+  networks: AssetNetworks;
+}
+
+interface ParsedClaimableAsset extends ParsedAddressAsset<ChainId> {
+  networks: AssetNetworks;
+}
+
 interface AddysBaseClaimable {
   name: string;
   unique_id: string;
   type: ClaimableType;
   network: ChainId;
   dapp: DApp;
-  assets: ClaimableAsset<AddysAsset, string>[];
+  assets: ClaimableAsset<AddysClaimableAsset, string>[];
   total_usd_value: number;
   total_value: string;
 
   /**
    * @deprecated - use assets instead
    */
-  asset: AddysAsset;
+  asset: AddysClaimableAsset;
 
   /**
    * @deprecated - use assets[number].amount instead
@@ -139,11 +149,11 @@ export interface ConsolidatedClaimablesResponse {
 }
 
 export interface BaseClaimable {
-  assets: ClaimableAsset<ParsedAddressAsset, FormattedAmount>[];
+  assets: ClaimableAsset<ParsedClaimableAsset, FormattedAmount>[];
   /**
    * @deprecated - use assets[number].asset instead
    */
-  asset: ParsedAddressAsset;
+  asset: ParsedClaimableAsset;
   chainId: ChainId;
   dapp?: DApp;
   name: string;
