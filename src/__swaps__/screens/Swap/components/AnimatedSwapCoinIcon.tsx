@@ -1,4 +1,4 @@
-import React, { memo, useMemo } from 'react';
+import React, { memo } from 'react';
 import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import Animated, { useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -7,8 +7,6 @@ import { getColorValueForThemeWorklet } from '@/__swaps__/utils/swaps';
 import { AnimatedFasterImage } from '@/components/AnimatedComponents/AnimatedFasterImage';
 import { DEFAULT_FASTER_IMAGE_CONFIG } from '@/components/images/ImgixImage';
 import { Box, globalColors, useColorMode } from '@/design-system';
-import { getSizedImageUrl } from '@/handlers/imgix';
-import { useSharedValueState } from '@/hooks/reanimated/useSharedValueState';
 import { borders } from '@/styles';
 import { useTheme } from '@/theme/ThemeContext';
 import { PIXEL_RATIO } from '@/utils/deviceUtils';
@@ -20,12 +18,12 @@ import { SwapCoinIconTextFallback } from './SwapCoinIconTextFallback';
 
 export const AnimatedSwapCoinIcon = memo(function AnimatedSwapCoinIcon({
   assetType,
-  size = 32,
+  size = 36,
   chainSize = size / 2,
   showBadge = true,
 }: {
   assetType: 'input' | 'output';
-  size?: number;
+  size?: 16 | 36;
   chainSize?: number;
   showBadge?: boolean;
 }) {
@@ -37,24 +35,21 @@ export const AnimatedSwapCoinIcon = memo(function AnimatedSwapCoinIcon({
   const didErrorForUniqueId = useSharedValue<string | undefined>(undefined);
 
   // Shield animated props from unnecessary updates to avoid flicker
-  const coinIconUrl = useDerivedValue(() => asset.value?.icon_url || '');
-  const iconUrl = useSharedValueState(coinIconUrl);
-  const proxiedIconUrl = useMemo(() => getSizedImageUrl(iconUrl, size) ?? '', [iconUrl, size]);
+  const coinIconUrl = useDerivedValue(() => asset.value?.swapIconUrls?.[size] || '');
 
   const animatedIconSource = useAnimatedProps(() => {
     return {
       source: {
         ...DEFAULT_FASTER_IMAGE_CONFIG,
         borderRadius: Platform.OS === 'android' ? (size / 2) * PIXEL_RATIO : undefined,
-        // Selection can change on the UI thread before JS prepares its proxied URL.
-        url: coinIconUrl.value === iconUrl ? proxiedIconUrl : '',
+        url: coinIconUrl.value,
       },
     };
   });
 
   const visibility = useDerivedValue(() => {
     const showEmptyState = !asset.value?.uniqueId;
-    const showFallback = !showEmptyState && (didErrorForUniqueId.value === asset.value?.uniqueId || !asset.value?.icon_url);
+    const showFallback = !showEmptyState && (didErrorForUniqueId.value === asset.value?.uniqueId || !coinIconUrl.value);
     const showCoinIcon = !showFallback && !showEmptyState;
 
     return { showCoinIcon, showEmptyState, showFallback };

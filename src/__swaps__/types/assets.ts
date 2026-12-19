@@ -200,7 +200,7 @@ export type AssetMetadata = {
 export type SolanaAssetId = `${SolanaAddress}_${typeof SOLANA_CHAIN_ID}`;
 export type UniqueId = `${Address}_${ChainId}` | SolanaAssetId;
 
-export type SelectedSwapAsset =
+export type SelectedSwapAsset = (
   | ExtendedAnimatedAssetWithColors
   | (SolanaSearchAsset &
       Pick<
@@ -215,7 +215,8 @@ export type SelectedSwapAsset =
         | 'textColor'
         | 'tintedBackgroundColor'
         | 'highContrastColor'
-      >);
+      >)
+) & { swapIconUrls?: Record<16 | 36, string> };
 
 export function isEvmSwapAsset(asset: SelectedSwapAsset): asset is ExtendedAnimatedAssetWithColors {
   'worklet';
