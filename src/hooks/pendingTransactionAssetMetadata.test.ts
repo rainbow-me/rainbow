@@ -22,6 +22,10 @@ vi.mock('@/features/cash/utils/mockCashTransactionByHash', () => ({ getMockCashT
 vi.mock('@/resources/platform/client', () => ({ getPlatformClient: () => ({ get: mocks.get }) }));
 vi.mock('@/components/rainbow-toast/useRainbowToastsStore', () => ({ rainbowToastsActions: { handleTransaction: mocks.toast } }));
 vi.mock('@/state/assetUpdates/assetUpdates', () => ({ useAssetUpdatesStore: { getState: () => ({ addWatchedTransactions: vi.fn() }) } }));
+vi.mock('@/features/solana/data/solanaBalancesStore', () => ({
+  useSolanaBalancesAddress: { getState: () => undefined },
+  useSolanaBalancesStore: { getState: () => ({ fetch: vi.fn() }) },
+}));
 vi.mock('@/state/assets/userAssetsStoreManager', () => ({
   userAssetsStoreManager: (selector: (state: { currency: string }) => unknown) => selector({ currency: 'USD' }),
 }));
