@@ -1,15 +1,15 @@
 # PR 7: Solana metadata and expanded asset sheets
 
-Base: PR 6, [#7975](https://github.com/rainbow-me/rainbow/pull/7975), `jin/solana-review-6-wallet-switcher` at `4b0fa25c1d660d9aa94d8b277bf86a8963b807e3`.
+Base: PR 6, [#7975](https://github.com/rainbow-me/rainbow/pull/7975), `jin/solana-review-6-wallet-switcher`.
 
 Tapping a Solana holding now opens the existing expanded asset sheet. It reads the same metadata GraphQL queries as EVM and displays names, icons, prices, line/candlestick charts, held balance, market fields, description, and social links when available. Existing editing taps still select rows.
 
 ## Reading order
 
-1. `FastBalanceCoinRow.tsx` → `features/solana/ui/solanaSheetAsset.ts`: preserve the case-sensitive mint and adapt the canonical holding. The balance parser now retains backend decimals and unit price alongside the existing quantity/value.
+1. `FastBalanceCoinRow.tsx` → `ExpandedAssetSheetContext.tsx`: preserve the case-sensitive mint and read the canonical holding through `useWalletAsset`. The balance parser now retains backend decimals and unit price alongside the existing quantity/value.
 2. `ExpandedAssetSheetContext.tsx`: subscribe to the viewed Solana holding, retain native SOL identity, and merge external metadata without delaying the first render. Account/currency changes read the matching holding snapshot; there is no additional persisted asset store.
 3. `useAdditionalAssetData.ts`, `useChartInfo.ts`, and the chart price selectors: retain matching cached data during refresh/failure, avoid carrying data between Solana currency selections, and replace data on successful empty responses.
-4. `SheetContent.tsx`, `ExpandedAssetSheet.tsx`, `BalanceSection.tsx`, and `AssetContextMenu.tsx`: reuse sections and pin/hide behavior. SPL mint copy and Solscan links retain casing. The existing EVM send/swap footer, claims, wallet history, and P&L are not mounted for Solana. Wallet P&L requests cannot send an EVM account address for a Solana token. Rainbow token-page sharing remains unavailable because those web pages do not support Solana.
+4. `SheetContent.tsx`, `ExpandedAssetSheet.tsx`, `BalanceSection.tsx`, and `AssetContextMenu.tsx`: reuse sections and pin/hide behavior. SPL mint copy and Solscan links retain casing. The shared Buy/Sell footer opens the existing swap flow with the viewed token as output/input. Solana funds count toward the existing Buy ETH fallback, and content reserves the same footer space as EVM. Send, claims, wallet history, and P&L remain excluded for Solana. Wallet P&L requests cannot send an EVM account address for a Solana token. Rainbow token-page sharing remains unavailable because those web pages do not support Solana.
 
 ## Price behavior
 
@@ -19,7 +19,7 @@ Solana price labels use the existing metadata polling (30 seconds) and the curre
 
 Read-only production probes on December 1, 2026 used the exact mobile `externalToken`, `tokenMetadata`, `priceChart`, and `marketStats` queries for native SOL, Solana USDC, BONK, and EVM ETH in USD/EUR. All resolved. The three Solana assets returned descriptions/links, converted prices, and 400-point day charts. The platform candle endpoint returned candles for all three, with case-sensitive mints preserved.
 
-Solana market fields currently return zero and market-stat summaries are empty. [metadata #632](https://github.com/rainbow-me/metadata/pull/632) was still open at verification; it replaces the old market-data lookup with `GetMarketData`. Existing sheet sections consume those fields when deployed. Nullable launchpad lookups returned errors alongside usable token data for both EVM and Solana; the existing requester preserves that partial data.
+At the December 1 probe, Solana market fields returned zero and market-stat summaries were empty. [metadata #632](https://github.com/rainbow-me/metadata/pull/632) was still open at verification; it replaces the old market-data lookup with `GetMarketData`. Existing sheet sections consume those fields when deployed. Nullable launchpad lookups returned errors alongside usable token data for both EVM and Solana; the existing requester preserves that partial data.
 
 ## Verification
 
@@ -28,3 +28,18 @@ Automated tests cover normal/editing row taps and EVM parity, immediate sheet di
 No simulator screenshots, native gestures, device signing, or funded transactions were verified for this layer. Keep the PR draft until native sheet checks pass.
 
 Manual check: with Solana enabled and cached SOL/SPL holdings, open each row, switch chart modes/timeframes and currency, inspect metadata, copy an SPL mint, open Solscan, and pin/hide/unhide. Repeat an EVM row to verify its actions remain present.
+
+## Buy/Sell and remaining parity differences — December 19
+
+The shared footer renders for both networks. Owned SOL/SPL tokens get Buy and Sell; an unowned token gets Buy when funds are available. The existing remote swap flag, supported-network check and testnet behavior are retained. The existing swap button preserves the selected mint and side; the shared swap provider resolves its current holding. Send remains hidden for Solana.
+
+Other differences in the current sheet:
+
+- Wallet History and Claim sections are explicitly excluded. History still reads the EVM account address; the Solana network contract disables its transactions/interactions services.
+- The balance P&L pill and selected-wallet P&L requests are explicitly excluded for Solana. An unowned Solana token has no balance section; EVM can still show its P&L pill there.
+- Rainbow token-page Share is excluded. Pin/hide, SPL mint copy and Solscan remain shared actions; native assets omit mint copy/explorer actions on both networks.
+- Price and market-cap refresh differ: Solana uses currency-scoped metadata/candles, not the legacy live-token stream. Its balance preserves the backend valuation instead of EVM live repricing/liquidity capping.
+
+Chart modes, token classification/details, descriptions/social links, market-stat sections and Top Holders have no additional sheet-level Solana exclusion. Their visibility still depends on feature flags and returned data. Top Holders' ENS name enrichment is EVM-specific and catches unsupported-address failures; live Solana holder data and downstream holder-detail behavior were not verified in this change. Bridge is commented out for both networks.
+
+The rendered-sheet regression covers SOL, wrapped SOL, a case-sensitive SPL mint, Buy/Sell destination parameters, EVM Send preservation, footer spacing, a Solana-only wallet, disappearance/return of its funds and existing trading gates. It does not sign or submit transactions.
