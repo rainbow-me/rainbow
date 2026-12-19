@@ -10,7 +10,7 @@ import { getCrosschainQuote, getQuote, type CrosschainQuote, type Quote } from '
 import { analyticsTrackQuoteFailed } from './analyticsTrackQuoteFailed';
 import { useSwapInputState, type SwapQuoteAdapter } from './useSwapInputState';
 
-const evmQuoteAdapter: SwapQuoteAdapter<ExtendedAnimatedAssetWithColors, Quote | CrosschainQuote> = {
+export const evmQuoteAdapter: SwapQuoteAdapter<ExtendedAnimatedAssetWithColors, Quote | CrosschainQuote> = {
   async request({ inputAsset, outputAsset, inputAmount, outputAmount, lastTypedInput }) {
     const currentAddress = getAccountAddress();
     const { slippage, source } = swapsStore.getState();
@@ -57,7 +57,12 @@ const evmQuoteAdapter: SwapQuoteAdapter<ExtendedAnimatedAssetWithColors, Quote |
   onReceived: (quote, inputAsset, outputAsset) => analytics.track(analytics.event.swapsReceivedQuote, { inputAsset, outputAsset, quote }),
   onError: (data, context) => {
     'worklet';
-    if (!data || 'error' in data) analyticsTrackQuoteFailed(data, context);
+    if (!data || 'error' in data)
+      analyticsTrackQuoteFailed(data, {
+        ...context,
+        inputAmount: context.inputAmount === undefined ? undefined : Number(context.inputAmount),
+        outputAmount: context.outputAmount === undefined ? undefined : Number(context.outputAmount),
+      });
   },
 };
 

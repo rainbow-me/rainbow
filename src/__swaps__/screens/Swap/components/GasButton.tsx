@@ -23,7 +23,7 @@ import { swapsStore } from '@/state/swaps/swapsStore';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { type ResponseByTheme } from '@/theme/types';
 
-import { useEvmSwapContext } from '../providers/evm-swap-provider';
+import { useSwapContext } from '../providers/swap-context';
 import { EstimatedSwapGasFee, EstimatedSwapGasFeeSlot } from './EstimatedSwapGasFee';
 import { UnmountOnAnimatedReaction } from './UnmountOnAnimatedReaction';
 
@@ -31,7 +31,7 @@ const { SWAP_GAS_ICONS } = gasUtils;
 const GAS_BUTTON_HIT_SLOP = 16;
 
 function UnmountWhenGasButtonIsNotInScreen({ placeholder, children }: PropsWithChildren<{ placeholder: ReactNode }>) {
-  const { configProgress } = useEvmSwapContext();
+  const { configProgress } = useSwapContext();
   return (
     <UnmountOnAnimatedReaction
       isMountedWorklet={() => {
@@ -153,7 +153,7 @@ const GasMenu = ({
   disabled?: boolean;
   anchorAndroidMenuToRight?: boolean;
 }) => {
-  const { SwapNavigation } = useEvmSwapContext();
+  const { SwapNavigation } = useSwapContext();
 
   const preferredNetwork = swapsStore(s => s.preferredNetwork);
   const chainId = swapsStore(s => s.inputAsset?.chainId || preferredNetwork || ChainId.mainnet);
@@ -226,7 +226,7 @@ const GasMenu = ({
 
 export function ReviewGasButton() {
   const { isDarkMode } = useColorMode();
-  const { SwapNavigation, internalSelectedOutputAsset } = useEvmSwapContext();
+  const { SwapNavigation, internalSelectedOutputAsset } = useSwapContext();
 
   const borderColor = useForegroundColor('separatorSecondary');
 

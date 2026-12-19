@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { useAnimatedReaction, useDerivedValue, useSharedValue, type DerivedValue, type SharedValue } from 'react-native-reanimated';
 
 import { highPriceImpactThreshold, severePriceImpactThreshold } from '@/__swaps__/screens/Swap/constants';
-import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
+import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type InputValues } from '@/__swaps__/types/swap';
 import { getCrossChainTimeEstimateWorklet, getQuoteServiceTimeWorklet } from '@/__swaps__/utils/swaps';
 import { useForegroundColor } from '@/design-system';
@@ -34,10 +34,10 @@ export interface SwapWarning {
 }
 
 type UsePriceImpactWarningProps = {
-  inputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
+  inputAsset: SharedValue<SelectedSwapAsset | null>;
   inputNativePrice: DerivedValue<number>;
   inputValues: SharedValue<InputValues>;
-  outputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
+  outputAsset: SharedValue<SelectedSwapAsset | null>;
   outputNativePrice: DerivedValue<number>;
   quote: SharedValue<Quote | CrosschainQuote | QuoteError | null>;
   isFetching: SharedValue<boolean>;
@@ -69,7 +69,7 @@ const I18N_WARNINGS = {
 };
 
 function quoteContainsAsset(
-  asset: SharedValue<ExtendedAnimatedAssetWithColors | null>,
+  asset: SharedValue<SelectedSwapAsset | null>,
   quote: SharedValue<Quote | CrosschainQuote | QuoteError | null>,
   type: 'input' | 'output'
 ): boolean {
@@ -94,8 +94,8 @@ function isValidQuote({
   outputAsset,
   quote,
 }: {
-  inputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
-  outputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
+  inputAsset: SharedValue<SelectedSwapAsset | null>;
+  outputAsset: SharedValue<SelectedSwapAsset | null>;
   quote: SharedValue<Quote | CrosschainQuote | QuoteError | null>;
 }): boolean {
   'worklet';

@@ -1,11 +1,13 @@
 import { createBaseStore, type StorageValue } from '@storesjs/stores';
 
 import { INITIAL_SLIDER_POSITION } from '@/__swaps__/screens/Swap/constants';
-import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
+import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
+import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { type RecentSwap } from '@/__swaps__/types/swap';
 import { clamp, getDefaultSlippage } from '@/__swaps__/utils/swaps';
 import { getRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type EstimateRewardResult } from '@/features/rnbw-rewards/utils/estimateReward';
 import { time } from '@/framework/core/utils/time';
 import { logger, RainbowError } from '@/logger';
@@ -13,8 +15,8 @@ import { type CrosschainQuote, type Quote, type QuoteError, type Source } from '
 
 export interface SwapsState {
   // assets
-  inputAsset: ExtendedAnimatedAssetWithColors | null;
-  outputAsset: ExtendedAnimatedAssetWithColors | null;
+  inputAsset: SelectedSwapAsset | null;
+  outputAsset: SelectedSwapAsset | null;
 
   // core swaps state
   isSwapsOpen: boolean;
@@ -23,7 +25,7 @@ export interface SwapsState {
   setPercentageToSell: (percentageToSell: number) => void; // Accepts values from 0 to 1
   quote: Quote | CrosschainQuote | QuoteError | null;
   rewardsEstimate: EstimateRewardResult | null;
-  selectedOutputChainId: ChainId;
+  selectedOutputChainId: SupportedChainId;
 
   // settings
   slippage: string;
@@ -32,10 +34,10 @@ export interface SwapsState {
   setSource: (source: Source | 'auto') => void;
 
   // recent swaps
-  addRecentSwap: (asset: ExtendedAnimatedAssetWithColors) => void;
-  getRecentSwapsByChain: (chainId?: ChainId) => RecentSwap[];
-  latestSwapAt: Map<ChainId, number>;
-  recentSwaps: Map<ChainId, RecentSwap[]>;
+  addRecentSwap: (asset: SwapTokenListAsset) => void;
+  getRecentSwapsByChain: (chainId?: SupportedChainId) => RecentSwap[];
+  latestSwapAt: Map<SupportedChainId, number>;
+  recentSwaps: Map<SupportedChainId, RecentSwap[]>;
 
   // degen mode
   degenMode: boolean;
@@ -52,8 +54,8 @@ type SwapsStateToPersist = Pick<
 >;
 
 type PersistedSwapsState = Omit<SwapsStateToPersist, 'latestSwapAt' | 'recentSwaps'> & {
-  latestSwapAt: Array<[ChainId, number]>;
-  recentSwaps: Array<[ChainId, RecentSwap[]]>;
+  latestSwapAt: Array<[SupportedChainId, number]>;
+  recentSwaps: Array<[SupportedChainId, RecentSwap[]]>;
 };
 
 function serialize({ state, version }: StorageValue<SwapsStateToPersist>): string {
@@ -86,7 +88,7 @@ function deserialize<SerializedState>(serializedState: SerializedState): Storage
 
   const { state, version } = parsedState;
 
-  let recentSwaps = new Map<ChainId, RecentSwap[]>();
+  let recentSwaps = new Map<SupportedChainId, RecentSwap[]>();
   try {
     if (state.recentSwaps) {
       recentSwaps = new Map(state.recentSwaps);
@@ -95,7 +97,7 @@ function deserialize<SerializedState>(serializedState: SerializedState): Storage
     logger.error(new RainbowError(`[swapsStore]: Failed to convert recentSwaps from swaps storage`), { error });
   }
 
-  let latestSwapAt: Map<ChainId, number> = new Map();
+  let latestSwapAt: Map<SupportedChainId, number> = new Map();
   try {
     if (state.latestSwapAt) {
       latestSwapAt = new Map(state.latestSwapAt);
@@ -142,7 +144,7 @@ export const swapsStore = createBaseStore<SwapsState, SwapsStateToPersist>(
 
     latestSwapAt: new Map(),
     recentSwaps: new Map(),
-    getRecentSwapsByChain: (chainId?: ChainId) => get().recentSwaps.get(chainId ?? get().selectedOutputChainId) || [],
+    getRecentSwapsByChain: (chainId = get().selectedOutputChainId) => get().recentSwaps.get(chainId) || [],
 
     addRecentSwap(asset) {
       const { recentSwaps, latestSwapAt } = get();

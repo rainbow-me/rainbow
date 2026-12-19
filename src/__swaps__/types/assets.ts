@@ -1,12 +1,12 @@
 import type { Address } from 'viem';
 
-import { type SearchAsset } from '@/__swaps__/types/search';
+import { type SearchAsset, type SolanaSearchAsset } from '@/__swaps__/types/search';
 import { type AssetNetworks } from '@/entities/assetNetworks';
 import { type RainbowToken, type UnderlyingStock } from '@/entities/tokens';
 import { type ChainId, type ChainName } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type SolanaAddress } from '@/features/solana/core/address';
-import { type SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { type TokenColors } from '@/graphql/__generated__/metadata';
 import type { ETH_ADDRESS } from '@/references/constants';
 import { type ResponseByTheme } from '@/theme/types';
@@ -199,3 +199,26 @@ export type AssetMetadata = {
 
 export type SolanaAssetId = `${SolanaAddress}_${typeof SOLANA_CHAIN_ID}`;
 export type UniqueId = `${Address}_${ChainId}` | SolanaAssetId;
+
+export type SelectedSwapAsset = (
+  | ExtendedAnimatedAssetWithColors
+  | (SolanaSearchAsset &
+      Pick<
+        ExtendedAnimatedAssetWithColors,
+        | 'balance'
+        | 'maxSwappableAmount'
+        | 'nativePrice'
+        | 'price'
+        | 'color'
+        | 'shadowColor'
+        | 'mixedShadowColor'
+        | 'textColor'
+        | 'tintedBackgroundColor'
+        | 'highContrastColor'
+      >)
+) & { swapIconUrls?: Record<16 | 36, string> };
+
+export function isEvmSwapAsset(asset: SelectedSwapAsset): asset is ExtendedAnimatedAssetWithColors {
+  'worklet';
+  return asset.chainId !== SOLANA_CHAIN_ID;
+}
