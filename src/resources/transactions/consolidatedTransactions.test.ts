@@ -62,7 +62,7 @@ beforeEach(() => {
   queryClient.clear();
   mocks.persisted = undefined;
   mocks.chainIds = [1];
-  mocks.get.mockImplementation(() => new Promise(() => undefined));
+  mocks.get.mockImplementation(() => new Promise(vi.fn()));
   vi.mocked(parseTransaction).mockImplementation(tx => tx as unknown as ReturnType<typeof parseTransaction>);
 });
 
