@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { type RainbowTransaction } from '@/entities/transactions';
+import { shouldPreserveLocalAssetData, type RainbowTransaction } from '@/entities/transactions';
 import { useConsolidatedTransactions } from '@/resources/transactions/consolidatedTransactions';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { usePendingTransactionsStore } from '@/state/pendingTransactions';
@@ -31,7 +31,10 @@ export default function useAccountTransactions() {
     // V2 source hashes may be indexed without the Solana leg; preserve the complete local swap.
     const indexedTransactions = backendTransactions.filter(
       tx =>
-        !transactionOverlaysMostRecentFirst.some(overlay => overlay.relayV2 && tx.hash === overlay.hash && tx.chainId === overlay.chainId)
+        !transactionOverlaysMostRecentFirst.some(
+          overlay =>
+            tx.hash === overlay.hash && tx.chainId === overlay.chainId && (overlay.relayV2 || shouldPreserveLocalAssetData(overlay, tx))
+        )
     );
     return transactionOverlaysMostRecentFirst
       .filter(overlayTx => !indexedTransactions.some(tx => tx.hash === overlayTx.hash && tx.chainId === overlayTx.chainId))
