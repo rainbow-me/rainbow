@@ -111,7 +111,7 @@ export default async function handleDeeplink({ url, initialRoute, handleRequestU
           networkLabel = 'zksync-era';
         }
         const chainId = getEvmChainIdByName(networkLabel);
-        const uniqueId = chainId ? getUniqueId(address, chainId) : undefined;
+        const uniqueId = address && chainId ? getUniqueId(address, chainId) : undefined;
 
         if (address && chainId && uniqueId) {
           const currency = store.getState().settings.nativeCurrency;
