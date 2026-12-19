@@ -11,8 +11,11 @@ import { globalColors, type ColorMode } from '@/design-system/color/palettes';
 import type { ParsedAddressAsset } from '@/entities/tokens';
 import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { useSolanaWalletBalance } from '@/features/solana/data/solanaWalletBalanceStore';
 import { SendActionButton } from '@/features/transfer/components/SendActionButton';
 import { isTestnetChain } from '@/handlers/web3';
+import { greaterThan } from '@/helpers/utilities';
 import * as i18n from '@/languages';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
 
@@ -35,11 +38,12 @@ export function SheetFooter() {
   const isTestnet = isTestnetChain({ chainId: asset.chainId });
 
   const chainsWithBalance = useUserAssetsStore(state => state.getChainsWithBalance());
-  const hasSwappableAssets = chainsWithBalance.length > 0;
+  const hasSolanaBalance = useSolanaWalletBalance(balance => greaterThan(balance ?? '0', 0));
+  const hasSwappableAssets = chainsWithBalance.length > 0 || hasSolanaBalance;
 
   // Owning the asset splits the single swap button into a buy/sell pair
   const isBuySellPairVisible = swapEnabled && isOwnedAsset && !isTestnet;
-  const isSendButtonVisible = isOwnedAsset && asset.transferable;
+  const isSendButtonVisible = isOwnedAsset && asset.transferable && asset.chainId !== SOLANA_CHAIN_ID;
   const isBuyEthButtonVisible = !hasSwappableAssets && f2c_enabled;
   const isBuyAssetButtonVisible = !isOwnedAsset && swapEnabled && !isBuyEthButtonVisible;
 

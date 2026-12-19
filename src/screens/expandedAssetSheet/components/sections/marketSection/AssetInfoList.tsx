@@ -152,7 +152,7 @@ export function AssetInfoList() {
     };
   });
 
-  const tokenId = `${asset.address}_${asset.chainId}`;
+  const tokenId = asset.uniqueId;
 
   const liveTokenMarketCap = useLiveTokenValue({
     tokenId,

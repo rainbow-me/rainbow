@@ -31,6 +31,7 @@ export function BalanceSection() {
   const chartType = useChartType();
 
   const balanceAmount = asset?.balance?.amount ?? '0';
+  const parsedBalanceDisplay = asset?.native?.balance?.display ?? '';
   const tokenId = asset?.uniqueId;
 
   const liveTokenPrice = useLiveTokenSharedValue({
@@ -64,6 +65,9 @@ export function BalanceSection() {
   );
 
   const tokenBalanceData = useDerivedValue(() => {
+    // Without a live cap feed, preserve the backend valuation instead of repricing the holding.
+    if (!tokenId) return { displayValue: parsedBalanceDisplay, isCapped: false, uncappedValue: parsedBalanceDisplay };
+
     const priceToUse =
       chartType === ChartType.Candlestick ? (currentCandlestickPrice.value?.price ?? liveTokenPrice.value) : liveTokenPrice.value;
 

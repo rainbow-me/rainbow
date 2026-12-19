@@ -3,7 +3,9 @@ import React, { memo } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AccentColorProvider, Box, ColorModeProvider, useColorMode } from '@/design-system';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 
+import { useExpandedAssetSheetContext } from '../context/ExpandedAssetSheetContext';
 import {
   AboutPlacement,
   AboutSection,
@@ -21,6 +23,8 @@ import { SHEET_FOOTER_HEIGHT } from './SheetFooter';
 
 export const SheetContent = memo(function SheetContent({ accentColor }: { accentColor: string }) {
   const { colorMode } = useColorMode();
+  const { basicAsset } = useExpandedAssetSheetContext();
+  const isSolana = basicAsset.chainId === SOLANA_CHAIN_ID;
   const safeAreaInsets = useSafeAreaInsets();
 
   return (
@@ -40,7 +44,7 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
             </Box>
             <Box gap={28}>
               <BalanceSection />
-              <ClaimSection />
+              {!isSolana && <ClaimSection />}
               <TokenDetailsSection />
               <AboutSection placement={AboutPlacement.AFTER_CLAIM} />
               <MarketStatsSection />
@@ -49,7 +53,7 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
               {/* {isOwnedAsset && (
               <CollapsibleSection content={<BridgeSection />} icon="􁾫" id={SectionId.BRIDGE} primaryText="Bridge" secondaryText={'to'} />
             )} */}
-              <HistorySection />
+              {!isSolana && <HistorySection />}
               <AboutSection placement={AboutPlacement.AFTER_HISTORY} />
               <DetailsSection />
             </Box>

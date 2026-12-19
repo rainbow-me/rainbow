@@ -82,7 +82,8 @@ describe('balances v2 boundary', () => {
     );
     expect(data.balances[0]).toMatchObject({
       symbol: 'SOL',
-      native: { balance: { amount: '1.2699333673753511952' } },
+      decimals: 9,
+      native: { balance: { amount: '1.2699333673753511952' }, price: { amount: 73.7896106781 } },
       relativeChange24h: 2.2169296146002506,
     });
     expect(data.balances[1]).toMatchObject({

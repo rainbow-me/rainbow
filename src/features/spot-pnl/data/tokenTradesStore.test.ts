@@ -1,3 +1,4 @@
+import { type createBaseStore } from '@storesjs/stores';
 import { type Address } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +7,9 @@ import { useChartsStore } from '@/features/charts/stores/chartsStore';
 import type { Token } from '@/features/charts/types';
 import { SPOT_PNL } from '@/features/config/constants/experimental';
 import { useExperimentalConfigStore } from '@/features/config/stores/experimentalConfigStore';
+import { type SolanaBalance } from '@/features/solana/core/balances';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { useSolanaBalancesAddress, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { logger } from '@/logger';
 import { externalTokenQueryFunction } from '@/resources/assets/externalAssetsQuery';
 import { setExternalTokenType } from '@/resources/assets/testing/mockExternalTokenTypes';
@@ -25,6 +29,28 @@ vi.mock('@/state/assets/userAssets', async () => {
   const { createBaseStore } = await import('@storesjs/stores');
   return { useUserAssetsStore: createBaseStore(() => ({ userAssets: new Map<string, ParsedSearchAsset>() })) };
 });
+
+vi.mock('@/features/solana/data/solanaBalancesStore', async () => {
+  const { createBaseStore } = await import('@storesjs/stores');
+  return {
+    useSolanaBalancesAddress: createBaseStore<string | null>(() => null),
+    useSolanaWalletBalances: createBaseStore(() => ({ data: { balances: new Map<string, SolanaBalance>() } })),
+    selectSolanaBalance: (state: { data: { balances: Map<string, SolanaBalance> } }, id: string) => state.data.balances.get(id),
+  };
+});
+const solanaAddress = useSolanaBalancesAddress as unknown as ReturnType<typeof createBaseStore<string | null>>;
+const solanaBalances = useSolanaWalletBalances as unknown as ReturnType<
+  typeof createBaseStore<{ data: { balances: Map<string, SolanaBalance> } }>
+>;
+const SOLANA_MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
+async function setSolanaBalance(amount?: string) {
+  solanaBalances.setState({
+    data: {
+      balances: new Map(amount === undefined ? [] : [[`${SOLANA_MINT}_${SOLANA_CHAIN_ID}`, { balance: { amount } } as SolanaBalance]]),
+    },
+  });
+  await settle();
+}
 
 const PARAMS: TokenTradesParams = { walletAddress: '0xwallet', codexTokenId: '0xtoken:8453', heldBalance: '10' };
 const subscriptions: (() => void)[] = [];
@@ -95,6 +121,8 @@ describe('useTokenTradesStore', () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Unexpected request'));
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     useExperimentalConfigStore.getState().setFlag(SPOT_PNL, true);
+    solanaAddress.setState(null);
+    await setSolanaBalance();
     await switchWallet('0xwallet');
   });
 
@@ -125,6 +153,74 @@ describe('useTokenTradesStore', () => {
       tokenId: '0xviewed:8453',
       limit: 1,
     });
+  });
+
+  it('does not request Solana trades using the EVM wallet address', async () => {
+    await viewToken({ address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', chainId: Number(SOLANA_CHAIN_ID) });
+    subscribe();
+    await settle();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(useTokenTradesStore.getState().getData()).toBeNull();
+  });
+
+  it('loads Solana P&L with the paired address and refetches only when the viewed holding changes', async () => {
+    solanaAddress.setState('SolanaOwnerA');
+    await setSolanaBalance('10');
+    await viewToken({ address: SOLANA_MINT, chainId: SOLANA_CHAIN_ID });
+    const trades = { purchasedTokenBalance: '10', tokenAcquisitionCostUsd: '100' };
+    vi.mocked(fetch).mockImplementation(async () => jsonResponse(tradesResponse(trades)));
+    subscribe();
+    await vi.waitFor(() => expect(useTokenTradesStore.getState().getData()).toEqual(trades));
+    expect(JSON.parse(String(vi.mocked(fetch).mock.lastCall?.[1]?.body)).variables).toEqual({
+      wallets: ['SolanaOwnerA'],
+      tokenId: `${SOLANA_MINT}:${SOLANA_CHAIN_ID}`,
+      limit: 1,
+    });
+    const before = vi.mocked(fetch).mock.calls.length;
+    solanaBalances.setState(state => ({
+      data: { balances: new Map([...state.data.balances, ['unrelated', { balance: { amount: '99' } } as SolanaBalance]]) },
+    }));
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(before);
+    await setSolanaBalance('20');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(before + 1));
+    await setSolanaBalance();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(before + 2));
+  });
+
+  it('isolates Solana accounts, restores cached selections, and clears data without a paired account', async () => {
+    solanaAddress.setState('SolanaOwnerB');
+    await viewToken({ address: SOLANA_MINT, chainId: SOLANA_CHAIN_ID });
+    const first = { purchasedTokenBalance: '10', tokenAcquisitionCostUsd: '100' };
+    respondWithAcquisition(first);
+    subscribe();
+    await vi.waitFor(() => expect(useTokenTradesStore.getState().getData()).toEqual(first));
+    vi.mocked(fetch).mockImplementation(hangUntilAborted);
+    solanaAddress.setState('solanaOwnerB');
+    await settle();
+    expect(useTokenTradesStore.getState().getData()).toBeNull();
+    expect(JSON.parse(String(vi.mocked(fetch).mock.lastCall?.[1]?.body)).variables.wallets).toEqual(['solanaOwnerB']);
+    solanaAddress.setState('SolanaOwnerB');
+    await vi.waitFor(() => expect(useTokenTradesStore.getState().getData()).toEqual(first));
+    const calls = vi.mocked(fetch).mock.calls.length;
+    solanaAddress.setState(null);
+    await settle();
+    expect(useTokenTradesStore.getState().getData()).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(calls);
+  });
+
+  it('keeps matching Solana data on failed refresh and replaces it on a successful empty refresh', async () => {
+    solanaAddress.setState('SolanaOwnerC');
+    await viewToken({ address: SOLANA_MINT, chainId: SOLANA_CHAIN_ID });
+    const trades = { purchasedTokenBalance: '5', tokenAcquisitionCostUsd: '20' };
+    respondWithAcquisition(trades);
+    await viewAcquisition(trades);
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
+    await expect(useTokenTradesStore.getState().fetch(undefined, { force: true, throwOnError: true })).rejects.toThrow('offline');
+    expect(useTokenTradesStore.getState().getData()).toEqual(trades);
+    respondWith({ data: { filterTokenWallets: { results: [] } } });
+    await useTokenTradesStore.getState().fetch(undefined, { force: true });
+    expect(useTokenTradesStore.getState().getData()).toBeNull();
   });
 
   it('does not request Codex for a stablecoin', async () => {
