@@ -55,6 +55,7 @@ import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesS
 import { getSwapAssetColors } from '@/features/solana/ui/getSwapAssetColors';
 import { useSolanaSwapExecution, type SdkSwapQuote } from '@/features/solana/ui/useSolanaSwapExecution';
 import { divWorklet, equalWorklet, lessThanOrEqualToWorklet, mulWorklet, truncateToDecimals } from '@/framework/core/safeMath';
+import { getSizedImageUrl } from '@/handlers/imgix';
 import { type useAnimatedInterval } from '@/hooks/reanimated/useAnimatedInterval';
 import * as i18n from '@/languages';
 import { type RapSwapActionParameters } from '@/raps/references';
@@ -169,14 +170,32 @@ const getInitialSliderXPosition = ({
   return SLIDER_WIDTH * percentageToSell;
 };
 
+function withSwapIconUrls(asset: SelectedSwapAsset | null): SelectedSwapAsset | null {
+  if (!asset) return null;
+  return {
+    ...asset,
+    swapIconUrls: {
+      16: getSizedImageUrl(asset.icon_url, 16) ?? '',
+      36: getSizedImageUrl(asset.icon_url, 36) ?? '',
+    },
+  };
+}
+
 const SLIPPAGE_CONFIG = getRemoteConfig().default_slippage_bips_chainId;
 
 export function useSwapController() {
-  const [{ currentCurrency, initialValues, nativeChainAssets }] = useState(() => ({
-    currentCurrency: userAssetsStoreManager.getState().currency,
-    initialValues: getSwapsNavigationParams(),
-    nativeChainAssets: useBackendNetworksStore.getState().getChainsNativeAsset(),
-  }));
+  const [{ currentCurrency, initialValues, nativeChainAssets }] = useState(() => {
+    const initialValues = getSwapsNavigationParams();
+    return {
+      currentCurrency: userAssetsStoreManager.getState().currency,
+      initialValues: {
+        ...initialValues,
+        inputAsset: withSwapIconUrls(initialValues.inputAsset),
+        outputAsset: withSwapIconUrls(initialValues.outputAsset),
+      },
+      nativeChainAssets: useBackendNetworksStore.getState().getChainsNativeAsset(),
+    };
+  });
 
   const inputSearchRef = useAnimatedRef<TextInput>();
   const outputSearchRef = useAnimatedRef<TextInput>();
@@ -665,11 +684,11 @@ export function useSwapController() {
   const setAsset = useCallback<SwapContextValue['setAsset']>(
     ({ asset, didWalletChange = false, insertUserAssetBalance = false, percentageToSell, type }, oppositeAsset) => {
       if (isSwapping.value) return;
-      const extendedAsset = extendSelectedAsset(asset, insertUserAssetBalance || didWalletChange);
+      const extendedAsset = withSwapIconUrls(extendSelectedAsset(asset, insertUserAssetBalance || didWalletChange));
       invalidateSdkQuote();
       const isSettingInputAsset = type === SwapAssetType.inputAsset;
       const isSettingBothAssets = oppositeAsset !== undefined;
-      const extendedOppositeAsset = oppositeAsset === undefined ? undefined : extendSelectedAsset(oppositeAsset, true);
+      const extendedOppositeAsset = oppositeAsset === undefined ? undefined : withSwapIconUrls(extendSelectedAsset(oppositeAsset, true));
 
       const inputAssetToSet = isSettingInputAsset ? extendedAsset : extendedOppositeAsset;
 
