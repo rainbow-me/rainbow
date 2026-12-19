@@ -55,9 +55,6 @@ export const queryClient = new QueryClient({
   },
 });
 
-// Retain Activity through inactivity and hydration; persisted snapshots still expire via maxAge.
-queryClient.setQueryDefaults([{}, 'consolidatedTransactions'], { cacheTime: Infinity });
-
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   dehydrateOptions: {
     shouldDehydrateQuery: query => Boolean(query.cacheTime !== 0 && (query.queryKey[2] as { persisterVersion?: number })?.persisterVersion),
