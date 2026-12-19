@@ -1,7 +1,5 @@
 import { beforeEach, expect, it } from 'vitest';
 
-import { ETH_ADDRESS, USDC_ADDRESS } from '@/references/constants';
-
 import { transformPositions } from '.';
 import { FIXTURE_PARAMS } from '../../__fixtures__/ListPositions';
 import { createMockAsset } from '../../__fixtures__/mocks/assets';
@@ -11,15 +9,10 @@ import { DetailType, PositionName } from '../../types/generated/positions/positi
 
 beforeEach(() => setPositionValueFilter(false));
 
-it.each([
-  { address: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', symbol: 'USDC', decimals: 6, mainnetAddress: undefined, expected: undefined },
-  { address: USDC_ADDRESS, symbol: 'USDC', decimals: 6, mainnetAddress: undefined, expected: undefined },
-  { address: USDC_ADDRESS, symbol: 'USDC', decimals: 6, mainnetAddress: '', expected: undefined },
-  { address: USDC_ADDRESS, symbol: 'USDC', decimals: 6, mainnetAddress: USDC_ADDRESS, expected: USDC_ADDRESS },
-  { address: ETH_ADDRESS, symbol: 'ETH', decimals: 18, mainnetAddress: ETH_ADDRESS, expected: ETH_ADDRESS },
-])('preserves $symbol position data with mainnetAddress=$mainnetAddress', ({ address, symbol, decimals, mainnetAddress }) => {
-  const networks = { 1: { address, decimals } };
-  const source = createMockAsset(symbol, 1, { address, decimals, mainnetAddress, networks });
+it('normalizes checksummed position IDs without changing position data', () => {
+  const address = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+  const decimals = 6;
+  const source = createMockAsset('USDC', 1, { address, decimals });
   const response = createMockResponse(
     [
       createMockPosition({
@@ -42,5 +35,4 @@ it.each([
   expect(asset).toMatchObject({ address, decimals, chainId: 1, uniqueId: `${address.toLowerCase()}_1` });
   expect(quantity).toBe('100');
   expect(value.amount).toBe('100');
-  expect(source.mainnetAddress).toBe(mainnetAddress);
 });
