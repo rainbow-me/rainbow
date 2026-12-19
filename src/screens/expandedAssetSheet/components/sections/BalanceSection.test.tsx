@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   cap: '',
   balanceDisplay: '$1.00',
   currency: 'USD',
+  owned: true,
 }));
 vi.mock('react', () => {
   const hooks = { useMemo: (fn: () => unknown) => fn(), useCallback: (fn: unknown) => fn, useRef: (current: unknown) => ({ current }) };
@@ -46,15 +47,17 @@ vi.mock('../shared/Separator', () => ({ SheetSeparator: 'Separator' }));
 vi.mock('../../context/ExpandedAssetSheetContext', () => ({
   useExpandedAssetSheetContext: () => ({
     accentColors: {},
-    accountAsset: {
-      uniqueId: `token_${state.chainId}`,
-      chainId: state.chainId,
-      symbol: 'TOKEN',
-      balance: { amount: '2', display: '2 TOKEN' },
-      native: { balance: { amount: '1', display: state.balanceDisplay }, price: { amount: state.unitPrice } },
-    },
-    basicAsset: { chainId: state.chainId, price: { value: Number(state.unitPrice) } },
-    isOwnedAsset: true,
+    accountAsset: state.owned
+      ? {
+          uniqueId: `token_${state.chainId}`,
+          chainId: state.chainId,
+          symbol: 'TOKEN',
+          balance: { amount: '2', display: '2 TOKEN' },
+          native: { balance: { amount: '1', display: state.balanceDisplay }, price: { amount: state.unitPrice } },
+        }
+      : undefined,
+    basicAsset: { address: 'token', uniqueId: `token_${state.chainId}`, chainId: state.chainId, price: { value: Number(state.unitPrice) } },
+    isOwnedAsset: state.owned,
   }),
 }));
 
@@ -81,19 +84,12 @@ beforeEach(() =>
     cap: '',
     balanceDisplay: '$1.00',
     currency: 'USD',
+    owned: true,
   })
 );
 
-it.each([ChartType.Line, ChartType.Candlestick])('preserves the backend holding valuation without a live cap feed (%s)', chartType => {
-  state.chartType = chartType;
-  expect(displayed()).toEqual({ value: '$1.00', capVisible: false });
-  state.balanceDisplay = '€0.90';
-  state.currency = 'EUR';
-  expect(displayed()).toEqual({ value: '€0.90', capVisible: false });
-});
-
-it('keeps EVM live/candlestick repricing and liquidity capping when the selected asset changes', () => {
-  state.chainId = 1;
+it.each([1, SOLANA_CHAIN_ID])('uses live/candlestick repricing and liquidity capping on chain %s', chainId => {
+  state.chainId = chainId;
   expect(displayed()).toEqual({ value: '$200.00', capVisible: false });
   state.unitPrice = '120';
   expect(displayed()).toEqual({ value: '$240.00', capVisible: false });
@@ -101,6 +97,19 @@ it('keeps EVM live/candlestick repricing and liquidity capping when the selected
   expect(displayed()).toEqual({ value: '$1,000.00', capVisible: false });
   state.cap = '1';
   expect(displayed()).toEqual({ value: '$1.00', capVisible: true });
-  state.chainId = SOLANA_CHAIN_ID;
-  expect(displayed()).toEqual({ value: '$1.00', capVisible: false });
+});
+
+it.each([1, SOLANA_CHAIN_ID])('renders the shared P&L entry point for held and sold-out tokens on chain %s', chainId => {
+  state.chainId = chainId;
+  expect(elements(BalanceSection()).some(el => el.type === 'SpotPnlPill')).toBe(true);
+  state.owned = false;
+  expect(elements(BalanceSection()).some(el => el.type === 'SpotPnlPill')).toBe(true);
+});
+
+it('inherits EVM currency-switch behavior until a matching live quote arrives', () => {
+  expect(displayed()).toEqual({ value: '$200.00', capVisible: false });
+  state.currency = 'EUR';
+  expect(displayed()).toEqual({ value: '€200.00', capVisible: false });
+  state.unitPrice = '90';
+  expect(displayed()).toEqual({ value: '€180.00', capVisible: false });
 });

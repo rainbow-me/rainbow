@@ -7,6 +7,7 @@ import { SPOT_PNL } from '@/features/config/constants/experimental';
 import { useExperimentalConfigStore } from '@/features/config/stores/experimentalConfigStore';
 import { useRemoteConfigStore } from '@/features/config/stores/remoteConfig';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { selectSolanaBalance, useSolanaBalancesAddress, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
 import { time } from '@/framework/core/utils/time';
 import { logger, RainbowError } from '@/logger';
 import { postCodex } from '@/resources/platform/codex';
@@ -69,13 +70,22 @@ export const useSpotPnlTokenId = createDerivedStore(
 const useViewedTokenBalance = createDerivedStore(
   $ => {
     const token = $(useChartsStore, state => state.token);
-    const userAssets = $(useUserAssetsStore, state => state.userAssets);
-
     if (!token || isHyperliquidToken(token)) return null;
-    return userAssets.get(getUniqueId(token.address, token.chainId))?.balance.amount ?? null;
+    const uniqueId = getUniqueId(token.address, token.chainId);
+    return token.chainId === SOLANA_CHAIN_ID
+      ? $(useSolanaWalletBalances, state => selectSolanaBalance(state, uniqueId)?.balance.amount ?? null)
+      : $(useUserAssetsStore, state => state.userAssets.get(uniqueId)?.balance.amount ?? null);
   },
-  { lockDependencies: true }
+  { lockDependencies: false }
 );
+
+/** The selected account's address on the viewed token's network. */
+export const useViewedTokenWalletAddress = createDerivedStore($ => {
+  const token = $(useChartsStore, state => state.token);
+  return token && !isHyperliquidToken(token) && token.chainId === SOLANA_CHAIN_ID
+    ? $(useSolanaBalancesAddress)
+    : $(useWalletsStore, state => state.accountAddress);
+});
 
 /** Codex's swap trades for a wallet and a token. */
 export function createTokenTradesStore(config: Pick<QueryStoreConfig<WalletTokenTrades | null, TokenTradesParams>, 'enabled' | 'params'>) {
@@ -92,8 +102,8 @@ export const useTokenTradesStore = createTokenTradesStore({
   // Gated on the flags alone: an ineligible token leaves `codexTokenId` null, which fetches nothing
   enabled: $ => $(useSpotPnlEnabledStore),
   params: {
-    walletAddress: $ => $(useWalletsStore).accountAddress,
-    codexTokenId: $ => $(usePnlEligibleToken, token => (token?.chainId === SOLANA_CHAIN_ID ? null : (token?.codexTokenId ?? null))),
+    walletAddress: $ => $(useViewedTokenWalletAddress),
+    codexTokenId: $ => $(usePnlEligibleToken, token => token?.codexTokenId ?? null),
     heldBalance: $ => $(useViewedTokenBalance),
   },
 });
