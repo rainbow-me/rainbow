@@ -6,7 +6,7 @@ import { type useAnimatedSwapStyles } from '@/__swaps__/screens/Swap/hooks/useAn
 import { type useSwapNavigation } from '@/__swaps__/screens/Swap/hooks/useSwapNavigation';
 import { type useSwapNumberPad } from '@/__swaps__/screens/Swap/hooks/useSwapNumberPad';
 import { type useSwapTextStyles } from '@/__swaps__/screens/Swap/hooks/useSwapTextStyles';
-import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
+import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { type InputKeys, type InputMethods, type InputValues } from '@/__swaps__/types/swap';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
@@ -16,10 +16,11 @@ import { type useAnimatedInterval } from '@/hooks/reanimated/useAnimatedInterval
 type ReadableSharedValue<T> = Readonly<Pick<SharedValue<T>, 'value'>>;
 
 export type SwapDisplayAsset = { uniqueId: string; chainId: SupportedChainId } & Pick<
-  ExtendedAnimatedAssetWithColors,
+  SelectedSwapAsset,
   | 'symbol'
   | 'decimals'
   | 'icon_url'
+  | 'swapIconUrls'
   | 'balance'
   | 'maxSwappableAmount'
   | 'nativePrice'

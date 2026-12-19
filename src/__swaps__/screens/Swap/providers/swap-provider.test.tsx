@@ -5,6 +5,7 @@ import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest';
 
 import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
+import { SwapAssetType } from '@/__swaps__/types/swap';
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { toRouteAsset } from '@/features/solana/core/swap';
 import { type AssetBalance } from '@/resources/assets/assetBalance';
@@ -271,6 +272,10 @@ vi.mock('@/resources/assets/assetBalance', () => ({
   getAssetBalance: (asset: { uniqueId: string }) => mocks.holdings[asset.uniqueId],
   useAssetBalance: (asset: { uniqueId: string } | null) => (asset ? mocks.holdings[asset.uniqueId] : undefined),
 }));
+vi.mock('@/handlers/imgix', () => ({
+  getSizedImageUrl: (url: string | undefined, size: number) =>
+    url ? `https://rainbow.imgix.net/${encodeURIComponent(url)}?w=${size}` : undefined,
+}));
 vi.mock('@/__swaps__/utils/assets', () => ({
   parseSearchAsset: ({ searchAsset }: { searchAsset: SwapTokenListAsset }) => selected(searchAsset),
 }));
@@ -444,6 +449,65 @@ beforeEach(() => {
 afterEach(() => {
   hooks.slots.forEach(s => s.cleanup?.());
   vi.useRealTimers();
+});
+
+const EVM_ICON = 'https://rainbowme-res.cloudinary.com/image/upload/eth.png';
+const SOLANA_ICON = 'https://asset-images.defined.fi/sol.png';
+function expectedIcons(url: string) {
+  return {
+    16: `https://rainbow.imgix.net/${encodeURIComponent(url)}?w=16`,
+    36: `https://rainbow.imgix.net/${encodeURIComponent(url)}?w=36`,
+  };
+}
+
+it('prepares initial EVM and Solana icon URLs before publishing selected shared values', () => {
+  selection.inputAsset = { ...TEST_SWAP_ASSETS['base-eth'], icon_url: EVM_ICON };
+  selection.outputAsset = { ...TEST_SWAP_ASSETS.sol, icon_url: SOLANA_ICON };
+  mount();
+  expect(current.internalSelectedInputAsset.value).toMatchObject({ icon_url: EVM_ICON, swapIconUrls: expectedIcons(EVM_ICON) });
+  expect(current.internalSelectedOutputAsset.value).toMatchObject({ icon_url: SOLANA_ICON, swapIconUrls: expectedIcons(SOLANA_ICON) });
+});
+
+it('prepares selected tokens and their opposite asset together, including clearing and reselecting', () => {
+  selection.inputAsset = null;
+  selection.outputAsset = null;
+  mount();
+  expect(current.internalSelectedOutputAsset.value).toBeNull();
+  const solana = { ...TEST_SWAP_ASSETS.sol, icon_url: SOLANA_ICON };
+  const evm = selected({ ...TEST_SWAP_ASSETS['base-eth'], icon_url: EVM_ICON });
+  current.setAsset({ asset: selected(solana), type: SwapAssetType.outputAsset }, evm);
+  expect(current.internalSelectedInputAsset.value).toMatchObject({ swapIconUrls: expectedIcons(EVM_ICON) });
+  expect(current.internalSelectedOutputAsset.value).toMatchObject({ swapIconUrls: expectedIcons(SOLANA_ICON) });
+  current.setAsset({ asset: null, type: SwapAssetType.outputAsset });
+  expect(current.internalSelectedOutputAsset.value).toBeNull();
+  current.selectListAsset(solana, true);
+  expect(current.internalSelectedOutputAsset.value).toMatchObject({ swapIconUrls: expectedIcons(SOLANA_ICON) });
+});
+
+it('retains prepared icons when flipping assets and refreshing balances', () => {
+  selection.inputAsset = { ...TEST_SWAP_ASSETS['base-eth'], icon_url: EVM_ICON };
+  selection.outputAsset = { ...TEST_SWAP_ASSETS.sol, icon_url: SOLANA_ICON };
+  mount();
+  current.handleFlipAssets();
+  render();
+  expect(current.internalSelectedInputAsset.value).toMatchObject({ swapIconUrls: expectedIcons(SOLANA_ICON) });
+  expect(current.internalSelectedOutputAsset.value).toMatchObject({ swapIconUrls: expectedIcons(EVM_ICON) });
+  mocks.holdings[TEST_SWAP_ASSETS.sol.uniqueId] = { symbol: 'SOL', balance: { amount: '20', display: '20 SOL' }, nativePrice: 100 };
+  render();
+  expect(current.internalSelectedInputAsset.value).toMatchObject({ balance: { amount: '20' }, swapIconUrls: expectedIcons(SOLANA_ICON) });
+});
+
+it('rebuilds icon URLs during a wallet selection refresh and supports a missing icon', () => {
+  selection.inputAsset = { ...TEST_SWAP_ASSETS['base-eth'], icon_url: EVM_ICON };
+  mount();
+  current.setAsset({
+    asset: selected({ ...TEST_SWAP_ASSETS['base-eth'], icon_url: 'https://example.com/updated.png' }),
+    type: SwapAssetType.inputAsset,
+    didWalletChange: true,
+  });
+  expect(current.internalSelectedInputAsset.value).toMatchObject({ swapIconUrls: expectedIcons('https://example.com/updated.png') });
+  current.selectListAsset({ ...TEST_SWAP_ASSETS.bonk, icon_url: undefined }, true);
+  expect(current.internalSelectedOutputAsset.value).toMatchObject({ swapIconUrls: { 16: '', 36: '' } });
 });
 
 it('uses one controller and the existing selection store across EVM → SDK → EVM transitions', async () => {

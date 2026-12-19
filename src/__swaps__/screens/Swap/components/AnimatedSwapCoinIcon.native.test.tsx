@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { AnimatedSwapCoinIcon } from './AnimatedSwapCoinIcon';
 
-type Asset = { uniqueId: string; icon_url?: string; shadowColor: { light: string } };
+type Asset = { uniqueId: string; icon_url?: string; swapIconUrls: Record<16 | 36, string>; shadowColor: { light: string } };
 type ImageProps = { animatedProps: { source: { url: string } }; onError: () => void; onSuccess: () => void };
 const state = vi.hoisted(() => ({
   input: { value: null as Asset | null },
@@ -97,26 +97,20 @@ register('RCTView', () => ({ uiViewClassName: 'RCTView', validAttributes: {} }))
 const evm = asset('eth_1', 'https://rainbowme-res.cloudinary.com/image/upload/eth.png');
 const solana = asset('solana-usdc', 'https://asset-images.defined.fi/usdc.png');
 function asset(uniqueId: string, icon_url?: string): Asset {
-  return { uniqueId, icon_url, shadowColor: { light: '#000' } };
+  return {
+    uniqueId,
+    icon_url,
+    swapIconUrls: { 16: state.proxy(icon_url ?? '', 16) ?? '', 36: state.proxy(icon_url ?? '', 36) ?? '' },
+    shadowColor: { light: '#000' },
+  };
 }
-function render(assetType: 'input' | 'output' = 'output', size = 36) {
+function render(assetType: 'input' | 'output' = 'output', size: 16 | 36 = 36) {
   act(() => renderer.render(<AnimatedSwapCoinIcon assetType={assetType} size={size} />, 136, undefined, undefined));
 }
 function image(): ImageProps {
   const props = state.image.mock.lastCall?.[0];
   if (!props) throw new Error('Image was not rendered');
   return props;
-}
-function flushSelection() {
-  act(() => {
-    for (const reaction of state.reactions) reaction();
-  });
-  for (let attempts = 0; state.jsQueue.length && attempts < 10; attempts++) {
-    act(() => {
-      for (const callback of state.jsQueue.splice(0)) callback();
-    });
-  }
-  expect(state.jsQueue).toHaveLength(0);
 }
 function expectProxy(original: string, size = 36) {
   const url = new URL(image().animatedProps.source.url);
@@ -134,40 +128,35 @@ beforeEach(() => {
 });
 afterEach(() => act(() => renderer.unmountComponentAtNode(136)));
 
-it.each(['input', 'output'] as const)('proxies the selected %s icon on JS at the rendered size', side => {
+it.each(['input', 'output'] as const)('reads the prepared selected %s icon at the rendered size', side => {
   render(side);
   expectProxy(side === 'input' ? (evm.icon_url ?? '') : (solana.icon_url ?? ''));
   render(side, 16);
   expectProxy(side === 'input' ? (evm.icon_url ?? '') : (solana.icon_url ?? ''), 16);
+  expect(state.proxy).not.toHaveBeenCalled();
 });
 
 it('updates a mounted icon across selection changes, clearing and returning to a previous token', () => {
   render();
   expectProxy(solana.icon_url ?? '');
   state.output.value = evm;
-  // The UI selection changes before the JS bridge prepares its URL.
-  expect(image().animatedProps.source.url).toBe('');
-  flushSelection();
+  // No JS queue is flushed and React does not rerender after selection changes.
   expectProxy(evm.icon_url ?? '');
   state.output.value = null;
   expect(image().animatedProps.source.url).toBe('');
-  flushSelection();
-  expect(image().animatedProps.source.url).toBe('');
   state.output.value = solana;
-  flushSelection();
   expectProxy(solana.icon_url ?? '');
+  expect(state.jsQueue).toHaveLength(0);
+  expect(state.image).toHaveBeenCalledTimes(1);
 });
 
 it('tracks URL changes for the same token without recomputing for unrelated asset updates', () => {
   render();
   const calls = state.proxy.mock.calls.length;
   state.output.value = { ...solana, shadowColor: { light: '#fff' } };
-  flushSelection();
   expect(state.proxy).toHaveBeenCalledTimes(calls);
-  state.output.value = { ...solana, icon_url: 'https://example.com/new-usdc.png' };
-  flushSelection();
+  state.output.value = asset(solana.uniqueId, 'https://example.com/new-usdc.png');
   expectProxy('https://example.com/new-usdc.png');
   state.output.value = asset('missing-icon');
-  flushSelection();
   expect(image().animatedProps.source.url).toBe('');
 });
