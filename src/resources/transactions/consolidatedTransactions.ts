@@ -101,7 +101,6 @@ export async function consolidatedTransactionsQueryFunction({
     logger.error(new RainbowError('[consolidatedTransactions]: Error fetching from Goldsky', e), {
       message: e,
     });
-    throw e;
   }
 
   let finalTransactions: RainbowTransaction[] = [...transactionsFromGoldsky];
