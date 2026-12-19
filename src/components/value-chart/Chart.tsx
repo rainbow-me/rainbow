@@ -83,13 +83,7 @@ export const Chart = memo(function Chart({ asset, backgroundColor, accentColors,
     [selectedTimespan]
   );
 
-  // Solana uses currency-keyed metadata while legacy live quotes retain values across currency changes.
-  const tokenId =
-    asset?.chainId === SOLANA_CHAIN_ID
-      ? undefined
-      : hyperliquidSymbol === undefined
-        ? asset.uniqueId
-        : getHyperliquidTokenId(hyperliquidSymbol);
+  const tokenId = hyperliquidSymbol === undefined ? asset.uniqueId : getHyperliquidTokenId(hyperliquidSymbol);
 
   const liveTokenPercentageChange = useLiveTokenSharedValue({
     tokenId,
