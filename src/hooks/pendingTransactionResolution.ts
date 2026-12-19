@@ -3,6 +3,7 @@ import {
   isAwaitingRelayTransactionHash,
   isPendingTransaction,
   isValidTransactionStatus,
+  shouldPreserveLocalAssetData,
   TransactionStatus,
   type MinedTransaction,
   type PendingTransaction,
@@ -197,7 +198,7 @@ function applyTransactionUpdates(
   const settledStatus = readSettledStatus(original, fetched);
   if (!settledStatus) return toPendingTransaction(original);
 
-  const preferLocalTransaction = shouldPreferLocalTransaction(original.type);
+  const preferLocalTransaction = shouldPreferLocalTransaction(original.type) || shouldPreserveLocalAssetData(original, fetched);
 
   if (!isMinedTransaction(fetched)) {
     return preferLocalTransaction ? buildSettledTransaction(original, settledStatus) : { ...original, ...fetched, status: settledStatus };

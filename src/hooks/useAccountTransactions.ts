@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { type RainbowTransaction } from '@/entities/transactions';
+import { shouldPreserveLocalAssetData, type RainbowTransaction } from '@/entities/transactions';
 import { useConsolidatedTransactions } from '@/resources/transactions/consolidatedTransactions';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { usePendingTransactionsStore } from '@/state/pendingTransactions';
@@ -27,13 +27,17 @@ export default function useAccountTransactions() {
   const pages = data?.pages;
   const backendTransactions: RainbowTransaction[] = useMemo(() => pages?.flatMap(page => page.transactions) || EMPTY_TRANSACTIONS, [pages]);
 
-  const transactions = useMemo(
-    () =>
-      transactionOverlaysMostRecentFirst
-        .filter(overlayTx => !backendTransactions.some(tx => tx.hash === overlayTx.hash && tx.chainId === overlayTx.chainId))
-        .concat(backendTransactions),
-    [backendTransactions, transactionOverlaysMostRecentFirst]
-  );
+  const transactions = useMemo(() => {
+    const indexedTransactions = backendTransactions.filter(
+      tx =>
+        !transactionOverlaysMostRecentFirst.some(
+          overlay => tx.hash === overlay.hash && tx.chainId === overlay.chainId && shouldPreserveLocalAssetData(overlay, tx)
+        )
+    );
+    return transactionOverlaysMostRecentFirst
+      .filter(overlayTx => !indexedTransactions.some(tx => tx.hash === overlayTx.hash && tx.chainId === overlayTx.chainId))
+      .concat(indexedTransactions);
+  }, [backendTransactions, transactionOverlaysMostRecentFirst]);
 
   const { contacts } = useContacts();
   const sections = buildTransactionsSections({ contacts, transactions });
