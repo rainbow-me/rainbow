@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
 import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import Animated, { useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -7,6 +7,8 @@ import { getColorValueForThemeWorklet } from '@/__swaps__/utils/swaps';
 import { AnimatedFasterImage } from '@/components/AnimatedComponents/AnimatedFasterImage';
 import { DEFAULT_FASTER_IMAGE_CONFIG } from '@/components/images/ImgixImage';
 import { Box, globalColors, useColorMode } from '@/design-system';
+import { getSizedImageUrl } from '@/handlers/imgix';
+import { useSharedValueState } from '@/hooks/reanimated/useSharedValueState';
 import { borders } from '@/styles';
 import { useTheme } from '@/theme/ThemeContext';
 import { PIXEL_RATIO } from '@/utils/deviceUtils';
@@ -36,13 +38,16 @@ export const AnimatedSwapCoinIcon = memo(function AnimatedSwapCoinIcon({
 
   // Shield animated props from unnecessary updates to avoid flicker
   const coinIconUrl = useDerivedValue(() => asset.value?.icon_url || '');
+  const iconUrl = useSharedValueState(coinIconUrl);
+  const proxiedIconUrl = useMemo(() => getSizedImageUrl(iconUrl, size) ?? '', [iconUrl, size]);
 
   const animatedIconSource = useAnimatedProps(() => {
     return {
       source: {
         ...DEFAULT_FASTER_IMAGE_CONFIG,
         borderRadius: Platform.OS === 'android' ? (size / 2) * PIXEL_RATIO : undefined,
-        url: coinIconUrl.value,
+        // Selection can change on the UI thread before JS prepares its proxied URL.
+        url: coinIconUrl.value === iconUrl ? proxiedIconUrl : '',
       },
     };
   });
