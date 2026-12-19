@@ -34,20 +34,20 @@ beforeEach(() => {
   charts.setState({ token: { address, chainId: SOLANA_CHAIN_ID } });
   candles.setState({ getData: () => undefined, prices: { [`${address}:${SOLANA_CHAIN_ID}`]: { price: 100, percentChange: 2 } } });
 });
-it('uses the currency-matching candles instead of the legacy price map', () => {
-  candles.setState({ getData: () => ({ candles: points(90) }) });
-  expect(useCandlestickPrice.getState()?.price).toBe(90);
+it.each([
+  { address, chainId: SOLANA_CHAIN_ID },
+  { address: 'eth', chainId: 1 },
+])('uses the shared price map for $address', token => {
+  charts.setState({ token });
+  const id = `${token.address}:${token.chainId}`;
+  candles.setState({ prices: { [id]: { price: 100, percentChange: 2 } }, getData: () => ({ candles: points(90) }) });
+  expect(useCandlestickPrice.getState()).toEqual({ price: 100, percentChange: 0 });
   candles.setState({ getData: () => undefined });
-  expect(useCandlestickPrice.getState()).toBeUndefined();
-  candles.setState({ getData: () => ({ candles: points(100) }) });
-  expect(useCandlestickPrice.getState()?.price).toBe(100);
+  expect(useCandlestickPrice.getState()).toEqual({ price: 100, percentChange: 2 });
+  candles.setState({ prices: { [id]: { price: 90, percentChange: 3 } } });
+  expect(useCandlestickPrice.getState()).toEqual({ price: 90, percentChange: 3 });
 });
-it('does not turn a successful empty candle response into a stale price', () => {
-  candles.setState({ getData: () => ({ candles: [] }) });
-  expect(useCandlestickPrice.getState()).toBeUndefined();
-});
-it('preserves the existing EVM price fallback', () => {
+it('does not use another token’s price when switching networks', () => {
   charts.setState({ token: { address: 'eth', chainId: 1 } });
-  candles.setState({ prices: { 'eth:1': { price: 2000, percentChange: 3 } } });
-  expect(useCandlestickPrice.getState()).toEqual({ price: 2000, percentChange: 3 });
+  expect(useCandlestickPrice.getState()).toBeUndefined();
 });
