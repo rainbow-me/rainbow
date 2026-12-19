@@ -13,7 +13,7 @@ import {
 
 import { pulsingConfig, sliderConfig } from '@/__swaps__/screens/Swap/constants';
 import { useSwapEstimatedGasFee } from '@/__swaps__/screens/Swap/hooks/useEstimatedGasFee';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
 import { TIMING_CONFIGS } from '@/components/animations/animationConfigs';
 import { AnimatedText, useForegroundColor, type TextProps } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
@@ -63,7 +63,7 @@ const GasFeeText = memo(function GasFeeText({
 }: { label: SharedValue<string> } & Pick<TextProps, 'align' | 'color' | 'size' | 'weight' | 'tabularNumbers'> & {
     style?: StyleProp<TextStyle>;
   }) {
-  const { isFetching } = useSwapContext();
+  const { isFetching } = useEvmSwapContext();
 
   const textColor = useForegroundColor(color);
   const labelTertiary = useForegroundColor('labelTertiary');
