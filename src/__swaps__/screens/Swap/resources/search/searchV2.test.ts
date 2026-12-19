@@ -18,6 +18,13 @@ vi.mock('@/state/swaps/swapsStore', async () => {
   return { useSwapsStore: createBaseStore(() => ({ selectedOutputChainId: 1 })) };
 });
 vi.mock('@/handlers/web3', () => ({ getProvider: vi.fn() }));
+vi.mock('@ethersproject/contracts', () => ({
+  Contract: class {
+    name = async () => 'USD Coin';
+    symbol = async () => 'USDC';
+    decimals = async () => 6;
+  },
+}));
 
 const searchTokens = vi.mocked(fetchTokenSearch);
 
@@ -139,3 +146,26 @@ describe('discoverSearchQueryFunction', () => {
     expect(legacyFetch).toHaveBeenCalled();
   });
 });
+
+it.each(['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', 'a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'])(
+  'normalizes the legacy RPC fallback address and ID for %s',
+  async query => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [] }), { status: 200 })));
+    try {
+      const results = await discoverSearchQueryFunction({ query, chainIds: CHAIN_IDS, tokenSearchV2: false }, null);
+      expect(results.lowLiquidityAssets).toMatchObject([
+        {
+          address: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+          uniqueId: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48_1',
+          mainnetAddress: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+          chainId: ChainId.mainnet,
+          symbol: 'USDC',
+          decimals: 6,
+          isVerified: false,
+        },
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+);

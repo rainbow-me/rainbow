@@ -11,6 +11,7 @@ import {
   type ZerionAssetPrice,
 } from '@/__swaps__/types/assets';
 import { type SearchAsset } from '@/__swaps__/types/search';
+import { getUniqueId } from '@/entities/assetId';
 import type { RainbowToken } from '@/entities/tokens';
 import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { convertAmountAndPriceToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
@@ -262,7 +263,7 @@ export function transformRainbowTokenToParsedSearchAsset(asset: RainbowToken): P
   const chainsIdByName = useBackendNetworksStore.getState().getChainsIdByName();
   const chainsName = useBackendNetworksStore.getState().getChainsName();
   const chainId = asset.chainId || chainsIdByName[asset.network];
-  const uniqueId = `${asset.address}_${chainId}`;
+  const uniqueId = getUniqueId(asset.address, chainId);
   const userAsset = useUserAssetsStore.getState().userAssets.get(uniqueId);
 
   return parseSearchAsset({
