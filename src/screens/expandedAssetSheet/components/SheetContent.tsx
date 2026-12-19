@@ -36,7 +36,7 @@ export const SheetContent = memo(function SheetContent({ accentColor }: { accent
           height="full"
           width="full"
           paddingTop={{ custom: 96 }}
-          paddingBottom={{ custom: (isSolana ? 24 : SHEET_FOOTER_HEIGHT) + safeAreaInsets.bottom }}
+          paddingBottom={{ custom: SHEET_FOOTER_HEIGHT + safeAreaInsets.bottom }}
           paddingHorizontal="24px"
         >
           <Box gap={32}>
