@@ -46,7 +46,7 @@ The engine uses the token’s onchain symbol for `asset.label`, sanitizing it fo
 
 Approval effects report the **resulting permission**:
 
-- **ERC-20:** An allowance increase is `approve`, a decrease to a positive limit is `reduceApproval`, and clearing a positive allowance is `revoke`. The quantity is the new spending limit, not the amount added or removed. Unchanged limits are omitted. Only the `uint256` maximum is `'unlimited'`. EIP-2612 permits submitted onchain are covered through their `Approval` events; offchain signatures are not simulated.
+- **ERC-20:** An increase in spending authority is `approve`. A transfer can consume an allowance and emit `Approval`. The engine reports a decrease only when the wallet’s calls request the resulting limit for that spender. It recognizes `approve`, onchain EIP-2612 `permit`, `increaseAllowance`, and `decreaseAllowance`. A lower positive limit is `reduceApproval`; zero is `revoke`. Unchanged limits are omitted. Only the `uint256` maximum is `'unlimited'`.
 - **NFTs:** Unchanged permissions are omitted. A transfer clears the previous owner’s grant, so the wallet starts with no individual approval for an NFT it receives. A single-token grant names the spender and token ID. Revoking it returns `spender: null` because no individual approval remains for that ID. An operator grant names the operator as `spender`, with `asset.kind: 'collection'` and `quantity: 'all'` scoped to that collection.
 - **Permit2:** A spender’s allowance through Permit2 (`via: 'permit2'`) is reported separately from the ERC-20 allowance granted to Permit2 itself. Active grants report both their cap and `expiresAt`, the last valid Unix second or `null` for maximum duration. Even an `'unlimited'` cap (the `uint160` maximum) can expire.
 
@@ -62,7 +62,7 @@ The engine pins the latest block by hash and simulates the transaction with nati
 | ERC-20 balance    | `Transfer`, WETH-style `Deposit` or `Withdrawal`             | Change in `balanceOf(wallet)`                                      |
 | ERC-721 transfer  | `Transfer` with an indexed token ID                          | Net movement of that ID in the transfer events                     |
 | ERC-1155 balance  | `TransferSingle` or `TransferBatch`                          | Change in `balanceOf(wallet, id)`                                  |
-| ERC-20 allowance  | `Approval`, including from an onchain `permit`               | Change in `allowance(owner, spender)`                              |
+| ERC-20 allowance  | `Approval`, including from an onchain `permit`               | `allowance(owner, spender)`; decreases must match a wallet call    |
 | NFT approval      | `Approval` or `ApprovalForAll`                               | Change in `getApproved(id)` or `isApprovedForAll(owner, operator)` |
 | Permit2 allowance | `Approval`, `Permit`, or `Lockdown` at the candidate address | Change in `allowance(owner, token, spender)` (amount and expiry)   |
 

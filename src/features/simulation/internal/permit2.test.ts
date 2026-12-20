@@ -1,7 +1,7 @@
 import { encodeAbiParameters, encodeFunctionData, erc20Abi, maxUint160, parseAbi, type Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 
-import { effects, event, spender, token, wallet, word } from '../__fixtures__/walletActivity';
+import { approve, effects, event, spender, token, wallet, word } from '../__fixtures__/walletActivity';
 import type { Effect } from '../types';
 import { collectWalletActivity, getDiscoveredAssets, type EventLog } from './transactionLogs';
 
@@ -57,10 +57,11 @@ describe('Permit2 permission slots', () => {
   it('keeps a reduced delegated cap distinct from revoking a direct approval for the same spender', async () => {
     const direct = encodeFunctionData({ abi: erc20Abi, functionName: 'allowance', args: [wallet, spender] });
     const revoke = event(token, 'Approval(address,address,uint256)', [wallet, spender], word(0n));
-    const changes = await effects([grant, revoke], {
+    const state = {
       [token]: { before: { [direct]: 50n }, after: { [direct]: 0n, [symbol]: 'revert', [decimals]: 'revert' } },
       [hub]: { before: { [allowance]: encoded([50n, 200]) }, after: { [allowance]: encoded([25n, 150]) } },
-    });
+    } as const;
+    const changes = await effects([grant, revoke], state, [approve(0n)]);
 
     expect(changes).to.have.deep.members([
       { ...subject, action: 'reduceApproval', quantity: { unit: 'base', value: '25' }, expiresAt: 150 },

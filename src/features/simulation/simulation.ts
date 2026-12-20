@@ -62,7 +62,7 @@ export async function simulateTransaction({
       };
     }
 
-    const activity = collectWalletActivity(execution.logs ?? [], transaction, nativeAsset);
+    const activity = collectWalletActivity(execution.logs ?? [], transaction, nativeAsset, [call]);
     onAssetsDiscovered?.(getDiscoveredAssets(activity));
 
     const context = { rpc, blockHash, blockOverrides: { time: block.timestamp } };
