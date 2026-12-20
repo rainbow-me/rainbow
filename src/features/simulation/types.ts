@@ -5,6 +5,9 @@ import type { TransactionRequest } from 'ox/TransactionRequest';
 /** An unsigned EVM transaction on the signing account’s selected chain. */
 export type SimulationTransaction = TransactionRequest & { chainId: number; from: Address };
 
+/** A call made by the signing wallet, directly or as part of a batch. */
+export type WalletCall = Pick<SimulationTransaction, 'to' | 'data'>;
+
 /** Native balance amounts use these decimals; ERC-20 allowances use the contract’s own decimals. */
 export type NativeAsset = {
   symbol: string;
