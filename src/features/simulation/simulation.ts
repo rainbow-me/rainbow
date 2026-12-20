@@ -4,7 +4,7 @@ import * as Hex from 'ox/Hex';
 import type * as RpcTransport from 'ox/RpcTransport';
 import * as TransactionRequest from 'ox/TransactionRequest';
 
-import { createReaderCall, decodeReaderResult, type ContractQuery, type ContractResult } from './internal/contractReader';
+import { decodeReaderResult, encodeReaderBatches, type ContractQuery, type ContractResult } from './internal/contractReader';
 import { collectWalletActivity, getDiscoveredAssets } from './internal/transactionLogs';
 import { readWalletChanges } from './internal/walletChanges';
 import { verifyPermit2 } from './permit2';
@@ -104,7 +104,8 @@ async function executeCalls(
 }
 
 /**
- * Initial probes run alone; final probes run after the unchanged transaction.
+ * Initial probes run separately. Final probes must follow the original
+ * transaction because even a reverted creation advances the sender's nonce.
  */
 async function readContracts(
   context: SimulationContext,
@@ -114,17 +115,25 @@ async function readContracts(
 ): Promise<readonly ContractResult[]> {
   if (queries.length === 0) return EMPTY_CONTRACT_RESULT;
 
-  const reader = TransactionRequest.toRpc(createReaderCall(from, queries));
-  const { calls } = await executeCalls(context, transaction ? [transaction, reader] : [reader]);
+  const batches = encodeReaderBatches(queries);
+  const requests: TransactionRequest.Rpc[] = transaction ? [transaction] : [];
+  const firstReaderIndex = requests.length;
 
+  for (const { data } of batches) {
+    requests.push(TransactionRequest.toRpc({ from, data }));
+  }
+
+  const { calls } = await executeCalls(context, requests);
   if (transaction && didExecutionRevert(calls[0]?.status)) {
     throw new Error('Transaction reverted during simulation measurement');
   }
 
-  const read = calls[calls.length - 1];
-  if (!read) throw new Error('Simulation omitted the read result');
+  return batches.flatMap(({ queryCount }, index) => {
+    const read = calls[firstReaderIndex + index];
+    if (!read) throw new Error('Simulation omitted the read result');
 
-  return decodeReaderResult(read.error?.data ?? read.returnData, queries.length);
+    return decodeReaderResult(read.error?.data ?? read.returnData, queryCount);
+  });
 }
 
 function didExecutionRevert(status: string | undefined): boolean {

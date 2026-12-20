@@ -2,8 +2,7 @@ import * as AbiConstructor from 'ox/AbiConstructor';
 import * as AbiError from 'ox/AbiError';
 import * as AbiFunction from 'ox/AbiFunction';
 import type { Address } from 'ox/Address';
-import type { Hex } from 'ox/Hex';
-import type { TransactionRequest } from 'ox/TransactionRequest';
+import { size, type Hex } from 'ox/Hex';
 
 import { contractReaderBytecode } from './contractReaderBytecode';
 
@@ -13,6 +12,17 @@ export type StateQueries = { before: ContractQuery[]; after: ContractQuery[] };
 
 /** Before and after reads share the simulated block’s Unix timestamp in seconds. */
 export type StateResults = { timestamp: bigint; before: readonly ContractResult[]; after: readonly ContractResult[] };
+
+type ReaderBatch = { data: Hex; queryCount: number };
+
+const WORD_BYTES = 32;
+
+/**
+ * EIP-3860 limits the bytecode and constructor arguments together.
+ * The query array starts with two words: its offset and length.
+ */
+const MAX_ARGUMENT_BYTES = 49_152 - size(contractReaderBytecode);
+const MAX_QUERY_WORDS = Math.floor(MAX_ARGUMENT_BYTES / WORD_BYTES) - 2;
 
 const CONSTRUCTOR = AbiConstructor.from('constructor((address target, bytes data)[] queries)');
 const RESULTS = AbiError.from('error ReadResults((bool exists, bool success, bytes data)[] results)');
@@ -50,11 +60,38 @@ export function decodeValue<const Fn extends AbiFunction.AbiFunction>(fn: Fn, re
 }
 
 /**
- * Final-state reads must follow the original transaction.
- * Reverted creation still advances its sender's nonce.
+ * Packs queries in order without exceeding the initcode limit. Each query
+ * adds four ABI words (tuple offset, target, data offset and data length)
+ * plus its calldata rounded up to a whole word.
  */
-export function createReaderCall(from: Address, queries: readonly ContractQuery[]): TransactionRequest {
-  return { from, data: AbiConstructor.encode(CONSTRUCTOR, { bytecode: contractReaderBytecode, args: [queries] }) };
+export function encodeReaderBatches(queries: readonly ContractQuery[]): ReaderBatch[] {
+  const batches: ReaderBatch[] = [];
+  let start = 0;
+  let remaining = MAX_QUERY_WORDS;
+
+  for (let i = 0; i < queries.length; i += 1) {
+    const words = 4 + Math.ceil(size(queries[i].data) / WORD_BYTES);
+    if (words > MAX_QUERY_WORDS) throw new Error('Query exceeds the reader initcode limit');
+
+    if (words > remaining) {
+      batches.push(encodeBatch(queries.slice(start, i)));
+      start = i;
+      remaining = MAX_QUERY_WORDS;
+    }
+
+    remaining -= words;
+  }
+
+  if (start < queries.length) {
+    batches.push(encodeBatch(start === 0 ? queries : queries.slice(start)));
+  }
+
+  return batches;
+}
+
+function encodeBatch(queries: readonly ContractQuery[]): ReaderBatch {
+  const data = AbiConstructor.encode(CONSTRUCTOR, { bytecode: contractReaderBytecode, args: [queries] });
+  return { data, queryCount: queries.length };
 }
 
 /**

@@ -70,7 +70,7 @@ Set `nativeAsset.erc20Address` when an ERC-20 contract shares the native balance
 
 [Discovery](./internal/transactionLogs.ts) processes ERC-721 events in order because a transfer clears any preceding individual approval for that token ID.
 
-Initial and final reads use the same parent hash and simulated timestamp so neither a new block nor the passage of time can change the comparison. The two batches run in parallel: the initial batch executes the reader alone, while the final batch replays the unchanged transaction followed by the reader in the same block. Empty batches make no RPC call. ERC-721 transfers or operator approvals alone need no initial batch; native-only transfers and ERC-721 round trips with no other token activity need neither.
+Initial and final reads run in parallel in separate simulated blocks with the same parent hash and timestamp. The initial block contains only reader calls. The final block executes the original transaction once, before all reader calls. Each block needs just one RPC request, even when the [EIP-3860 initcode limit](https://eips.ethereum.org/EIPS/eip-3860) requires multiple reader calls. The engine skips blocks with no reads. ERC-721 transfers and operator approvals alone need no initial reads; native-only transfers and ERC-721 round trips with no other token activity need neither block.
 
 The [reader](./internal/ContractReader.sol) batches gas-capped `STATICCALL`s in a constructor that reverts with their results, so no deployed helper is needed. Even a reverted creation advances the sender’s nonce: running the reader before the transaction in the same simulation could change the address of a contract the wallet creates.
 
