@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { type SolanaAssetId } from '@/__swaps__/types/assets';
 import { type SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
-import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
+import { convertAmountToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
 import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { type SolanaAddress } from '@/features/solana/core/address';
 import { type TokenColors } from '@/graphql/__generated__/metadata';
@@ -102,7 +102,7 @@ export function parseSolanaBalances(response: unknown, address: SolanaAddress, c
       relativeChange24h: asset.price?.relativeChange24h,
       balance: { amount, display: convertAmountToBalanceDisplay(amount, asset) },
       native: {
-        balance: { amount: item.value, display: convertAmountToNativeDisplay(item.value ?? '0', currency) },
+        balance: { amount: item.value, display: convertAmountToNativeDisplayWorklet(item.value ?? '0', currency) },
         price:
           asset.price?.value === undefined
             ? undefined
