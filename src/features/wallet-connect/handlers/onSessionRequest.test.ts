@@ -120,6 +120,26 @@ describe('onSessionRequest', () => {
     expect(mockHandleWalletConnectRequest).not.toHaveBeenCalled();
   });
 
+  test('rejects typed data that is not a JSON object, without opening the signing request', async () => {
+    await onSessionRequest(buildEvent('eth_signTypedData_v4', [sessionAccount, 'not json']));
+
+    expectRejectedAsInvalidParams();
+    expect(mockHandleWalletConnectRequest).not.toHaveBeenCalled();
+  });
+
+  test('accepts typed data sent as an object or after the account', async () => {
+    for (const params of [
+      [sessionAccount, typedData],
+      [JSON.stringify(typedData), sessionAccount],
+    ]) {
+      vi.clearAllMocks();
+      await onSessionRequest(buildEvent('eth_signTypedData_v4', params));
+
+      expect(mockRespondSessionRequest).not.toHaveBeenCalled();
+      expect(mockHandleWalletConnectRequest).toHaveBeenCalledTimes(1);
+    }
+  });
+
   test('rejects a request on a chain where the session did not approve the account', async () => {
     await onSessionRequest(buildEvent('personal_sign', ['0x68656c6c6f', sessionAccount.toLowerCase()], 'eip155:10'));
 

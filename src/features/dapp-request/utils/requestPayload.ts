@@ -10,7 +10,7 @@ import { isMessageMethod, isSigningMethod, isSignTypedData, PERSONAL_SIGN } from
 const ERC20_TRANSFER_ABI = [getAbiItem({ abi: erc20Abi, name: 'transfer' })] as const;
 
 const HEX_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-const QUANTITY = /^(0x[0-9a-fA-F]*|\d+)$/;
+const QUANTITY = /^(0x[0-9a-fA-F]+|\d+)$/;
 
 /**
  * A 0x address in a form the signer accepts as is: all lowercase, all uppercase or a valid checksum.
@@ -72,7 +72,7 @@ export function readDappTransaction(transaction: unknown, account: string): Dapp
   }
   if (!isQuantity(value)) throw new Error('Invalid transaction value');
 
-  return { to, data, value: BigInt(value === '0x' ? 0 : value) };
+  return { to, data, value: BigInt(value) };
 }
 
 /**
@@ -82,7 +82,10 @@ export function readDappTransaction(transaction: unknown, account: string): Dapp
  */
 export function isValidSigningRequest(method: string, params: unknown, account: string): boolean {
   if (!isSigningMethod(method) || !isHexAddress(account) || !Array.isArray(params)) return false;
-  if (isMessageMethod(method)) return getSigningMessage(method, params, account) !== undefined;
+  if (isMessageMethod(method)) {
+    const message = getSigningMessage(method, params, account);
+    return message !== undefined && (!isSignTypedData(method) || isJsonObject(message));
+  }
 
   try {
     readDappTransaction(params[0], account);
@@ -118,9 +121,19 @@ function isCalldata(value: unknown): value is Hex {
   return isHex(value) && value.length % 2 === 0;
 }
 
+function isJsonObject(json: string): boolean {
+  try {
+    const value: unknown = JSON.parse(json);
+    return isRecordLike(value) && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
 function isQuantity(value: unknown): value is string | number | bigint {
   if (typeof value === 'bigint') return value >= 0n;
-  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0;
+  // ethers refuses numbers from MAX_SAFE_INTEGER up.
+  if (typeof value === 'number') return Number.isInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER;
   return typeof value === 'string' && QUANTITY.test(value);
 }
 

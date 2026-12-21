@@ -10,7 +10,7 @@ import {
 } from '@coinbase/mobile-wallet-protocol-host';
 import { BigNumber } from '@ethersproject/bignumber';
 import { noop } from 'lodash';
-import { toHex, type Address } from 'viem';
+import { getAddress, toHex, type Address } from 'viem';
 
 import { hideWalletConnectToast } from '@/components/toasts/WalletConnectToast';
 import { enableActionsOnReadOnlyWallet } from '@/config/debug';
@@ -204,10 +204,18 @@ export const handleMobileWalletProtocolRequest = async ({
       };
 
       const requestedAddress =
-        'fromAddress' in action.params ? action.params.fromAddress : 'address' in action.params ? action.params.address : undefined;
-      const address = requestedAddress ?? request.account?.address ?? accountAddress;
+        action.method === 'eth_sendTransaction'
+          ? action.params.fromAddress
+          : 'address' in action.params
+            ? action.params.address
+            : undefined;
+      let address: Address;
       try {
-        await assertSigningRequest(payload.method, payload.params, address);
+        address = await assertSigningRequest(
+          payload.method,
+          payload.params,
+          requestedAddress ?? request.account?.address ?? accountAddress
+        );
       } catch (error) {
         const isInvalidParams = error instanceof InvalidSigningRequestError;
         if (!isInvalidParams) logger.warn(`[handleMobileWalletProtocolRequest]: no signing wallet for ${action.method}`);
@@ -229,7 +237,7 @@ export const handleMobileWalletProtocolRequest = async ({
         payload,
       };
 
-      return new Promise((resolve, reject) => {
+      return new Promise(resolve => {
         const onSuccess = async (result: string) => {
           logger.debug(`Ethereum action approved: [${action.method}]: ${result}`);
           const success = await approveAction(action, { value: JSON.stringify(result) });
@@ -239,18 +247,21 @@ export const handleMobileWalletProtocolRequest = async ({
         const onCancel = async (error?: Error) => {
           if (error) {
             logger.debug(`Ethereum action rejected: [${action.method}]: ${error.message}`);
-            await rejectAction(action, {
-              message: error.message,
-              code: 4001,
-            });
-            reject(error);
+            // rejectAction decides whether the rest of the batch continues (optional actions).
+            resolve(
+              await rejectAction(action, {
+                message: error.message,
+                code: 4001,
+              })
+            );
           } else {
             logger.debug(`Ethereum action rejected: [${action.method}]: User rejected request`);
-            await rejectAction(action, {
-              message: MobileWalletProtocolUserErrors.USER_REJECTED_REQUEST,
-              code: 4001,
-            });
-            reject(new Error(MobileWalletProtocolUserErrors.USER_REJECTED_REQUEST));
+            resolve(
+              await rejectAction(action, {
+                message: MobileWalletProtocolUserErrors.USER_REJECTED_REQUEST,
+                code: 4001,
+              })
+            );
           }
         };
 
@@ -368,15 +379,18 @@ class InvalidSigningRequestError extends Error {
 }
 
 /**
- * Rejects a request that has no signing wallet or that the signing sheet could not show as it would be signed.
+ * Rejects a request that the signing sheet could not show as it would be signed, then one with no signing wallet.
+ * Params are checked first, so an invalid request gets the same answer whatever accounts the app holds.
+ * Returns the checksummed signing address.
  */
-const assertSigningRequest = async (method: string, params: unknown, address: string) => {
-  await findWalletForAddress(address);
+const assertSigningRequest = async (method: string, params: unknown, address: string): Promise<Address> => {
   if (!isValidSigningRequest(method, params, address)) {
     // Dapp input, not an app failure: kept out of error reporting.
     logger.warn(`[dappRequest]: rejected invalid params for ${method}`);
     throw new InvalidSigningRequestError();
   }
+  await findWalletForAddress(address);
+  return getAddress(address);
 };
 
 export const handleDappBrowserRequest = async (request: RequestData): Promise<string | Error> => {

@@ -138,9 +138,19 @@ it('refuses transactions the sheet cannot show as they would be signed', () => {
   expect(send({ from: nonHexAccount, to: zeroAddress })).toBe(false);
   expect(send({ from: 'vitalik.eth', to: zeroAddress })).toBe(false);
   // Values the signer cannot read the same way.
-  for (const value of ['1.5', '-1', 'abc', '', 1.5, -1, Number.MAX_SAFE_INTEGER + 1, {}]) {
+  for (const value of ['1.5', '-1', 'abc', '', '0x', 1.5, -1, Number.MAX_SAFE_INTEGER, {}]) {
     expect(send({ to: zeroAddress, value })).toBe(false);
   }
   expect(isValidSigningRequest('eth_signTransaction', [{ from: nonHexAccount, to: zeroAddress }], account)).toBe(false);
-  expect(getSimulationTransaction({ to: zeroAddress, value: '0x' }, account, 1).value).toBe(0n);
+  expect(getSimulationTransaction({ to: zeroAddress, value: '0x10' }, account, 1).value).toBe(16n);
+  expect(send({ to: zeroAddress, value: Number.MAX_SAFE_INTEGER - 1 })).toBe(true);
+});
+
+it('refuses typed data that is not a JSON object', () => {
+  const method = 'eth_signTypedData_v4';
+  expect(isValidSigningRequest(method, [account, typedData], account)).toBe(true);
+  expect(isValidSigningRequest(method, [account, { primaryType: 'Permit' }], account)).toBe(true);
+  for (const message of ['not json', '[]', 'null', '1', '"text"']) {
+    expect(isValidSigningRequest(method, [account, message], account)).toBe(false);
+  }
 });

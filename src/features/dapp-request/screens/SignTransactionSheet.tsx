@@ -243,21 +243,13 @@ function SigningRequest() {
   const handleConfirmTransaction = useCallback(async () => {
     const sendInsteadOfSign = transactionDetails.payload.method === SEND_TRANSACTION;
 
-    let transaction: Awaited<ReturnType<typeof buildTransaction>>;
-    try {
-      transaction = await buildTransaction({
-        address: accountInfo.address,
-        chainId,
-        params: req,
-        selectedGasFee,
-        provider,
-      });
-    } catch (e) {
-      logger.error(new RainbowError(`[SignTransactionSheet]: Error while building transaction`));
-      // Answer the dapp instead of leaving the request pending; hardware wallets keep the sheet open to retry.
-      if (!accountInfo.isHardwareWallet) await onCancel(e instanceof Error ? e : undefined);
-      return;
-    }
+    const transaction = await buildTransaction({
+      address: accountInfo.address,
+      chainId,
+      params: req,
+      selectedGasFee,
+      provider,
+    });
 
     logger.debug(`[SignTransactionSheet]: ${transactionDetails.payload.method} payload`, {
       txPayload: req,

@@ -76,13 +76,18 @@ beforeEach(() => {
 
   mockGetAccountAddress.mockReturnValue(defaultAccount);
   mockGetIsReadOnlyWallet.mockReturnValue(false);
-  mockGetWalletWithAccount.mockReturnValue({ type: walletTypes.mnemonic });
+  // Like the real store: a wallet only for accounts the app holds, compared without case.
+  mockGetWalletWithAccount.mockImplementation((address: unknown) =>
+    [defaultAccount, ownedAccount].some(owned => owned.toLowerCase() === String(address).toLowerCase())
+      ? { type: walletTypes.mnemonic }
+      : undefined
+  );
   approveAction.mockResolvedValue(true);
   rejectAction.mockResolvedValue(false);
 });
 
-function ethereumAction(action: EthereumAction, optional = false): EthereumRequestAction {
-  return { ...action, id: 1, kind: 'request', optional };
+function ethereumAction(action: EthereumAction, { optional = false, id = 1 } = {}): EthereumRequestAction {
+  return { ...action, id, kind: 'request', optional };
 }
 
 function sendTransactionAction(params: Partial<Extract<EthereumAction, { method: 'eth_sendTransaction' }>['params']> = {}) {
@@ -170,6 +175,56 @@ describe('handleMobileWalletProtocolRequest', () => {
     expect(mockHandleAction).not.toHaveBeenCalled();
   });
 
+  test('rejects invalid params the same way whether or not the app holds the account', async () => {
+    for (const fromAddress of [ownedAccount, otherAccount]) {
+      vi.clearAllMocks();
+      const action = sendTransactionAction({ fromAddress, toAddress: 'vitalik.eth' });
+
+      await expect(handleRequest(action)).resolves.toBe(false);
+
+      expect(rejectAction).toHaveBeenCalledExactlyOnceWith(action, { message: 'Invalid request params', code: -32602 });
+      expect(mockGetWalletWithAccount).not.toHaveBeenCalled();
+    }
+  });
+
+  test('opens the signing sheet with the checksummed account when the dapp sends it in lowercase', async () => {
+    const action = sendTransactionAction({ fromAddress: ownedAccount.toLowerCase() });
+
+    void handleRequest(action);
+    await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
+
+    const [, params] = mockHandleAction.mock.calls[0];
+    expect(params.address).toBe(ownedAccount);
+    expect(params.transactionDetails.address).toBe(ownedAccount);
+  });
+
+  test('lets the batch continue after the user cancels an optional action', async () => {
+    rejectAction.mockResolvedValue(true);
+    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
+    const optionalAction = { ...sendTransactionAction(), optional: true };
+    const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
+
+    const result = handleRequest(optionalAction, switchChainAction);
+    await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
+    await mockHandleAction.mock.calls[0][1].onCancel();
+
+    await expect(result).resolves.toBe(true);
+    expect(rejectAction).toHaveBeenCalledExactlyOnceWith(optionalAction, { message: expect.any(String), code: 4001 });
+    expect(approveAction).toHaveBeenCalledWith(switchChainAction, { value: 'null' });
+  });
+
+  test('ends the batch when the user cancels a required action', async () => {
+    rejectAction.mockResolvedValue(false);
+    const action = sendTransactionAction();
+
+    const result = handleRequest(action);
+    await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
+    await mockHandleAction.mock.calls[0][1].onCancel(new Error('Request failed'));
+
+    await expect(result).resolves.toBe(false);
+    expect(rejectAction).toHaveBeenCalledExactlyOnceWith(action, { message: 'Request failed', code: 4001 });
+  });
+
   test('rejects a request for an account with no wallet in the app', async () => {
     mockGetWalletWithAccount.mockReturnValue(undefined);
     const action = sendTransactionAction();
@@ -184,7 +239,7 @@ describe('handleMobileWalletProtocolRequest', () => {
     rejectAction.mockResolvedValue(true);
     (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const optionalAction = { ...sendTransactionAction({ toAddress: 'vitalik.eth' }), optional: true };
-    const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } });
+    const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
 
     await expect(handleRequest(optionalAction, switchChainAction)).resolves.toBe(true);
 
