@@ -58,7 +58,7 @@ import { useTransactionSubmission } from '../hooks/useSubmitTransaction';
 import { useTransactionSetup } from '../hooks/useTransactionSetup';
 import { RequestSource, type RequestData } from '../types';
 import { isMessageMethod, PERSONAL_SIGN, SEND_TRANSACTION } from '../utils/requestMethods';
-import { getDisplayMessage, getSigningMessage, getTransferRecipient } from '../utils/requestPayload';
+import { getDisplayMessage, getSigningMessage, getTransferRecipient, isValidSigningRequest } from '../utils/requestPayload';
 
 type SignTransactionSheetParams = {
   transactionDetails: RequestData;
@@ -475,7 +475,14 @@ function SigningRequest() {
     source,
   });
 
+  // Intake rejects invalid requests; this keeps the sheet from signing one that got past it.
+  const isValidRequest = useMemo(
+    () => isValidSigningRequest(transactionDetails.payload.method, transactionDetails.payload.params, addressToUse),
+    [addressToUse, transactionDetails.payload]
+  );
+
   const canPressConfirm =
+    isValidRequest &&
     !isAuthorizing &&
     (isMessageRequest || isBalanceEnough === false || (isBalanceEnough === true && !!selectedGasFee.gasFee?.estimatedFee));
 

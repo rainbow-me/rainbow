@@ -6,6 +6,7 @@ import type { SignClientTypes } from '@walletconnect/types';
 import { analytics } from '@/analytics';
 import { isSigningMethod } from '@/features/dapp-request/utils/requestMethods';
 import { handleWalletConnectRequest } from '@/features/dapp-request/utils/requestNavigationHandlers';
+import { isValidSigningRequest } from '@/features/dapp-request/utils/requestPayload';
 import { getCachedDappMetadata } from '@/features/dapp/resources/dapp';
 import { maybeSignUri } from '@/handlers/imgix';
 import WalletTypes from '@/helpers/walletTypes';
@@ -53,13 +54,30 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
     return;
   }
 
+  const rejectInvalidRequest = async (reason: string) => {
+    logger.error(new RainbowError(`[walletConnect]: session_request exited, ${reason}`), { method });
+    analytics.track(analytics.event.wcRequestFailed, { type: 'session_request', reason: `session_request exited, ${reason}` });
+
+    await client.respondSessionRequest({
+      topic,
+      response: formatJsonRpcError(id, `Invalid RPC params`),
+    });
+
+    showErrorSheet({
+      title: i18n.t(T.errors.generic_title),
+      body: i18n.t(T.errors.request_invalid),
+      sheetHeight: 270,
+      onClose: maybeGoBackAndClearHasPendingRedirect,
+    });
+  };
+
   if (isSupportedMethod(method) && isSigningMethod(method)) {
     const { address, message } = parseRPCParams({
       method,
       params,
     });
     if (!address) {
-      logger.error(new RainbowError('[walletConnect]: No Address in the RPC Params'));
+      await rejectInvalidRequest('no valid address in the RPC params');
       return;
     }
 
@@ -74,28 +92,8 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
     if (isSupportedSigningMethod(method)) {
       logger.debug(`[walletConnect]: validating session_request signing method`);
 
-      if (!address || !message) {
-        logger.error(new RainbowError(`[walletConnect]: session_request exited, signing request had no address and/or messsage`), {
-          address,
-          message,
-        });
-
-        analytics.track(analytics.event.wcRequestFailed, {
-          type: 'session_request',
-          reason: 'session_request exited, signing request had no address and/or messsage',
-        });
-
-        await client.respondSessionRequest({
-          topic,
-          response: formatJsonRpcError(id, `Invalid RPC params`),
-        });
-
-        showErrorSheet({
-          title: i18n.t(T.errors.generic_title),
-          body: i18n.t(T.errors.request_invalid),
-          sheetHeight: 270,
-          onClose: maybeGoBackAndClearHasPendingRedirect,
-        });
+      if (!message) {
+        await rejectInvalidRequest('signing request had no address and/or messsage');
         return;
       }
 
@@ -150,6 +148,20 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
         response: formatJsonRpcError(id, `Session not found`),
       });
 
+      return;
+    }
+
+    // The dapp may only use accounts approved for this session (CAIP-10: `eip155:<chainId>:<address>`).
+    const isSessionAccount = (session.namespaces.eip155?.accounts ?? []).some(
+      account => account.split(':')[2]?.toLowerCase() === address.toLowerCase()
+    );
+    if (!isSessionAccount) {
+      await rejectInvalidRequest('address is not an account of this session');
+      return;
+    }
+
+    if (!isValidSigningRequest(method, params, address)) {
+      await rejectInvalidRequest('params do not match the signing account');
       return;
     }
 

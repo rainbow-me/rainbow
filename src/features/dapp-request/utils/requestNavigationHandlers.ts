@@ -34,6 +34,7 @@ import { getAccountAddress, getIsReadOnlyWallet, getWalletWithAccount } from '@/
 
 import { RequestSource, type RequestData } from '../types';
 import { isSigningMethod, SEND_TRANSACTION } from './requestMethods';
+import { isValidSigningRequest } from './requestPayload';
 
 // Mobile Wallet Protocol
 
@@ -205,6 +206,18 @@ export const handleMobileWalletProtocolRequest = async ({
       };
 
       const address = ('address' in action.params && action.params.address) || request.account?.address || accountAddress;
+      try {
+        await findWalletForAddress(address);
+      } catch {
+        await rejectAction(action, { message: 'No signing wallet for this address', code: 4001 });
+        return false;
+      }
+      if (!isValidSigningRequest(payload.method, payload.params, address)) {
+        logger.error(new RainbowError(`[handleMobileWalletProtocolRequest]: Invalid params for ${action.method}`));
+        await rejectAction(action, { message: 'Invalid request params', code: -32602 });
+        return false;
+      }
+
       const signingRequest: RequestData = {
         dappName: session?.dappName ?? session?.dappId ?? '',
         dappUrl: session?.dappURL ?? '',
@@ -349,6 +362,10 @@ const findWalletForAddress = async (address: string) => {
 export const handleDappBrowserRequest = async (request: RequestData): Promise<string | Error> => {
   if (!isSigningMethod(request.payload.method)) throw new Error(`Unsupported signing method: ${request.payload.method}`);
   await findWalletForAddress(request.address);
+  if (!isValidSigningRequest(request.payload.method, request.payload.params, request.address)) {
+    logger.error(new RainbowError(`[handleDappBrowserRequest]: Invalid params for ${request.payload.method}`));
+    throw new Error('Invalid request params');
+  }
 
   return new Promise((resolve, reject) => {
     const onSuccess = (result: string) => {

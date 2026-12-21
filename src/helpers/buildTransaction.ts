@@ -1,6 +1,6 @@
 import { type StaticJsonRpcProvider, type TransactionRequest } from '@ethersproject/providers';
 import { isNil } from 'lodash';
-import { hexToNumber } from 'viem';
+import { hexToNumber, isAddress } from 'viem';
 
 import type { SelectedGasFee } from '@/features/gas/types/gas';
 import { parseGasParamsForTransaction } from '@/features/gas/utils/parseGas';
@@ -62,6 +62,9 @@ export const buildTransaction = async <T extends Partial<TransactionRequest>>({
   selectedGasFee: SelectedGasFee;
   provider: StaticJsonRpcProvider;
 }) => {
+  // ethers would resolve other address forms to an address the user never saw.
+  if (params.to != null && !isAddress(params.to, { strict: false })) throw new Error('Transaction recipient must be a hex address');
+
   const gasLimit = await getGasLimitForSuggestedGas(params, provider);
   const gasParams = parseGasParamsForTransaction(selectedGasFee);
   const nonce = await getNextNonce({ address, chainId });

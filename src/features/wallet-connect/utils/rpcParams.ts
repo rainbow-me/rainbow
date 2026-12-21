@@ -1,7 +1,7 @@
-import { getAddress, isAddress } from '@ethersproject/address';
 import { isHexString } from '@ethersproject/bytes';
 import { toUtf8String } from '@ethersproject/strings';
 import { buildApprovedNamespaces } from '@walletconnect/utils';
+import { getAddress, isAddress } from 'viem';
 
 import * as i18n from '@/languages';
 import { logger, RainbowError } from '@/logger';
@@ -26,16 +26,30 @@ export const SUPPORTED_TRANSACTION_METHODS = [RPCMethod.SendTransaction];
 /**
  * For RPC requests that have [address, message] tuples (order may change),
  * return { address, message } and JSON.parse the value if it's from a typed
- * data request
+ * data request. Addresses must be 0x hex. Malformed params return
+ * an empty result so the caller can reject the request.
  */
-export function parseRPCParams({ method, params }: RPCPayload): {
+export function parseRPCParams(payload: RPCPayload): {
+  address?: string;
+  message?: string;
+} {
+  try {
+    return parseParams(payload);
+  } catch {
+    // The error text can echo dapp-supplied addresses, so only the method is logged.
+    logger.warn(`[walletConnect]: unable to parse RPC params`, { method: payload.method });
+    return {};
+  }
+}
+
+function parseParams({ method, params }: RPCPayload): {
   address?: string;
   message?: string;
 } {
   switch (method) {
     case RPCMethod.PersonalSign: {
       const [first, second] = params;
-      const [address, message] = isAddress(second) ? [second, first] : [first, second];
+      const [address, message] = isAddress(second, { strict: false }) ? [second, first] : [first, second];
       const isHex = isHexString(message);
 
       let decodedMessage = message;

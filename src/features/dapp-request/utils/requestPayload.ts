@@ -3,8 +3,9 @@ import { decodeFunctionData, erc20Abi, getAbiItem, isAddress, isHex, size, slice
 
 import type { SimulationTransaction } from '@/features/simulation/types';
 import { getPersonalSignPayload } from '@/features/wallet/core/personalMessage';
+import { isRecordLike } from '@/types/guards';
 
-import { isSignTypedData, PERSONAL_SIGN } from './requestMethods';
+import { isMessageMethod, isSigningMethod, isSignTypedData, PERSONAL_SIGN } from './requestMethods';
 
 const ERC20_TRANSFER_ABI = [getAbiItem({ abi: erc20Abi, name: 'transfer' })] as const;
 
@@ -23,6 +24,26 @@ export function getSigningMessage(method: string, params: readonly unknown[] | u
   if (typeof message === 'string') return message;
   if (message && typeof message === 'object' && isSignTypedData(method)) return JSON.stringify(message);
   return undefined;
+}
+
+/**
+ * A recipient must be a hex address: the signer would resolve any other form to an
+ * address the sheet never showed. A missing recipient deploys a contract.
+ */
+export function isValidTransactionRecipient(to: unknown): to is Address | null | undefined {
+  return to == null || (typeof to === 'string' && isAddress(to, { strict: false }));
+}
+
+/**
+ * Checks a dapp request before the signing sheet opens. The account must be a hex address,
+ * a message must pair with that account, and a transaction must name a hex recipient.
+ */
+export function isValidSigningRequest(method: string, params: readonly unknown[] | undefined, account: string): boolean {
+  if (!isSigningMethod(method) || !isAddress(account, { strict: false })) return false;
+  if (isMessageMethod(method)) return getSigningMessage(method, params, account) !== undefined;
+
+  const transaction = params?.[0];
+  return isRecordLike(transaction) && !Array.isArray(transaction) && isValidTransactionRecipient(transaction.to);
 }
 
 /**
@@ -69,7 +90,7 @@ export function getSimulationTransaction(
   if (from != null && (typeof from !== 'string' || from.toLowerCase() !== address.toLowerCase())) {
     throw new Error('Transaction sender does not match the signing account');
   }
-  if (to != null && (typeof to !== 'string' || !isAddress(to, { strict: false }))) throw new Error('Invalid simulation recipient');
+  if (!isValidTransactionRecipient(to)) throw new Error('Invalid simulation recipient');
   if (!isCalldata(data)) throw new Error('Invalid transaction calldata');
   if (input != null && (!isCalldata(input) || input.toLowerCase() !== data.toLowerCase())) {
     throw new Error('Transaction input does not match data');
