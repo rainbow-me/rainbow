@@ -45,7 +45,7 @@ export const useSolanaBalancesStore = createQueryStore<
   {
     params: {
       address: $ => $(useSolanaBalancesAddress),
-      currency: $ => $(userAssetsStoreManager).currency,
+      currency: $ => $(userAssetsStoreManager, state => state.currency),
     },
     enabled: $ => !!$(useSolanaBalancesAddress),
     fetcher: (params, abortController) => {
@@ -79,12 +79,14 @@ export const useSolanaWalletBalances = createDerivedStore(
   $ => {
     const solanaAddress = $(useSolanaBalancesAddress);
     const currency = $(userAssetsStoreManager, state => state.currency);
-    const balancesByAddressAndCurrency = $(useSolanaBalancesStore, state => state.balancesByAddressAndCurrency);
+    const data = $(useSolanaBalancesStore, state =>
+      solanaAddress ? state.balancesByAddressAndCurrency[`${solanaAddress}-${currency}`] : undefined
+    );
     const isInitialLoad = $(useSolanaBalancesStore, state => state.getStatus('isInitialLoad'));
-    const data = solanaAddress ? balancesByAddressAndCurrency[`${solanaAddress}-${currency}`] : undefined;
     return { data, isLoading: !!solanaAddress && data === undefined && isInitialLoad, currency };
   },
-  { equalityFn: shallowEqual, lockDependencies: true }
+  // Account/currency changes must rebuild the cached-snapshot selector.
+  { equalityFn: shallowEqual }
 );
 
 export const useSolanaBalanceList = createDerivedStore<Pick<SolanaBalance, 'uniqueId' | 'native'>[]>(
