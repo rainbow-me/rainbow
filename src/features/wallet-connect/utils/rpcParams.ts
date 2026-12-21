@@ -1,12 +1,12 @@
-import { isHexString } from '@ethersproject/bytes';
-import { toUtf8String } from '@ethersproject/strings';
 import { buildApprovedNamespaces } from '@walletconnect/utils';
-import { getAddress, isAddress } from 'viem';
+import { getAddress, type Address } from 'viem';
 
+import { isHexAddress } from '@/features/dapp-request/utils/requestPayload';
 import * as i18n from '@/languages';
 import { logger, RainbowError } from '@/logger';
+import { isRecordLike } from '@/types/guards';
 
-import { RPCMethod, type RPCPayload } from '../types';
+import { RPCMethod } from '../types';
 
 const T = i18n.l.walletconnect;
 
@@ -24,76 +24,24 @@ export const SUPPORTED_SIGNING_METHODS = [
 export const SUPPORTED_TRANSACTION_METHODS = [RPCMethod.SendTransaction];
 
 /**
- * For RPC requests that have [address, message] tuples (order may change),
- * return { address, message } and JSON.parse the value if it's from a typed
- * data request. Addresses must be 0x hex. Malformed params return
- * an empty result so the caller can reject the request.
+ * Returns the account a request names when the session approved it on the request's chain (CAIP-10
+ * `eip155:<chainId>:<address>`). Messages name it next to the message, in either order; transactions in `from`.
+ * The account must be a 0x address. Anything else returns undefined so the caller can reject the request.
  */
-export function parseRPCParams(payload: RPCPayload): {
-  address?: string;
-  message?: string;
-} {
-  try {
-    return parseParams(payload);
-  } catch {
-    // The error text can echo dapp-supplied addresses, so only the method is logged.
-    logger.warn(`[walletConnect]: unable to parse RPC params`, { method: payload.method });
-    return {};
-  }
-}
+export function getSessionRequestAccount(
+  method: string,
+  params: unknown,
+  chainId: string,
+  sessionAccounts: readonly string[]
+): Address | undefined {
+  if (!Array.isArray(params)) return undefined;
 
-function parseParams({ method, params }: RPCPayload): {
-  address?: string;
-  message?: string;
-} {
-  switch (method) {
-    case RPCMethod.PersonalSign: {
-      const [first, second] = params;
-      const [address, message] = isAddress(second, { strict: false }) ? [second, first] : [first, second];
-      const isHex = isHexString(message);
+  const [first, second] = params;
+  const candidates = method === RPCMethod.SendTransaction ? [isRecordLike(first) ? first.from : undefined] : [second, first];
+  const approved = new Set(sessionAccounts.map(account => account.toLowerCase()));
+  const account = candidates.find(candidate => isHexAddress(candidate) && approved.has(`${chainId}:${candidate}`.toLowerCase()));
 
-      let decodedMessage = message;
-      try {
-        if (isHex) {
-          decodedMessage = toUtf8String(message);
-        }
-      } catch (err) {
-        logger.debug(
-          `[walletConnect]: parsing RPC params unable to decode hex message to UTF8 string`,
-          {},
-          logger.DebugContext.walletconnect
-        );
-      }
-
-      return {
-        address: getAddress(address),
-        message: decodedMessage,
-      };
-    }
-    /**
-     * @see https://eips.ethereum.org/EIPS/eip-712#specification-of-the-eth_signtypeddata-json-rpc
-     * @see https://docs.metamask.io/guide/signing-data.html#a-brief-history
-     */
-    case RPCMethod.SignTypedData:
-    case RPCMethod.SignTypedDataV1:
-    case RPCMethod.SignTypedDataV3:
-    case RPCMethod.SignTypedDataV4: {
-      const [address, message] = params;
-
-      return {
-        address: getAddress(address),
-        message: JSON.parse(message),
-      };
-    }
-    case RPCMethod.SendTransaction: {
-      const [tx] = params;
-      return {
-        address: getAddress(tx.from),
-      };
-    }
-    default:
-      return {};
-  }
+  return isHexAddress(account) ? getAddress(account) : undefined;
 }
 
 /**

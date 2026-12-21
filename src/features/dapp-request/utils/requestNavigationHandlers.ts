@@ -176,11 +176,10 @@ export const handleMobileWalletProtocolRequest = async ({
 
       if (!supportedMobileWalletProtocolActions.includes(action.method)) {
         logger.error(new RainbowError(`[handleMobileWalletProtocolRequest]: Unsupported action type ${action.method}`));
-        await rejectAction(action, {
+        return rejectAction(action, {
           message: 'Unsupported action type',
           code: 4001,
         });
-        return false;
       }
 
       if (action.method === 'wallet_switchEthereumChain') {
@@ -189,11 +188,10 @@ export const handleMobileWalletProtocolRequest = async ({
           .getSupportedMainnetChainIds()
           .includes(BigNumber.from(action.params.chainId).toNumber());
         if (!isSupportedChain) {
-          await rejectAction(action, {
+          return rejectAction(action, {
             message: 'Unsupported chain',
             code: 4001,
           });
-          return false;
         }
 
         await approveAction(action, { value: 'null' });
@@ -205,17 +203,21 @@ export const handleMobileWalletProtocolRequest = async ({
         params: constructEthereumActionPayload(action),
       };
 
-      const address = ('address' in action.params && action.params.address) || request.account?.address || accountAddress;
+      const requestedAddress =
+        'fromAddress' in action.params ? action.params.fromAddress : 'address' in action.params ? action.params.address : undefined;
+      const address = requestedAddress ?? request.account?.address ?? accountAddress;
       try {
-        await findWalletForAddress(address);
-      } catch {
-        await rejectAction(action, { message: 'No signing wallet for this address', code: 4001 });
-        return false;
-      }
-      if (!isValidSigningRequest(payload.method, payload.params, address)) {
-        logger.error(new RainbowError(`[handleMobileWalletProtocolRequest]: Invalid params for ${action.method}`));
-        await rejectAction(action, { message: 'Invalid request params', code: -32602 });
-        return false;
+        await assertSigningRequest(payload.method, payload.params, address);
+      } catch (error) {
+        const isInvalidParams = error instanceof InvalidSigningRequestError;
+        if (!isInvalidParams) logger.warn(`[handleMobileWalletProtocolRequest]: no signing wallet for ${action.method}`);
+        // rejectAction decides whether the rest of the batch continues (optional actions).
+        return rejectAction(
+          action,
+          isInvalidParams
+            ? { message: 'Invalid request params', code: -32602 }
+            : { message: 'No signing wallet for this address', code: 4100 }
+        );
       }
 
       const signingRequest: RequestData = {
@@ -359,13 +361,27 @@ const findWalletForAddress = async (address: string) => {
   return selectedWallet;
 };
 
+class InvalidSigningRequestError extends Error {
+  constructor() {
+    super('Invalid request params');
+  }
+}
+
+/**
+ * Rejects a request that has no signing wallet or that the signing sheet could not show as it would be signed.
+ */
+const assertSigningRequest = async (method: string, params: unknown, address: string) => {
+  await findWalletForAddress(address);
+  if (!isValidSigningRequest(method, params, address)) {
+    // Dapp input, not an app failure: kept out of error reporting.
+    logger.warn(`[dappRequest]: rejected invalid params for ${method}`);
+    throw new InvalidSigningRequestError();
+  }
+};
+
 export const handleDappBrowserRequest = async (request: RequestData): Promise<string | Error> => {
   if (!isSigningMethod(request.payload.method)) throw new Error(`Unsupported signing method: ${request.payload.method}`);
-  await findWalletForAddress(request.address);
-  if (!isValidSigningRequest(request.payload.method, request.payload.params, request.address)) {
-    logger.error(new RainbowError(`[handleDappBrowserRequest]: Invalid params for ${request.payload.method}`));
-    throw new Error('Invalid request params');
-  }
+  await assertSigningRequest(request.payload.method, request.payload.params, request.address);
 
   return new Promise((resolve, reject) => {
     const onSuccess = (result: string) => {

@@ -1,5 +1,5 @@
 import { getIcapAddress } from '@ethersproject/address';
-import { encodeFunctionData, erc20Abi, zeroAddress } from 'viem';
+import { encodeFunctionData, erc20Abi, getAddress, zeroAddress } from 'viem';
 import { expect, it } from 'vitest';
 
 import { isSigningMethod, PERSONAL_SIGN, SEND_TRANSACTION } from './requestMethods';
@@ -8,6 +8,7 @@ import {
   getSigningMessage,
   getSimulationTransaction,
   getTransferRecipient,
+  isHexAddress,
   isValidSigningRequest,
   isValidTransactionRecipient,
 } from './requestPayload';
@@ -67,7 +68,9 @@ it('only pairs typed data with a 0x hex signing account', () => {
     }
     expect(isValidSigningRequest(method, [nonHexAccount, typedData], nonHexAccount)).toBe(false);
     expect(isValidSigningRequest(method, [account, typedData], account)).toBe(true);
-    expect(isValidSigningRequest(method, [account.toUpperCase().replace('0X', '0x'), typedData], account)).toBe(true);
+    const lettered = getAddress('0xabcdefabcdefabcdefabcdefabcdefabcdefabcd');
+    expect(lettered.toLowerCase()).not.toBe(lettered);
+    expect(isValidSigningRequest(method, [lettered.toLowerCase(), typedData], lettered)).toBe(true);
   }
 });
 
@@ -77,6 +80,24 @@ it('accepts only messages paired with a hex signing account', () => {
   expect(isValidSigningRequest(PERSONAL_SIGN, ['0x6869'], account)).toBe(true);
   expect(isValidSigningRequest(PERSONAL_SIGN, [], account)).toBe(false);
   expect(isValidSigningRequest('eth_sign', ['0x6869', account], account)).toBe(false);
+  // Dapps control params: anything but an array is refused, never iterated.
+  expect(isValidSigningRequest(PERSONAL_SIGN, { 0: '0x6869', 1: account }, account)).toBe(false);
+  expect(isValidSigningRequest(PERSONAL_SIGN, 'a', account)).toBe(false);
+  expect(isValidSigningRequest(SEND_TRANSACTION, { 0: { to: zeroAddress } }, account)).toBe(false);
+});
+
+it('accepts 0x addresses only in the forms the signer takes as is', () => {
+  const checksummed = getAddress('0xabcdefabcdefabcdefabcdefabcdefabcdefabcd');
+  const last = checksummed[41];
+  const badChecksum = `${checksummed.slice(0, 41)}${last === last.toLowerCase() ? last.toUpperCase() : last.toLowerCase()}`;
+  expect(isHexAddress(checksummed)).toBe(true);
+  expect(isHexAddress(checksummed.toLowerCase())).toBe(true);
+  expect(isHexAddress(`0x${checksummed.slice(2).toUpperCase()}`)).toBe(true);
+  expect(isHexAddress(badChecksum)).toBe(false);
+  expect(isHexAddress(checksummed.slice(2))).toBe(false);
+  expect(isHexAddress(`0X${checksummed.slice(2)}`)).toBe(false);
+  expect(isHexAddress(nonHexAccount)).toBe(false);
+  expect(isHexAddress(['0x'])).toBe(false);
 });
 
 it('requires a 0x hex transaction recipient', () => {
@@ -91,7 +112,35 @@ it('requires a 0x hex transaction recipient', () => {
   expect(send([zeroAddress])).toBe(false);
   expect(isValidSigningRequest('eth_signTransaction', [{ to: nonHexAccount }], account)).toBe(false);
 
+  expect(send({ from: account, to: [zeroAddress] })).toBe(false);
   expect(isValidTransactionRecipient(null)).toBe(true);
   expect(isValidTransactionRecipient(nonHexAccount)).toBe(false);
   expect(() => getSimulationTransaction({ to: nonHexAccount }, account, 1)).toThrow();
+});
+
+it('refuses transactions the sheet cannot show as they would be signed', () => {
+  const send = (transaction: unknown) => isValidSigningRequest(SEND_TRANSACTION, [transaction], account);
+  const transfer = '0xa9059cbb';
+
+  expect(send({ from: account, to: zeroAddress, data: transfer, value: '0x0' })).toBe(true);
+  expect(send({ to: zeroAddress, value: '1000' })).toBe(true);
+  expect(send({ to: zeroAddress, value: 0, data: '' })).toBe(true);
+  expect(send({ to: zeroAddress, data: transfer, input: transfer })).toBe(true);
+
+  // Calldata the preview cannot read, but the signer would still sign.
+  expect(send({ to: zeroAddress, data: [0xa9, 0x05, 0x9c, 0xbb] })).toBe(false);
+  expect(send({ to: zeroAddress, data: '0xa9059cb' })).toBe(false);
+  // The signer ignores input, so an input-only call would be sent without its calldata.
+  expect(send({ to: zeroAddress, input: transfer })).toBe(false);
+  expect(send({ to: zeroAddress, data: transfer, input: '0xcc' })).toBe(false);
+  // The sender must be the signing account, in a form the signer takes as is.
+  expect(send({ from: zeroAddress, to: zeroAddress })).toBe(false);
+  expect(send({ from: nonHexAccount, to: zeroAddress })).toBe(false);
+  expect(send({ from: 'vitalik.eth', to: zeroAddress })).toBe(false);
+  // Values the signer cannot read the same way.
+  for (const value of ['1.5', '-1', 'abc', '', 1.5, -1, Number.MAX_SAFE_INTEGER + 1, {}]) {
+    expect(send({ to: zeroAddress, value })).toBe(false);
+  }
+  expect(isValidSigningRequest('eth_signTransaction', [{ from: nonHexAccount, to: zeroAddress }], account)).toBe(false);
+  expect(getSimulationTransaction({ to: zeroAddress, value: '0x' }, account, 1).value).toBe(0n);
 });
