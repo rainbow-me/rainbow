@@ -96,8 +96,7 @@ export const EthCard = () => {
 
   let colorForAsset = useColorForAsset(
     {
-      address: ETH_ADDRESS,
-      mainnet_address: ETH_ADDRESS,
+      uniqueId: getUniqueId(ETH_ADDRESS, ChainId.mainnet),
     },
     colors.appleBlue
   );

@@ -258,7 +258,7 @@ export function SendSheet() {
   });
   const { maxSendableBalance, updateMaxSendableBalance } = useMaxSendableBalance({ ignoreGasFee: isSponsorshipSupported });
 
-  let colorForAsset = useColorForAsset(selected, undefined, false, true);
+  let colorForAsset = useColorForAsset(selectedAddressAsset, undefined, false, true);
   const uniqueAssetColor = usePersistentDominantColorFromImage(isUniqueAsset ? selected?.images.lowResUrl : null) ?? colors.appleBlue;
   if (isUniqueAsset) {
     colorForAsset = uniqueAssetColor;
@@ -766,7 +766,7 @@ export function SendSheet() {
                 <View style={{ height: 18 }} />
               ) : (
                 <GasSpeedButton
-                  asset={selected}
+                  asset={selectedAddressAsset}
                   fallbackColor={colorForAsset}
                   chainId={currentChainId}
                   horizontalPadding={0}

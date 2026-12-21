@@ -1,6 +1,5 @@
 import React, { act } from 'react';
 
-import { address as solanaAddress } from '@solana/addresses';
 import { createBaseStore } from '@storesjs/stores';
 import { type ReactNativeType } from 'react-native/types_generated/Libraries/Renderer/shims/ReactNativeTypes.d';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -158,9 +157,7 @@ it('reads Solana holdings on render without subscribing to their color changes',
       ]),
     },
   });
-  render({ uniqueId: solId, chainId: SOLANA_CHAIN_ID });
-  expect(latest).toBe('#123456');
-  render({ address: solanaAddress(mint), chainId: SOLANA_CHAIN_ID });
+  render({ uniqueId: solId });
   expect(latest).toBe('#123456');
   const count = renders;
   await update(() =>
@@ -174,15 +171,13 @@ it('reads Solana holdings on render without subscribing to their color changes',
   );
   expect(renders).toBe(count);
   expect(latest).toBe('#123456');
-  render({ uniqueId: solId, chainId: SOLANA_CHAIN_ID });
+  render({ uniqueId: solId });
   expect(latest).toBe('#abcdef');
 });
 
 it('preserves caller > holding > external precedence and ignores price-only changes', async () => {
   queryClient.setQueryData(key(evmAddress.toLowerCase(), 1), { colors: { primary: '#123456' } });
   render({ uniqueId: `${evmAddress}_1` });
-  expect(latest).toBe('#123456');
-  render({ address: evmAddress });
   expect(latest).toBe('#123456');
   const beforeUpdate = renders;
   await update(() =>
@@ -212,12 +207,12 @@ it('preserves caller > holding > external precedence and ignores price-only chan
 it('reads current external metadata and currency on render without observers or fetching', async () => {
   const fetch = vi.fn();
   queryClient.setQueryDefaults(key(), { queryFn: fetch });
-  render({ uniqueId: solId, chainId: SOLANA_CHAIN_ID });
+  render({ uniqueId: solId });
   const beforeCacheUpdate = renders;
   await update(() => queryClient.setQueryData(key(), { colors: { primary: '#123456' } }));
   expect(renders).toBe(beforeCacheUpdate);
   expect(queryClient.getQueryCache().find(key())?.getObserversCount()).toBe(0);
-  render({ uniqueId: solId, chainId: SOLANA_CHAIN_ID });
+  render({ uniqueId: solId });
   expect(latest).toBe('#123456');
   const count = renders;
   await update(() => queryClient.setQueryData(key(), { colors: { primary: '#123456' }, price: 30 }));
@@ -225,7 +220,7 @@ it('reads current external metadata and currency on render without observers or 
   queryClient.setQueryData(key(mint, SOLANA_CHAIN_ID, NativeCurrencyKeys.EUR), { colors: { primary: '#abcdef' } });
   await update(() => manager.setState({ currency: NativeCurrencyKeys.EUR }));
   expect(renders).toBe(count);
-  render({ uniqueId: solId, chainId: SOLANA_CHAIN_ID });
+  render({ uniqueId: solId });
   expect(latest).toBe('#abcdef');
   await update(() => queryClient.invalidateQueries(key()));
   expect(fetch).not.toHaveBeenCalled();
@@ -237,10 +232,10 @@ it('clears previous selection/account data and restores matching cache on return
       balances: new Map([[solId, { assetId: 'solana:mainnet/token:' + mint, chainId: SOLANA_CHAIN_ID, colors: { primary: '#123456' } }]]),
     },
   });
-  render({ uniqueId: solId, chainId: SOLANA_CHAIN_ID }, '#999999');
+  render({ uniqueId: solId }, '#999999');
   expect(latest).toBe('#123456');
   await update(() => solana.setState({ data: undefined }));
-  render({ uniqueId: solId, chainId: SOLANA_CHAIN_ID }, '#999999');
+  render({ uniqueId: solId }, '#999999');
   expect(latest).toBe('#999999');
   await update(() =>
     solana.setState({
@@ -249,11 +244,11 @@ it('clears previous selection/account data and restores matching cache on return
       },
     })
   );
-  render({ uniqueId: solId, chainId: SOLANA_CHAIN_ID });
+  render({ uniqueId: solId });
   expect(latest).toBe('#abcdef');
   render({ uniqueId: evmId }, '#999999');
   expect(latest).toBe('#999999');
-  render({ uniqueId: solId, chainId: SOLANA_CHAIN_ID });
+  render({ uniqueId: solId });
   expect(latest).toBe('#abcdef');
 });
 
@@ -294,12 +289,41 @@ it('preserves image priority, holding fallback colors on both networks, and nati
   });
   render({ uniqueId: solId }, '#654321');
   expect(latest).toBe('#abcdef');
-  render({ address: 'eth', colors: { primary: '#fedcba' } });
+  render({ uniqueId: 'eth_1', colors: { primary: '#fedcba' } });
   expect(latest).toBe('#000000');
   mocks.imageColor.mockReturnValue('#123456');
   render({ uniqueId: solId, iconUrl: 'https://example.com/spl.png' });
   expect(mocks.imageColor).toHaveBeenLastCalledWith('https://example.com/spl.png');
   expect(latest).toBe('#123456');
+});
+
+it.each([
+  { uniqueId: evmId, expected: '#111111' },
+  { uniqueId: solId, expected: '#777777' },
+])('derives a deterministic fallback from $uniqueId without cached metadata', ({ uniqueId, expected }) => {
+  render({ uniqueId });
+  expect(latest).toBe(expected);
+});
+
+it.each(['mainnet_address', 'mainnetAddress'] as const)('retains the mainnet fallback across deployments using %s', field => {
+  const baseId = '0x0000000000000000000000000000000000000001_8453';
+  render({ uniqueId: baseId });
+  expect(latest).toBe('#222222');
+  for (const uniqueId of [evmId, baseId, solId]) {
+    render({ uniqueId, [field]: evmAddress });
+    expect(latest).toBe('#111111');
+  }
+  render({ uniqueId: baseId, [field]: evmAddress, colors: { primary: '#fedcba' } });
+  expect(latest).toBe('#fedcba');
+});
+
+it('returns to the no-asset fallback after a token is cleared', () => {
+  render({ uniqueId: solId, colors: { primary: '#123456' } });
+  expect(latest).toBe('#123456');
+  render(undefined, '#abcdef');
+  expect(latest).toBe('#abcdef');
+  render(undefined);
+  expect(latest).toBe('#999999');
 });
 
 function MarketProbe({ item }: { item: TokenPlacementItem }) {
