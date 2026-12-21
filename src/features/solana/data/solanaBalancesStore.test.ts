@@ -316,7 +316,7 @@ describe('isolated Solana balances lifecycle', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(useSolanaWalletBalances.getState().data?.balances).toEqual(new Map([[balance.uniqueId, balance]]));
     expect(selectSolanaBalance(useSolanaWalletBalances.getState(), balance.uniqueId)?.native.balance.amount).toBe('100');
-    expect(useSolanaBalanceList.getState()).toEqual([{ uniqueId: balance.uniqueId, native: { balance: { amount: '100', display: '' } } }]);
+    expect(useSolanaBalanceList.getState()).toEqual([{ uniqueId: balance.uniqueId, native: { balance: { amount: '100' } } }]);
     expect(fetchSolanaBalances).toHaveBeenCalledTimes(callsBeforeSwitch + 1);
   });
   it('makes no requests while flag-off, even through manual fetch, and clears visible holdings', async () => {
@@ -362,6 +362,16 @@ describe('isolated Solana balances lifecycle', () => {
   });
 });
 
+it('uses zero only in the list projection when a holding has no valuation', async () => {
+  const unvalued = { ...holding, native: { balance: { display: '$0.00' } } };
+  vi.mocked(fetchSolanaBalances).mockResolvedValue({ ...data, balances: [unvalued] });
+  await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
+
+  expect(useSolanaBalanceList.getState()).toEqual([{ uniqueId: holding.uniqueId, native: { balance: { amount: '0' } } }]);
+  expect(selectSolanaBalance(useSolanaWalletBalances.getState(), holding.uniqueId)).toBe(unvalued);
+  expect(useSolanaWalletBalances.getState().data?.balances.get(holding.uniqueId)?.native.balance.amount).toBeUndefined();
+});
+
 it('isolates rows and updates list placement only for IDs or values', async () => {
   await useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 });
   const sol: SolanaBalance = {
@@ -400,8 +410,8 @@ it('isolates rows and updates list placement only for IDs or values', async () =
   expect(selectSolanaBalance(useSolanaWalletBalances.getState(), bonk.uniqueId)).toBe(bonk);
   expect(selectSolanaBalance(useSolanaWalletBalances.getState(), bonk.uniqueId.toLowerCase())).toBeUndefined();
   expect(useSolanaBalanceList.getState()).toEqual([
-    { uniqueId: sol.uniqueId, native: sol.native },
-    { uniqueId: bonk.uniqueId, native: bonk.native },
+    { uniqueId: sol.uniqueId, native: { balance: { amount: '100' } } },
+    { uniqueId: bonk.uniqueId, native: { balance: { amount: '1' } } },
   ]);
   const listChanged = vi.fn();
   const solChanged = vi.fn();
@@ -428,6 +438,14 @@ it('isolates rows and updates list placement only for IDs or values', async () =
     sol.icon_url = 'https://example.com/sol.png';
 
     sol.native = { ...sol.native, price: { amount: 120, display: '$120.00' } };
+    await publish([{ ...sol }, { ...bonk }]);
+    expect(useSolanaBalanceList.getState()).toBe(originalList);
+    expect(listChanged).not.toHaveBeenCalled();
+    expect(solChanged).toHaveBeenCalledTimes(1);
+    expect(bonkChanged).not.toHaveBeenCalled();
+    solChanged.mockClear();
+
+    sol.native = { ...sol.native, balance: { ...sol.native.balance, display: '$100.00' } };
     await publish([{ ...sol }, { ...bonk }]);
     expect(useSolanaBalanceList.getState()).toBe(originalList);
     expect(listChanged).not.toHaveBeenCalled();
@@ -498,7 +516,7 @@ describe('Solana balance persistence', () => {
     await vi.advanceTimersByTimeAsync(5000);
     await useSolanaBalancesStore.persist.rehydrate();
     expect(selectSolanaBalance(useSolanaWalletBalances.getState(), balance.uniqueId)).toEqual(balance);
-    expect(useSolanaBalanceList.getState()).toEqual([{ uniqueId: balance.uniqueId, native: { balance: { amount: '100', display: '' } } }]);
+    expect(useSolanaBalanceList.getState()).toEqual([{ uniqueId: balance.uniqueId, native: { balance: { amount: '100' } } }]);
 
     vi.mocked(fetchSolanaBalances).mockClear().mockResolvedValue(null);
     onTestFinished(useSolanaWalletBalances.subscribe(() => undefined));

@@ -8,6 +8,7 @@ import { RainbowFetchError } from '@/framework/data/http/rainbowFetch';
 
 import { getCashPlatformClient } from './cashPlatformClient';
 import { getErrorServerTime, readingServerTime } from './rampClock';
+import { buyOrderSchema, type BuyOrder } from './rampOrder';
 
 /**
  * Ramp endpoints that identify the user by device rather than by a Cash account. The backend
@@ -52,9 +53,7 @@ export async function estimateApplePayBuy(
   return parseResponse(applePayEstimateSchema, applePayEstimate, 'estimateApplePayBuy').cryptoAmount.amount;
 }
 
-const orderStatus = z.enum(['ORDER_STATUS_PENDING', 'ORDER_STATUS_PROCESSING', 'ORDER_STATUS_COMPLETED', 'ORDER_STATUS_FAILED']);
-const order = z.object({ id: z.string().uuid(), status: orderStatus });
-const getOrderResponse = z.object({ order });
+const getOrderResponse = z.object({ order: buyOrderSchema });
 
 export type ApplePayPayment = {
   paymentData: string;
@@ -75,8 +74,6 @@ export type ApplePayPayment = {
   shippingContact: { emailAddress: string };
 };
 
-type OrderStatus = z.infer<typeof orderStatus>;
-
 const gatewayError = z.object({ code: z.number(), message: z.string() });
 
 export type ApplePayOrder = { id: string; expireTime: string };
@@ -86,7 +83,7 @@ export async function createBuyOrder(
   walletAddress: string,
   amount: string,
   payment: ApplePayPayment
-): Promise<OrderStatus | 'declined' | 'amount' | 'conflict' | 'internal' | 'unknown'> {
+): Promise<BuyOrder | 'declined' | 'amount' | 'conflict' | 'internal' | 'unknown'> {
   try {
     const client = getCashPlatformClient();
     const { paymentData, paymentMethod, transactionIdentifier, billingContact, shippingContact } = payment;
@@ -107,7 +104,7 @@ export async function createBuyOrder(
         timeout: 18000,
       })
     );
-    return order.parse(data).status;
+    return { ...buyOrderSchema.parse(data), id };
   } catch (error) {
     // Never propagate or log raw errors from this endpoint.
     if (!(error instanceof RainbowFetchError)) return 'unknown';
@@ -127,7 +124,7 @@ export async function createBuyOrder(
   }
 }
 
-export async function getOrder(id: string, closedAt?: number): Promise<OrderStatus | 'notFound' | 'unknown'> {
+export async function getOrder(id: string, closedAt?: number): Promise<BuyOrder | 'notFound' | 'unknown'> {
   try {
     const client = getCashPlatformClient();
     const { data } = await readingServerTime(
@@ -135,7 +132,7 @@ export async function getOrder(id: string, closedAt?: number): Promise<OrderStat
         headers: { ...client.opts.headers, 'x-device-id': await DeviceInfo.getUniqueId() },
       })
     );
-    return getOrderResponse.parse(data).order.status;
+    return { ...getOrderResponse.parse(data).order, id };
   } catch (error) {
     if (error instanceof RainbowFetchError && error.response?.status === 404) {
       const parsed = gatewayError.safeParse(error.responseBody);

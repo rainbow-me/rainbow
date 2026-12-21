@@ -1,7 +1,10 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
+import { TransactionStatus, type MinedTransaction } from '@/entities/transactions';
+import { getStagingCashTransactionByHash, shouldFetchStagingCashTransaction } from '@/features/cash/utils/getStagingCashTransactionByHash';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { ChainId } from '@/features/network/types/backendNetworks';
 import { RainbowFetchClient, RainbowFetchError } from '@/framework/data/http/rainbowFetch';
 import { queryClient } from '@/react-query';
 import { getPlatformClient } from '@/resources/platform/client';
@@ -26,6 +29,11 @@ vi.mock('@/env', () => ({
 
 vi.mock('@/features/config/stores/experimentalConfigStore', () => ({
   getExperimentalFlag: vi.fn(() => false),
+}));
+
+vi.mock('@/features/cash/utils/getStagingCashTransactionByHash', () => ({
+  getStagingCashTransactionByHash: vi.fn(),
+  shouldFetchStagingCashTransaction: vi.fn(() => false),
 }));
 
 vi.mock('@/features/cash/utils/mockCashTransactionByHash', () => ({
@@ -75,6 +83,23 @@ describe('fetchRawTransaction', () => {
     });
 
     await expect(fetchTransaction()).rejects.toBe(error);
+  });
+
+  it('routes staging cash purchase lookups through Base Sepolia instead of mainnet platform history', async () => {
+    const resolved = { status: TransactionStatus.confirmed } as MinedTransaction;
+    vi.mocked(shouldFetchStagingCashTransaction).mockReturnValueOnce(true);
+    vi.mocked(getStagingCashTransactionByHash).mockResolvedValueOnce(resolved);
+
+    await expect(
+      fetchRawTransaction({
+        address: '0x123',
+        chainId: ChainId.base,
+        currency: 'USD',
+        hash: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        originalType: 'purchase',
+      })
+    ).resolves.toBe(resolved);
+    expect(getSpy).not.toHaveBeenCalled();
   });
 });
 
