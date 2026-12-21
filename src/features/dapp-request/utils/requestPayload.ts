@@ -1,9 +1,11 @@
 import { toUtf8String } from '@ethersproject/strings';
-import { decodeFunctionData, erc20Abi, getAbiItem, isAddress, isHex, size, sliceHex, type Address, type Hex } from 'viem';
+import { SignTypedDataVersion, TypedDataUtils } from '@metamask/eth-sig-util';
+import { decodeFunctionData, erc20Abi, getAbiItem, hexToNumber, isAddress, isHex, size, sliceHex, type Address, type Hex } from 'viem';
 
 import type { SimulationTransaction } from '@/features/simulation/types';
 import { getPersonalSignPayload } from '@/features/wallet/core/personalMessage';
 import { isRecordLike } from '@/types/guards';
+import { sanitizeTypedData } from '@/utils/signingUtils';
 
 import { isMessageMethod, isSigningMethod, isSignTypedData, PERSONAL_SIGN } from './requestMethods';
 
@@ -58,7 +60,7 @@ type DappTransaction = { to: Address | null | undefined; data: Hex; value: bigin
 export function readDappTransaction(transaction: unknown, account: string): DappTransaction {
   if (!isRecordLike(transaction) || Array.isArray(transaction)) throw new Error('Missing transaction');
 
-  const { from, to, input } = transaction;
+  const { from, to, input, type } = transaction;
   const data = transaction.data === '' ? '0x' : (transaction.data ?? '0x');
   const value = transaction.value ?? 0;
 
@@ -71,6 +73,7 @@ export function readDappTransaction(transaction: unknown, account: string): Dapp
     throw new Error('Transaction input does not match data');
   }
   if (!isQuantity(value)) throw new Error('Invalid transaction value');
+  if (!isTransactionType(type)) throw new Error('Unsupported transaction type');
 
   return { to, data, value: BigInt(value) };
 }
@@ -126,7 +129,8 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Whether typed data has what the signer reads: a primary type with fields, and a message object.
+ * Whether typed data has what the signer reads: a primary type with fields, and a message object
+ * the signer can hash once sanitised. A missing or malformed field would only fail after the sheet opens.
  */
 function isSignableTypedData(json: string): boolean {
   try {
@@ -136,7 +140,22 @@ function isSignableTypedData(json: string): boolean {
     }
     const fields = data.types[data.primaryType];
     // A struct with no fields signs only an empty message; anything else in it would be shown but not signed.
-    return Array.isArray(fields) && (fields.length > 0 || Object.keys(data.message).length === 0);
+    if (!Array.isArray(fields) || (fields.length === 0 && Object.keys(data.message).length > 0)) return false;
+    TypedDataUtils.eip712Hash(sanitizeTypedData(data), SignTypedDataVersion.V4);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads the type as the signer does: an empty string or any value that is not a string is dropped, and
+ * a string must read as legacy (0), access list (1) or fee market (2), the types the signer can serialise.
+ */
+function isTransactionType(value: unknown): boolean {
+  if (typeof value !== 'string' || value === '') return true;
+  try {
+    return hexToNumber(value as Hex) <= 2;
   } catch {
     return false;
   }

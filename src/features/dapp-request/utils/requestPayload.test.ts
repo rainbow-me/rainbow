@@ -171,6 +171,19 @@ it('refuses typed data the signer cannot sign', () => {
     JSON.stringify({ ...typedDataObject, types: [typedDataObject.types.Mail], primaryType: '0' }),
     JSON.stringify({ ...typedDataObject, message: ['hello'] }),
     JSON.stringify({ ...typedDataObject, message: 'hello' }),
+    // Fields the signer needs but cannot find or encode, at the top level or in a nested struct.
+    JSON.stringify({ ...typedDataObject, message: {} }),
+    JSON.stringify({ ...typedDataObject, message: { other: 'hello' } }),
+    JSON.stringify({
+      ...typedDataObject,
+      types: { ...typedDataObject.types, Mail: [{ name: 'from', type: 'Person' }], Person: [{ name: 'name', type: 'string' }] },
+      message: { from: {} },
+    }),
+    JSON.stringify({
+      ...typedDataObject,
+      types: { ...typedDataObject.types, Mail: [{ name: 'amount', type: 'uint256' }] },
+      message: { amount: 'abc' },
+    }),
   ];
   for (const message of unsignable) {
     expect(isValidSigningRequest(method, [account, message], account)).toBe(false);
@@ -180,6 +193,16 @@ it('refuses typed data the signer cannot sign', () => {
 it('accepts a struct with no fields and an empty message', () => {
   const ping = { primaryType: 'Ping', types: { EIP712Domain: [], Ping: [] }, domain: {}, message: {} };
   expect(isValidSigningRequest('eth_signTypedData_v4', [account, JSON.stringify(ping)], account)).toBe(true);
+});
+
+it('accepts only transaction types the signer can serialise', () => {
+  const send = (type: unknown) => isValidSigningRequest(SEND_TRANSACTION, [{ to: zeroAddress, type }], account);
+  for (const type of [undefined, null, '', '0x0', '0x1', '0x2', '0x02', '0X2', '2', 2]) {
+    expect(send(type)).toBe(true);
+  }
+  for (const type of ['bad', '0x', '1e0', '0x3', '0x4', '0x7e']) {
+    expect(send(type)).toBe(false);
+  }
 });
 
 it('refuses an uppercase 0X value, which the signer cannot serialise', () => {
