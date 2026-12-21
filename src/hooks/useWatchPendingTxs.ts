@@ -5,13 +5,7 @@ import type { Address } from 'viem';
 import { analytics } from '@/analytics';
 import { event } from '@/analytics/event';
 import { rainbowToastsActions } from '@/components/rainbow-toast/useRainbowToastsStore';
-import {
-  hasConfirmedOnchainHash,
-  shouldPreserveLocalAssetData,
-  TransactionStatus,
-  type PendingTransaction,
-  type RainbowTransaction,
-} from '@/entities/transactions';
+import { hasConfirmedOnchainHash, TransactionStatus, type PendingTransaction, type RainbowTransaction } from '@/entities/transactions';
 import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { areDestinationTxHashesEqual } from '@/features/delegation/utils/managedExecutionStatus';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
@@ -234,17 +228,15 @@ function getVisibleTransactionOverlays(
   currency: SupportedCurrencyKey,
   overlays: RainbowTransaction[]
 ): RainbowTransaction[] {
-  let indexedTransactions: Map<string, RainbowTransaction> | undefined;
+  let indexedTransactionIds: Set<string> | undefined;
 
   return overlays.filter(overlay => {
     if (overlay.status === TransactionStatus.pending) return true;
     if (!hasConfirmedOnchainHash(overlay)) return false;
 
-    indexedTransactions ??= new Map(
-      readHistoryPages(address, currency).flatMap(page => page.transactions.map(tx => [transactionId(tx.chainId, tx.hash), tx]))
-    );
-    const indexed = indexedTransactions.get(transactionId(overlay.chainId, overlay.hash));
-    return !indexed || shouldPreserveLocalAssetData(overlay, indexed);
+    indexedTransactionIds ??= new Set(eachTransactionIdInHistory(address, currency));
+
+    return !indexedTransactionIds.has(transactionId(overlay.chainId, overlay.hash));
   });
 }
 

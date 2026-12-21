@@ -48,8 +48,8 @@ const ADDRESS = '0x123';
 const HASH = `0x${'a'.repeat(64)}`;
 const ASSET_CODE = '0x176211869cA2b568f2A7D4EE941E073a821EE1ff';
 
-// Matches the gateway omission observed on the confirmed Linea USDC bridge.
-function response(assetCode?: string, status: TransactionStatus = TransactionStatus.confirmed) {
+// The gateway supplies assetCode for every token change.
+function response(status: TransactionStatus = TransactionStatus.confirmed) {
   return {
     result: {
       hash: HASH,
@@ -62,7 +62,11 @@ function response(assetCode?: string, status: TransactionStatus = TransactionSta
       nonce: '6',
       meta: { type: 'deposit', action: 'Deposit Erc20' },
       changes: [
-        { asset: { assetCode, decimals: 6, name: 'USD Coin', symbol: 'USDC', network: 'linea' }, quantity: '2220000', direction: 'out' },
+        {
+          asset: { assetCode: ASSET_CODE, decimals: 6, name: 'USD Coin', symbol: 'USDC', network: 'linea' },
+          quantity: '2220000',
+          direction: 'out',
+        },
       ],
     },
   };
@@ -76,7 +80,7 @@ beforeEach(async () => {
   queryClient.clear();
   mocks.history = [];
   usePendingTransactionsStore.getState().clearPendingTransactions();
-  mocks.get.mockResolvedValue({ data: response(ASSET_CODE) });
+  mocks.get.mockResolvedValue({ data: response() });
   const transaction = await fetchRawTransaction(fetchArgs);
   if (!transaction) throw new Error('Missing fixture transaction');
   pending = { ...transaction, type: 'bridge', status: TransactionStatus.pending, title: 'bridge.pending' };
@@ -89,25 +93,45 @@ afterEach(() => {
   usePendingTransactionsStore.getState().clearPendingTransactions();
 });
 
-it.each(['bridge', 'send'] as const)(
-  'confirms a %s without assetCode and keeps local details until usable history replaces them',
+it.each(['bridge', 'send', 'contract_interaction', 'cancel'] as const)(
+  'replaces a confirmed %s overlay with indexed history',
   async type => {
     pending = { ...pending, type, title: `${type}.pending` };
+    if (type === 'contract_interaction') {
+      if (!pending.asset) throw new Error('Missing fixture asset');
+      pending = {
+        ...pending,
+        value: '0',
+        changes: undefined,
+        asset: {
+          ...pending.asset,
+          address: 'eth',
+          uniqueId: 'eth_59144',
+          symbol: 'ETH',
+          name: 'Ether',
+          decimals: 18,
+          isNativeAsset: true,
+        },
+      };
+    }
     usePendingTransactionsStore.getState().setPendingTransactions({ address: ADDRESS, pendingTransactions: [pending] });
-    mocks.get.mockResolvedValue({ data: response() });
-    const refetch = vi.spyOn(queryClient, 'refetchQueries').mockImplementation(async () => {
-      const transaction = await fetchRawTransaction(fetchArgs);
-      if (!transaction) throw new Error('Missing history fixture');
-      mocks.history = [transaction];
+    const data = response();
+    if (type === 'contract_interaction' || type === 'cancel') {
+      data.result.meta = { type: 'contract_interaction', action: 'Contract interaction' };
+      data.result.changes = [];
+    }
+    mocks.get.mockResolvedValue({ data });
+    vi.spyOn(queryClient, 'refetchQueries').mockImplementation(async () => {
+      const indexed = await fetchRawTransaction(fetchArgs);
+      if (!indexed) throw new Error('Missing history fixture');
+      mocks.history = [indexed];
       queryClient.setQueryData(
         consolidatedTransactionsQueryKey({
           address: ADDRESS,
           currency: 'USD',
           chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
         }),
-        {
-          pages: [{ transactions: mocks.history }],
-        }
+        { pages: [{ transactions: mocks.history }] }
       );
     });
 
@@ -115,61 +139,21 @@ it.each(['bridge', 'send'] as const)(
     await vi.waitFor(() => expect(mocks.history).toHaveLength(1));
     await Promise.resolve();
 
-    const store = usePendingTransactionsStore.getState();
-    expect(store.getPendingTransactions(ADDRESS)).toEqual([]);
-    const [confirmed] = store.pendingTransactions[ADDRESS] ?? [];
-    expect(confirmed).toMatchObject({
-      status: TransactionStatus.confirmed,
-      title: `${type}.confirmed`,
-      asset: pending.asset,
-      changes: pending.changes,
-    });
-    expect(useAccountTransactions().transactions).toEqual([confirmed]);
-    expect(mocks.history[0].changes).toEqual([]);
-    expect(mocks.history[0].asset).toBeUndefined();
-
-    mocks.get.mockImplementation(async (_url: string, options: { params: { hash: string } }) => {
-      const data = response(ASSET_CODE);
-      return { data: { ...data, result: { ...data.result, hash: options.params.hash } } };
-    });
-    await watchPendingTransaction({ ...fetchArgs, transaction: pending, abortController: new AbortController() });
-    expect(refetch).toHaveBeenCalledTimes(1);
-    // A later poll reconciles previously confirmed overlays too.
-    const otherPending = { ...pending, hash: `0x${'b'.repeat(64)}`, nonce: 7 };
-    store.addPendingTransaction({ address: ADDRESS, pendingTransaction: otherPending });
-    await watchPendingTransaction({ ...fetchArgs, transaction: otherPending, abortController: new AbortController() });
-    await vi.waitFor(() => expect(mocks.history[0]?.asset?.address).toBe(ASSET_CODE));
-    await Promise.resolve();
-    expect(useAccountTransactions().transactions.filter(transaction => transaction.hash === HASH)).toEqual(mocks.history);
-    expect(usePendingTransactionsStore.getState().pendingTransactions[ADDRESS]?.some(transaction => transaction.hash === HASH)).toBe(false);
+    expect(mocks.history[0].status).toBe(TransactionStatus.confirmed);
+    expect(useAccountTransactions().transactions).toEqual(mocks.history);
+    expect(usePendingTransactionsStore.getState().pendingTransactions[ADDRESS]).toEqual([]);
+    const hasNoTransfers = type === 'contract_interaction' || type === 'cancel';
+    expect(mocks.history[0].changes).toHaveLength(hasNoTransfers ? 0 : 1);
+    expect(mocks.history[0].asset?.address).toBe(hasNoTransfers ? undefined : ASSET_CODE);
   }
 );
 
-it.each([TransactionStatus.pending, TransactionStatus.failed])('preserves %s status when metadata is missing', async status => {
-  mocks.get.mockResolvedValue({ data: response(undefined, status) });
+it.each([TransactionStatus.pending, TransactionStatus.failed])('preserves backend %s status', async status => {
+  mocks.get.mockResolvedValue({ data: response(status) });
   vi.spyOn(queryClient, 'refetchQueries').mockResolvedValue();
   await watchPendingTransaction({ ...fetchArgs, transaction: pending, abortController: new AbortController() });
   expect(usePendingTransactionsStore.getState().getPendingTransactions(ADDRESS)).toHaveLength(status === TransactionStatus.pending ? 1 : 0);
   expect(mocks.toast.mock.calls.map(([transaction]) => transaction.status)).toEqual(status === TransactionStatus.failed ? [status] : []);
-});
-
-it('applies mined evidence while preserving send details when assetCode is missing', async () => {
-  pending = { ...pending, type: 'send', title: 'send.pending', minedAt: null, blockNumber: undefined, confirmations: undefined };
-  usePendingTransactionsStore.getState().setPendingTransactions({ address: ADDRESS, pendingTransactions: [pending] });
-  const data = response();
-  mocks.get.mockResolvedValue({ data: { ...data, result: { ...data.result, blockNumber: 32932559, blockConfirmations: 12 } } });
-  vi.spyOn(queryClient, 'refetchQueries').mockResolvedValue();
-
-  await watchPendingTransaction({ ...fetchArgs, transaction: pending, abortController: new AbortController() });
-  expect(usePendingTransactionsStore.getState().pendingTransactions[ADDRESS]?.[0]).toMatchObject({
-    status: TransactionStatus.confirmed,
-    title: 'send.confirmed',
-    asset: pending.asset,
-    changes: pending.changes,
-    blockNumber: 32932559,
-    confirmations: 12,
-    minedAt: Date.parse(data.result.minedAt) / 1000,
-  });
 });
 
 it('does not turn a failed lookup into confirmation', async () => {

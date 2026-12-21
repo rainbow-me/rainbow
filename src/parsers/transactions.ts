@@ -60,8 +60,7 @@ export const parseTransaction = (transaction: Transaction, nativeCurrency: Nativ
   const changes: TransactionChanges =
     txn.changes
       .map(change => {
-        // shortcut: omit unidentified token changes until the gateway returns assetCode.
-        if (!change.asset?.assetCode) return null;
+        if (!change.asset) return null;
         return {
           asset: parseGoldskyAddressAsset({
             assetData: {

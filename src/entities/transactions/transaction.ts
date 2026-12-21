@@ -287,10 +287,6 @@ export function isPendingTransaction(transaction: RainbowTransaction): transacti
   return transaction.status === TransactionStatus.pending;
 }
 
-export function shouldPreserveLocalAssetData(local: RainbowTransaction, incoming: RainbowTransaction): boolean {
-  return Boolean((local.asset || local.changes?.length) && !incoming.asset && !incoming.changes?.length);
-}
-
 /**
  * Builds a transaction `title` from a transaction `type` and `status`.
  */
