@@ -80,6 +80,11 @@ function Membership() {
   return null;
 }
 
+function PairMembership({ tokens }: { tokens: [RainbowToken, RainbowToken] }) {
+  membership = [useIsFavorite(tokens[0]), useIsFavorite(tokens[1])];
+  return null;
+}
+
 beforeEach(() => {
   mocks.store.setState({ favorites: {} });
   mocks.store.persist?.clearStorage();
@@ -115,6 +120,36 @@ it.each([base, solana])('shares favorite membership across deployments when adde
   mocks.fetch.mockClear();
   await act(async () => toggleFavorite(otherDeployment));
   expect(membership).toEqual([false, false, false]);
+  expect(mocks.store.getState().favorites).toEqual({});
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it.each([8453, SOLANA_CHAIN_ID])('finds a mapped favorite without an Ethereum deployment when added on %s', async chainId => {
+  const networks: RainbowToken['networks'] = {
+    8453: { address: baseAddress, decimals: 6 },
+    [SOLANA_CHAIN_ID]: { address: mint, decimals: 6 },
+  };
+  const tokens: [RainbowToken, RainbowToken] = [
+    { ...base, mainnetAddress: undefined, networks },
+    { ...solana, networks },
+  ];
+  const selected = tokens.find(token => token.chainId === chainId);
+  const other = tokens.find(token => token.chainId !== chainId);
+  assert(selected && other);
+  mocks.fetch.mockImplementation(async ({ chainId }) => tokens.find(token => token.chainId === chainId));
+  act(() => renderer.render(<PairMembership tokens={tokens} />, 154, undefined, undefined));
+  expect(membership).toEqual([false, false]);
+
+  await act(async () => toggleFavorite(selected));
+  expect(membership).toEqual([true, true]);
+  const favorites = mocks.store.getState().favorites;
+  assert(favorites);
+  expect(Object.keys(favorites)).toEqual([selected.uniqueId]);
+  expect(getFavoriteAssets(favorites).map(token => token.uniqueId)).toEqual(tokens.map(token => token.uniqueId));
+
+  mocks.fetch.mockClear();
+  await act(async () => toggleFavorite(other));
+  expect(membership).toEqual([false, false]);
   expect(mocks.store.getState().favorites).toEqual({});
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
