@@ -171,15 +171,31 @@ export function determineFavoriteAddressAndChain(asset: FavoriteIdentity) {
   };
 }
 
+function getSavedFavoriteId(asset: FavoriteIdentity, favorites: Favorites | undefined): UniqueId | undefined {
+  if (!favorites) return undefined;
+  const { addressToFetch, chainToFetchOn } = determineFavoriteAddressAndChain(asset);
+  const canonicalId = getUniqueId(addressToFetch, chainToFetchOn);
+  if (favorites[canonicalId]) return canonicalId;
+
+  // Related deployments can share a favorite even without an Ethereum mainnet mapping.
+  const deploymentId = getUniqueId(asset.address, asset.chainId);
+  for (const [id, favorite] of Object.entries(favorites)) {
+    const deployment = favorite.networks?.[asset.chainId];
+    if (deployment && getUniqueId(deployment.address, asset.chainId) === deploymentId) return id;
+  }
+  return undefined;
+}
+
 /** Identity, metadata loading and casing are handled here for every favorite caller. */
 export async function toggleFavorite(asset: RainbowToken) {
-  const { addressToFetch: address, chainToFetchOn: chainId } = determineFavoriteAddressAndChain(asset);
-  const uniqueId = getUniqueId(address, chainId);
   const favorites = useFavoritesStore.getState().favorites || queryClient.getQueryData<Favorites>(favoritesQueryKey) || {};
-  if (favorites[uniqueId]) {
-    useFavoritesStore.setState({ favorites: omit(favorites, uniqueId) });
+  const savedId = getSavedFavoriteId(asset, favorites);
+  if (savedId !== undefined) {
+    useFavoritesStore.setState({ favorites: omit(favorites, savedId) });
     return;
   }
+  const { addressToFetch: address, chainToFetchOn: chainId } = determineFavoriteAddressAndChain(asset);
+  const uniqueId = getUniqueId(address, chainId);
   try {
     const metadata = await fetchMetadata([address], chainId);
     const favorite = metadata[uniqueId];
@@ -196,8 +212,7 @@ export async function toggleFavorite(asset: RainbowToken) {
 }
 
 export function useIsFavorite(asset: FavoriteIdentity): boolean {
-  const { addressToFetch, chainToFetchOn } = determineFavoriteAddressAndChain(asset);
-  return useFavoritesStore(state => !!state.favorites?.[getUniqueId(addressToFetch, chainToFetchOn)]);
+  return useFavoritesStore(state => getSavedFavoriteId(asset, state.favorites) !== undefined);
 }
 
 /** A stored favorite can have multiple selectable deployments; never replace its canonical record. */
