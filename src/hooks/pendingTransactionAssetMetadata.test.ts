@@ -48,7 +48,6 @@ const ADDRESS = '0x123';
 const HASH = `0x${'a'.repeat(64)}`;
 const ASSET_CODE = '0x176211869cA2b568f2A7D4EE941E073a821EE1ff';
 
-// The gateway supplies assetCode for every token change.
 function response(status: TransactionStatus = TransactionStatus.confirmed) {
   return {
     result: {
@@ -161,4 +160,24 @@ it('does not turn a failed lookup into confirmation', async () => {
   mocks.get.mockRejectedValue(error);
   await expect(watchPendingTransaction({ ...fetchArgs, transaction: pending, abortController: new AbortController() })).rejects.toBe(error);
   expect(usePendingTransactionsStore.getState().getPendingTransactions(ADDRESS)).toEqual([pending]);
+});
+
+it.each([undefined, null, ''])('keeps the history page when assetCode is %s', async assetCode => {
+  const { consolidatedTransactionsQueryFunction, consolidatedTransactionsQueryKey: historyKey } = await vi.importActual<
+    typeof import('@/resources/transactions/consolidatedTransactions')
+  >('@/resources/transactions/consolidatedTransactions');
+  const unidentified = response().result;
+  Object.assign(unidentified.changes[0].asset, { assetCode });
+  const valid = { ...response().result, hash: `0x${'b'.repeat(64)}` };
+  mocks.get.mockResolvedValue({ data: { result: [unidentified, valid] } });
+
+  const page = await consolidatedTransactionsQueryFunction({
+    queryKey: historyKey({ address: ADDRESS, currency: 'USD', chainIds: [59144] }),
+  } as Parameters<typeof consolidatedTransactionsQueryFunction>[0]);
+
+  expect(page.transactions).toHaveLength(2);
+  expect(page.transactions[0].changes).toHaveLength(1);
+  expect(page.transactions[0].asset).toMatchObject({ address: '', uniqueId: '_59144', name: 'USD Coin', symbol: 'USDC' });
+  expect(page.transactions[0].changes?.[0]?.asset.balance?.amount).toBe('2.22');
+  expect(page.transactions[1].asset).toMatchObject({ address: ASSET_CODE, uniqueId: `${ASSET_CODE.toLowerCase()}_59144` });
 });
