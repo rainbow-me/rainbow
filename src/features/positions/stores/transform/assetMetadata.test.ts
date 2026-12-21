@@ -9,7 +9,7 @@ import { DetailType, PositionName } from '../../types/generated/positions/positi
 
 beforeEach(() => setPositionValueFilter(false));
 
-it('normalizes checksummed position IDs without changing position data', () => {
+it('normalizes checksummed token IDs without changing position data', () => {
   const address = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
   const decimals = 6;
   const source = createMockAsset('USDC', 1, { address, decimals });
