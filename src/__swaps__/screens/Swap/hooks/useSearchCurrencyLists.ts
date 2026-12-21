@@ -161,7 +161,7 @@ export function useSearchCurrencyLists() {
     analytics.track(analytics.event.tokenList, params);
   }, [data.results]);
 
-  return data;
+  return { ...data, favorites };
 }
 
 function getBridgedAsset(inputAsset: ExtendedAnimatedAssetWithColors | ParsedSearchAsset | null, toChainId: ChainId): SearchAsset | null {
