@@ -10,7 +10,7 @@ import { isMessageMethod, isSigningMethod, isSignTypedData, PERSONAL_SIGN } from
 const ERC20_TRANSFER_ABI = [getAbiItem({ abi: erc20Abi, name: 'transfer' })] as const;
 
 const HEX_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-const QUANTITY = /^(0[xX][0-9a-fA-F]+|\d+)$/;
+const QUANTITY = /^(0x[0-9a-fA-F]+|\d+)$/;
 
 /**
  * A 0x address in a form the signer accepts as is: all lowercase, all uppercase or a valid checksum.
@@ -121,15 +121,22 @@ function isCalldata(value: unknown): value is Hex {
   return isHex(value) && value.length % 2 === 0;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return isRecordLike(value) && !Array.isArray(value);
+}
+
 /**
  * Whether typed data has what the signer reads: a primary type with fields, and a message object.
  */
 function isSignableTypedData(json: string): boolean {
   try {
     const data: unknown = JSON.parse(json);
-    if (!isRecordLike(data) || Array.isArray(data) || !isRecordLike(data.types) || typeof data.primaryType !== 'string') return false;
+    if (!isPlainRecord(data) || !isPlainRecord(data.types) || !isPlainRecord(data.message) || typeof data.primaryType !== 'string') {
+      return false;
+    }
     const fields = data.types[data.primaryType];
-    return Array.isArray(fields) && fields.length > 0 && isRecordLike(data.message) && !Array.isArray(data.message);
+    // A struct with no fields signs only an empty message; anything else in it would be shown but not signed.
+    return Array.isArray(fields) && (fields.length > 0 || Object.keys(data.message).length === 0);
   } catch {
     return false;
   }

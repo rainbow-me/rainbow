@@ -166,7 +166,10 @@ it('refuses typed data the signer cannot sign', () => {
     JSON.stringify([{ type: 'string', name: 'Message', value: 'Hi' }]),
     JSON.stringify({ primaryType: 'Permit' }),
     JSON.stringify({ ...typedDataObject, primaryType: 'Permit' }),
+    // A struct with no fields signs nothing of a non-empty message, which the sheet would still show.
     JSON.stringify({ ...typedDataObject, types: { ...typedDataObject.types, Mail: [] } }),
+    JSON.stringify({ ...typedDataObject, types: [typedDataObject.types.Mail], primaryType: '0' }),
+    JSON.stringify({ ...typedDataObject, message: ['hello'] }),
     JSON.stringify({ ...typedDataObject, message: 'hello' }),
   ];
   for (const message of unsignable) {
@@ -174,6 +177,11 @@ it('refuses typed data the signer cannot sign', () => {
   }
 });
 
-it('accepts an uppercase 0X value prefix, as the signer does', () => {
-  expect(getSimulationTransaction({ to: zeroAddress, value: '0X10' }, account, 1).value).toBe(16n);
+it('accepts a struct with no fields and an empty message', () => {
+  const ping = { primaryType: 'Ping', types: { EIP712Domain: [], Ping: [] }, domain: {}, message: {} };
+  expect(isValidSigningRequest('eth_signTypedData_v4', [account, JSON.stringify(ping)], account)).toBe(true);
+});
+
+it('refuses an uppercase 0X value, which the signer cannot serialise', () => {
+  expect(isValidSigningRequest(SEND_TRANSACTION, [{ to: zeroAddress, value: '0X10' }], account)).toBe(false);
 });

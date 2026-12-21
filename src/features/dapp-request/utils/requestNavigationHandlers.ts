@@ -103,7 +103,7 @@ export const handleMobileWalletProtocolRequest = async ({
     return Promise.reject(new Error(MobileWalletProtocolUserErrors.READ_ONLY_WALLET));
   }
 
-  // The network later actions of this batch sign on: the request's, or the one an approved switch moved to.
+  // The network actions of this batch sign on: the request's, or the one an approved handshake or switch moved to.
   let batchChainId: number = request.account?.networkId ?? ChainId.mainnet;
 
   const handleAction = async (currentIndex: number): Promise<boolean> => {
@@ -146,6 +146,8 @@ export const handleMobileWalletProtocolRequest = async ({
             chainIdToUse = chainId;
 
             if (approved) {
+              // Later actions of this batch sign on the network the user approved.
+              batchChainId = chainId;
               logger.debug(`Handshake approved for ${action.appId}`);
               const success = await approveHandshake(dappMetadata);
               resolve(success);
@@ -216,7 +218,7 @@ export const handleMobileWalletProtocolRequest = async ({
       const signingChainId = batchChainId;
       let address: Address;
       try {
-        // A transaction declares its chain; the sheet signs on the request's network, so the two must agree.
+        // A transaction declares its chain; the sheet signs on the batch's network, so the two must agree.
         if (action.method === 'eth_sendTransaction' && !isDeclaredChain(action.params.chainId, signingChainId)) {
           throw new InvalidSigningRequestError();
         }
