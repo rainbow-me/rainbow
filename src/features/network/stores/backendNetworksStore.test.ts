@@ -1,4 +1,4 @@
-import { mainnet } from 'viem/chains';
+import { arc, mainnet } from 'viem/chains';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
@@ -170,3 +170,16 @@ it('refreshes gas units after metadata changes while preserving EVM fallback and
   expect(getGasUnits(ChainId.polygon)).toEqual(gasUnits);
   expect(getGasUnits(SOLANA_CHAIN_ID)).toBeUndefined();
 });
+
+it.each([undefined, '0x0000000000000000000000000000000000000001' as const])(
+  'preserves native ERC-20 simulation metadata alongside Solana (%s)',
+  erc20Address => {
+    const arcNetwork = { ...ethereum, id: String(arc.id), nativeAsset: { ...ethereum.nativeAsset, erc20Address } };
+    useBackendNetworksStore.setState({ backendNetworks: [arcNetwork, SOLANA_NETWORK] });
+    const state = useBackendNetworksStore.getState();
+    expect(state.getChainsNativeAsset()[arc.id].erc20Address).toBe(erc20Address ?? '0x3600000000000000000000000000000000000000');
+    expect(state.getNativeAsset(arc.id)).toBe(state.getChainsNativeAsset()[arc.id]);
+    expect(state.getChainsNativeAsset()[SOLANA_CHAIN_ID]).toBe(SOLANA_NETWORK.nativeAsset);
+    expect(arcNetwork.nativeAsset.erc20Address).toBe(erc20Address);
+  }
+);
