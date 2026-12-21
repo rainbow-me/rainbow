@@ -15,7 +15,13 @@ import {
 
 const account = '0x1111111111111111111111111111111111111111';
 const nonHexAccount = getIcapAddress(account);
-const typedData = JSON.stringify({ primaryType: 'Permit' });
+const typedDataObject = {
+  domain: { name: 'Example', chainId: 1 },
+  primaryType: 'Mail',
+  types: { EIP712Domain: [{ name: 'name', type: 'string' }], Mail: [{ name: 'contents', type: 'string' }] },
+  message: { contents: 'hello' },
+};
+const typedData = JSON.stringify(typedDataObject);
 
 it('previews the same personal message the wallet signs, even when it looks like an address', () => {
   const addressLike = '0xabCDEFabcdefABcdefabCDEfabCdefabCDEFAbcd';
@@ -146,11 +152,28 @@ it('refuses transactions the sheet cannot show as they would be signed', () => {
   expect(send({ to: zeroAddress, value: Number.MAX_SAFE_INTEGER - 1 })).toBe(true);
 });
 
-it('refuses typed data that is not a JSON object', () => {
+it('refuses typed data the signer cannot sign', () => {
   const method = 'eth_signTypedData_v4';
   expect(isValidSigningRequest(method, [account, typedData], account)).toBe(true);
-  expect(isValidSigningRequest(method, [account, { primaryType: 'Permit' }], account)).toBe(true);
-  for (const message of ['not json', '[]', 'null', '1', '"text"']) {
+  expect(isValidSigningRequest(method, [account, typedDataObject], account)).toBe(true);
+  const unsignable = [
+    'not json',
+    '[]',
+    'null',
+    '1',
+    '"text"',
+    // Legacy array form: the signer receives it as a string and cannot sign it.
+    JSON.stringify([{ type: 'string', name: 'Message', value: 'Hi' }]),
+    JSON.stringify({ primaryType: 'Permit' }),
+    JSON.stringify({ ...typedDataObject, primaryType: 'Permit' }),
+    JSON.stringify({ ...typedDataObject, types: { ...typedDataObject.types, Mail: [] } }),
+    JSON.stringify({ ...typedDataObject, message: 'hello' }),
+  ];
+  for (const message of unsignable) {
     expect(isValidSigningRequest(method, [account, message], account)).toBe(false);
   }
+});
+
+it('accepts an uppercase 0X value prefix, as the signer does', () => {
+  expect(getSimulationTransaction({ to: zeroAddress, value: '0X10' }, account, 1).value).toBe(16n);
 });

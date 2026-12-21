@@ -10,7 +10,7 @@ import { isMessageMethod, isSigningMethod, isSignTypedData, PERSONAL_SIGN } from
 const ERC20_TRANSFER_ABI = [getAbiItem({ abi: erc20Abi, name: 'transfer' })] as const;
 
 const HEX_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-const QUANTITY = /^(0x[0-9a-fA-F]+|\d+)$/;
+const QUANTITY = /^(0[xX][0-9a-fA-F]+|\d+)$/;
 
 /**
  * A 0x address in a form the signer accepts as is: all lowercase, all uppercase or a valid checksum.
@@ -84,7 +84,7 @@ export function isValidSigningRequest(method: string, params: unknown, account: 
   if (!isSigningMethod(method) || !isHexAddress(account) || !Array.isArray(params)) return false;
   if (isMessageMethod(method)) {
     const message = getSigningMessage(method, params, account);
-    return message !== undefined && (!isSignTypedData(method) || isJsonObject(message));
+    return message !== undefined && (!isSignTypedData(method) || isSignableTypedData(message));
   }
 
   try {
@@ -121,10 +121,15 @@ function isCalldata(value: unknown): value is Hex {
   return isHex(value) && value.length % 2 === 0;
 }
 
-function isJsonObject(json: string): boolean {
+/**
+ * Whether typed data has what the signer reads: a primary type with fields, and a message object.
+ */
+function isSignableTypedData(json: string): boolean {
   try {
-    const value: unknown = JSON.parse(json);
-    return isRecordLike(value) && !Array.isArray(value);
+    const data: unknown = JSON.parse(json);
+    if (!isRecordLike(data) || Array.isArray(data) || !isRecordLike(data.types) || typeof data.primaryType !== 'string') return false;
+    const fields = data.types[data.primaryType];
+    return Array.isArray(fields) && fields.length > 0 && isRecordLike(data.message) && !Array.isArray(data.message);
   } catch {
     return false;
   }

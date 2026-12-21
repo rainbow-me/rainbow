@@ -225,6 +225,52 @@ describe('handleMobileWalletProtocolRequest', () => {
     expect(rejectAction).toHaveBeenCalledExactlyOnceWith(action, { message: 'Request failed', code: 4001 });
   });
 
+  test('does not sign a transaction on another network after an optional chain switch was refused', async () => {
+    rejectAction.mockResolvedValue(true);
+    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
+    const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0xaa36a7' } }, { optional: true });
+    const transaction = { ...sendTransactionAction({ chainId: '11155111' }), id: 2 };
+
+    await expect(handleRequest(switchChainAction, transaction)).resolves.toBe(true);
+
+    expect(rejectAction).toHaveBeenNthCalledWith(1, switchChainAction, { message: 'Unsupported chain', code: 4001 });
+    expect(rejectAction).toHaveBeenNthCalledWith(2, transaction, { message: 'Invalid request params', code: -32602 });
+    expect(mockHandleAction).not.toHaveBeenCalled();
+  });
+
+  test('signs a transaction on the network an approved switch in the same batch moved to', async () => {
+    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet, ChainId.base] });
+    const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x2105' } });
+    const transaction = { ...sendTransactionAction({ chainId: String(ChainId.base) }), id: 2 };
+
+    void handleRequest(switchChainAction, transaction);
+    await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
+
+    expect(approveAction).toHaveBeenCalledWith(switchChainAction, { value: 'null' });
+    expect(mockHandleAction.mock.calls[0][1].chainId).toBe(ChainId.base);
+    expect(mockHandleAction.mock.calls[0][1].transactionDetails.chainId).toBe(ChainId.base);
+  });
+
+  test('ends the batch instead of hanging when the response cannot be sent', async () => {
+    rejectAction.mockRejectedValue(new Error('No session found'));
+    const action = sendTransactionAction();
+
+    const result = handleRequest(action);
+    await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
+    await mockHandleAction.mock.calls[0][1].onCancel();
+
+    await expect(result).resolves.toBe(false);
+  });
+
+  test('accepts a transaction declaring the request network in decimal or hex', async () => {
+    for (const chainId of ['1', '0x1', '', undefined as unknown as string]) {
+      vi.clearAllMocks();
+      void handleRequest(sendTransactionAction({ chainId }));
+      await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
+      expect(mockHandleAction.mock.calls[0][1].chainId).toBe(ChainId.mainnet);
+    }
+  });
+
   test('rejects a request for an account with no wallet in the app', async () => {
     mockGetWalletWithAccount.mockReturnValue(undefined);
     const action = sendTransactionAction();
