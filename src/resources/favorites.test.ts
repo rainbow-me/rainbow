@@ -207,12 +207,16 @@ it('round-trips mixed favorites through the existing persistence and retains leg
   expect(mocks.store.getState().favorites).toEqual(saved.state.favorites);
 });
 
-it('keeps EVM mainnet favorite aliasing separate from Solana identity', () => {
-  expect(determineFavoriteAddressAndChain('eth', 'eth', 8453)).toEqual({ addressToFetch: 'eth', chainToFetchOn: 1 });
-  expect(determineFavoriteAddressAndChain(evmAddress, undefined, 8453)).toEqual({
+it('preserves canonical EVM favorites and chain-local tokens without a mainnet mapping', () => {
+  expect(determineFavoriteAddressAndChain({ address: 'eth', mainnetAddress: 'eth', chainId: 8453 })).toEqual({
+    addressToFetch: 'eth',
+    chainToFetchOn: 1,
+  });
+  expect(determineFavoriteAddressAndChain({ address: evmAddress, chainId: 8453 })).toEqual({
     addressToFetch: evmAddress.toLowerCase(),
     chainToFetchOn: 8453,
   });
+  expect(determineFavoriteAddressAndChain(sol)).toEqual({ addressToFetch: mint, chainToFetchOn: SOLANA_CHAIN_ID });
 });
 
 it('does not restore a Solana favorite removed while an EVM refresh is pending', async () => {

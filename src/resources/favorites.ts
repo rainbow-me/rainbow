@@ -6,6 +6,7 @@ import isEqual from 'react-fast-compare';
 import { type AddressOrEth, type SupportedAssetAddress, type UniqueId } from '@/__swaps__/types/assets';
 import { analytics } from '@/analytics';
 import { getUniqueId } from '@/entities/assetId';
+import { getEvmAssetNetwork } from '@/entities/assetNetworks';
 import type { RainbowToken } from '@/entities/tokens';
 import { IS_TEST } from '@/env';
 import { NativeCurrencyKeys } from '@/features/currency/types';
@@ -158,25 +159,21 @@ export async function getFavorites() {
   }
 }
 
-export function determineFavoriteAddressAndChain(
-  address: SupportedAssetAddress,
-  mainnetAddress: AddressOrEth | undefined,
-  chainId: SupportedChainId
-) {
-  if (chainId === SOLANA_CHAIN_ID) return { addressToFetch: address, chainToFetchOn: chainId };
+type FavoriteIdentity = Pick<RainbowToken, 'address' | 'chainId' | 'mainnetAddress' | 'mainnet_address' | 'networks'>;
+
+export function determineFavoriteAddressAndChain(asset: FavoriteIdentity) {
+  const mainnetAddress = asset.mainnetAddress || asset.mainnet_address || getEvmAssetNetwork(asset.networks, ChainId.mainnet)?.address;
+  const address = mainnetAddress || asset.address;
+  const chainId = mainnetAddress ? ChainId.mainnet : asset.chainId;
   return {
-    addressToFetch: (mainnetAddress || address).toLowerCase() as AddressOrEth,
-    chainToFetchOn: mainnetAddress ? ChainId.mainnet : chainId,
+    addressToFetch: chainId === SOLANA_CHAIN_ID ? address : (address.toLowerCase() as AddressOrEth),
+    chainToFetchOn: chainId,
   };
 }
 
 /** Identity, metadata loading and casing are handled here for every favorite caller. */
 export async function toggleFavorite(asset: RainbowToken) {
-  const { addressToFetch: address, chainToFetchOn: chainId } = determineFavoriteAddressAndChain(
-    asset.address,
-    asset.mainnetAddress ?? asset.mainnet_address,
-    asset.chainId
-  );
+  const { addressToFetch: address, chainToFetchOn: chainId } = determineFavoriteAddressAndChain(asset);
   const uniqueId = getUniqueId(address, chainId);
   const favorites = useFavoritesStore.getState().favorites || queryClient.getQueryData<Favorites>(favoritesQueryKey) || {};
   if (favorites[uniqueId]) {
@@ -198,12 +195,8 @@ export async function toggleFavorite(asset: RainbowToken) {
   }
 }
 
-export function useIsFavorite(asset: Pick<RainbowToken, 'address' | 'mainnetAddress' | 'mainnet_address' | 'chainId'>): boolean {
-  const { addressToFetch, chainToFetchOn } = determineFavoriteAddressAndChain(
-    asset.address,
-    asset.mainnetAddress ?? asset.mainnet_address,
-    asset.chainId
-  );
+export function useIsFavorite(asset: FavoriteIdentity): boolean {
+  const { addressToFetch, chainToFetchOn } = determineFavoriteAddressAndChain(asset);
   return useFavoritesStore(state => !!state.favorites?.[getUniqueId(addressToFetch, chainToFetchOn)]);
 }
 
