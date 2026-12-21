@@ -10,7 +10,6 @@ import { type Network } from '@/features/network/types/backendNetworks';
 import { type PerpsWalletListData } from '@/features/perps/types';
 import { type PolymarketWalletListData } from '@/features/polymarket/types';
 import { type RainbowPositions } from '@/features/positions/types';
-import { type SolanaBalance } from '@/features/solana/core/balances';
 import { type BooleanMap } from '@/hooks/useCoinListEditOptions';
 import { type Language } from '@/languages';
 import { type ClaimablesStore } from '@/state/claimables/claimables';
@@ -52,11 +51,11 @@ const EMPTY_WALLET_CONTENT_WITH_DISCOVER: CellTypes[] = [
 
 const ONLY_NFTS_CONTENT: CellTypes[] = [{ type: CellType.ETH_CARD, uid: 'eth-card' }];
 const EMPTY_ARRAY: CellTypes[] = [];
-const EMPTY_SOLANA_BALANCES: Pick<SolanaBalance, 'uniqueId' | 'native'>[] = [];
+const EMPTY_SOLANA_BALANCES: CoinListAsset[] = [];
 
 export type WalletSectionsState = {
   sortedAssets: Map<UniqueId, ParsedSearchAsset>;
-  solanaBalances?: Pick<SolanaBalance, 'uniqueId' | 'native'>[];
+  solanaBalances?: CoinListAsset[];
   accountBalanceDisplay: string | undefined;
   hiddenAssets: Set<UniqueId>;
   isCoinListEdited: boolean;
@@ -437,20 +436,10 @@ const withBriefBalanceSection = (
   hiddenAssets: Set<UniqueId>,
   collections: Map<CollectionId, Collection> | null,
   discoverEnabled: boolean,
-  solanaBalances: Pick<SolanaBalance, 'uniqueId' | 'native'>[]
+  solanaBalances: CoinListAsset[]
 ): BalanceSectionResult => {
   const assets: Map<UniqueId, CoinListAsset> = solanaBalances.length
-    ? new Map(
-        [
-          ...sortedAssets.values(),
-          ...solanaBalances.map(balance => ({
-            uniqueId: balance.uniqueId,
-            native: { balance: { amount: balance.native.balance.amount ?? '0' } },
-          })),
-        ]
-          .sort(compareAssetsByNativeBalance)
-          .map(asset => [asset.uniqueId, asset])
-      )
+    ? new Map([...sortedAssets.values(), ...solanaBalances].sort(compareAssetsByNativeBalance).map(asset => [asset.uniqueId, asset]))
     : sortedAssets;
   const { briefAssets } = buildBriefCoinsList(assets, nativeCurrency, isCoinListEdited, pinnedCoins, hiddenAssets);
 
