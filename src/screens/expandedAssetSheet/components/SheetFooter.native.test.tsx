@@ -21,14 +21,44 @@ const state = vi.hoisted(() => ({
   swapEnabled: true,
   supported: true,
   testnet: false,
+  stockPerpSymbol: undefined as string | undefined,
   buyEth: vi.fn(() => null),
   send: vi.fn(() => null),
   buttons: new Map<string, () => void>(),
   contentPadding: 0,
 }));
+vi.mock('react-native', async () => ({
+  ...(await vi.importActual<typeof import('react-native')>('react-native')),
+  View: ({ children }: React.PropsWithChildren) => children,
+}));
+vi.mock('react-native-reanimated', async () => {
+  const { useRef } = await import('react');
+  const { View } = await import('react-native');
+  return {
+    default: { View },
+    FadeIn: { duration: () => ({}) },
+    FadeOut: { duration: () => ({}) },
+    LayoutAnimationConfig: ({ children }: React.PropsWithChildren) => children,
+    useSharedValue: <T,>(value: T) => useRef({ value }).current,
+    useAnimatedStyle: (read: () => unknown) => read(),
+    withTiming: (value: number) => value,
+  };
+});
+vi.mock('@/components/animations/animationConfigs', () => ({ easing: { inOut: { quad: (value: number) => value } } }));
 vi.mock('@/__swaps__/screens/Swap/navigateToSwaps', () => ({ navigateToSwaps: vi.fn() }));
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 20 }) }));
-vi.mock('@react-navigation/native', () => ({ useRoute: () => ({ params: { asset: state.asset } }) }));
+vi.mock('@react-navigation/native', () => ({
+  useRoute: () => ({ params: { asset: state.asset, address: state.asset.address, chainId: state.asset.chainId } }),
+  useFocusEffect: vi.fn(),
+}));
+vi.mock('@/features/charts/stores/chartsStore', () => ({ chartsActions: { setToken: vi.fn() } }));
+vi.mock('../hooks/useListedPerpMarket', () => ({ useListedPerpMarket: (symbol?: string) => (symbol ? { symbol } : undefined) }));
+vi.mock('./TradePerpButton', () => ({
+  TradePerpButton: () => {
+    state.buttons.set('trade-perp', vi.fn());
+    return null;
+  },
+}));
 vi.mock('@/components/easing-gradient/EasingGradient', () => ({ EasingGradient: () => null }));
 vi.mock('@/components/sheet', async () => ({
   SlackSheet: ({ children }: React.PropsWithChildren) => children,
@@ -64,7 +94,7 @@ vi.mock('@/design-system', () => {
   };
 });
 vi.mock('@/features/config/stores/remoteConfig', () => ({
-  useRemoteConfig: () => ({ swagg_enabled: state.swapEnabled, f2c_enabled: true }),
+  useRemoteConfig: () => ({ swagg_enabled: state.swapEnabled, f2c_enabled: true, perps_enabled: true }),
 }));
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
@@ -95,6 +125,7 @@ vi.mock('../context/ExpandedAssetSheetContext', () => ({
     basicAsset: state.asset,
     accountAsset: state.owned ? state.asset : undefined,
     isOwnedAsset: state.owned,
+    stockPerpSymbol: state.stockPerpSymbol,
     accentColors: { color: '#9945ff', background: '#000000' },
   }),
 }));
@@ -108,6 +139,8 @@ vi.mock('./sections', () => ({
   HistorySection: () => null,
   MarketStatsSection: () => null,
 }));
+vi.mock('./sections/CompanyDescriptionSection', () => ({ CompanyDescriptionSection: () => null }));
+vi.mock('./sections/PerpSection', () => ({ PerpSection: () => null }));
 vi.mock('./sections/NameAndLogoSection', () => ({ NameAndLogoSection: () => null }));
 vi.mock('./sections/TokenDetailsSection', () => ({ TokenDetailsSection: () => null }));
 vi.mock('./sections/TopHoldersSection', () => ({ TopHoldersSection: () => null }));
@@ -151,6 +184,7 @@ beforeEach(() => {
     supported: true,
     testnet: false,
     contentPadding: 0,
+    stockPerpSymbol: undefined,
   });
   solanaBalance.setState('100');
 });
@@ -213,5 +247,21 @@ it.each(['swapEnabled', 'supported', 'testnet'] as const)('preserves the %s trad
   state[gate] = gate === 'testnet';
   render();
   expect([...state.buttons.keys()]).toEqual([]);
+  expect(state.send).not.toHaveBeenCalled();
+});
+
+it('preserves Trade Perp for unowned stocks alongside the Solana trading footer', () => {
+  state.asset = asset('eth', ChainId.mainnet);
+  state.owned = false;
+  state.stockPerpSymbol = 'xyz:TSLA';
+  render();
+  expect([...state.buttons.keys()]).toEqual(['buy', 'trade-perp']);
+  expect(state.send).not.toHaveBeenCalled();
+  expect(state.buyEth).not.toHaveBeenCalled();
+
+  state.asset = asset(SPL_MINT);
+  state.stockPerpSymbol = undefined;
+  render();
+  expect([...state.buttons.keys()]).toEqual(['buy']);
   expect(state.send).not.toHaveBeenCalled();
 });
