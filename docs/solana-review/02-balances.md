@@ -16,22 +16,47 @@ Manual checks: switch enabled accounts/currencies, pull to refresh, toggle the f
 
 ## Changed-file inventory
 
+- `AGENTS.md`
+- `docs/solana-review/02-balances.md`
+- `src/__swaps__/types/assets.ts`
 - `src/assets/networks/solana/badge@3x.png`
+- `src/components/asset-list/RecyclerAssetList2/FastComponents/FastBalanceCoinRow.native.test.tsx`
+- `src/components/asset-list/RecyclerAssetList2/FastComponents/FastBalanceCoinRow.test.tsx`
+- `src/components/asset-list/RecyclerAssetList2/FastComponents/FastBalanceCoinRow.tsx`
+- `src/components/coin-icon/RainbowCoinIcon.tsx`
+- `src/entities/assetId.test.ts`
+- `src/entities/assetId.ts`
 - `src/features/network/components/ChainImage.test.tsx`
 - `src/features/network/components/ChainImage.tsx`
+- `src/features/network/types/supportedChainId.ts`
+- `src/features/solana/constants/assets.ts`
 - `src/features/solana/constants/networkAssets.ts`
+- `src/features/solana/core/address.test.ts`
+- `src/features/solana/core/assetId.ts`
 - `src/features/solana/core/balances.test.ts`
 - `src/features/solana/core/balances.ts`
+- `src/features/solana/core/chainId.ts`
+- `src/features/solana/core/parsedAsset.ts`
 - `src/features/solana/data/fetchSolanaBalances.test.ts`
 - `src/features/solana/data/fetchSolanaBalances.ts`
 - `src/features/solana/data/solanaBalancesStore.test.ts`
 - `src/features/solana/data/solanaBalancesStore.ts`
+- `src/features/solana/data/solanaWalletBalanceStore.ts`
+- `src/features/transfer/components/SendAssetList.js`
 - `src/helpers/assets.ts`
 - `src/helpers/buildWalletSections.solana.test.ts`
 - `src/helpers/buildWalletSections.tsx`
+- `src/helpers/compareAssetsByNativeBalance.ts`
+- `src/hooks/useAccountAsset.test.ts`
+- `src/hooks/useAccountAsset.ts`
+- `src/hooks/useCoinListEditOptions.test.ts`
+- `src/hooks/useCoinListEditOptions.ts`
+- `src/hooks/useLiveWalletBalance.test.ts`
 - `src/hooks/useLiveWalletBalance.ts`
 - `src/hooks/useRefreshAccountData.ts`
+- `src/hooks/useWalletAsset.ts`
 - `src/hooks/useWalletSectionsData.ts`
+- `src/state/assets/utils.ts`
 
 This guide and its listed implementation/configuration/test files define this layer.
 

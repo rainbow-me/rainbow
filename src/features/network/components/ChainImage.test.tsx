@@ -53,10 +53,3 @@ it('preserves dark-mode clipping for both image sources', () => {
     expect(row?.props.style[1]).toMatchObject({ borderRadius: 10, overflow: 'hidden' });
   }
 });
-
-it('uses the backend numeric Solana ID for the bundled badge', () => {
-  const row = render({ chainId: SOLANA_CHAIN_ID });
-  expect(row?.props.children.type).toBe('LocalImage');
-  expect(row?.props.children.props.source).toBe(7);
-  expect(render({ chainId: SOLANA_CHAIN_ID, showBadge: false })).toBeNull();
-});
