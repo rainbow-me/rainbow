@@ -28,7 +28,8 @@ const balanceSchema = z.object({
     name: z.string().optional(),
     symbol: z.string().optional(),
     iconUrl: z.string().optional(),
-    decimals: z.number(),
+    // Proto3 omits numeric zero values.
+    decimals: z.number().default(0),
     // Proto3 omits empty strings; restore the primary string expected by shared token metadata.
     colors: z.object({ primary: z.string().default(''), fallback: z.string().optional(), shadow: z.string().optional() }).optional(),
     price: z
