@@ -1,6 +1,7 @@
 import { address as solanaAddress } from '@solana/addresses';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { convertAmountAndPriceToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { NATIVE_SOL_ADDRESS, WRAPPED_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { logger } from '@/logger';
 
@@ -105,6 +106,15 @@ describe('balances v2 boundary', () => {
     );
     expect(data.balances[0]).toMatchObject({ icon_url: '', relativeChange24h: 0, native: { balance: { amount: '0' } } });
     expect(data.balances[1]).toMatchObject({ icon_url: undefined, relativeChange24h: undefined });
+  });
+  it.each([
+    ['JPY', '100', '¥100'],
+    ['USD', '0.000123', '$0.00'],
+  ] as const)('uses the existing EVM balance format for %s %s', (currency, value, display) => {
+    const data = parseSolanaBalances({ ...response([{ ...sol, value }]), metadata: { success: true, currency } }, address, currency);
+    const evmDisplay = convertAmountAndPriceToNativeDisplay(1, value, currency).display;
+    expect(evmDisplay).toBe(display);
+    expect(data.balances[0].native.balance).toEqual({ amount: value, display: evmDisplay });
   });
   it.each(['2000000000', '0'])('retains backend unit price independently of quantity %s and capped valuation', quantity => {
     const data = parseSolanaBalances(
