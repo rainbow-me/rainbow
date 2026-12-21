@@ -176,7 +176,12 @@ export const GasSpeedButton = ({
   const { colors } = useTheme();
   const { navigate, goBack } = useNavigation();
   const nativeCurrency = userAssetsStoreManager(state => state.currency);
-  const rawColorForAsset = useColorForAsset(asset || {}, fallbackColor, false, true);
+  const rawColorForAsset = useColorForAsset(
+    asset?.uniqueId ? { ...asset, uniqueId: asset.uniqueId } : undefined,
+    fallbackColor,
+    false,
+    true
+  );
 
   const { gasFeeParamsBySpeed, updateGasFeeOption, selectedGasFee, selectedGasFeeOption, currentBlockParams } = useGas();
 

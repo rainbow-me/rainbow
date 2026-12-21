@@ -349,7 +349,7 @@ export const SendConfirmationSheet = () => {
     [amountDetails.nativeAmount, nativeCurrency]
   );
 
-  let color = useColorForAsset(asset);
+  let color = useColorForAsset(assetIsParsedAddressAsset(asset) ? asset : undefined);
 
   if (isUniqueAsset) {
     color = theme.colors.appleBlue;

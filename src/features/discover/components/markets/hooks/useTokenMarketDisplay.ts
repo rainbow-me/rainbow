@@ -44,8 +44,6 @@ export function useTokenMarketDisplay({
   const { asset } = item;
   const liveTokenId = getUniqueId(asset.address, asset.chainId);
   const accentColor = useColorForAsset({
-    address: asset.address,
-    chainId: asset.chainId,
     uniqueId: liveTokenId,
   });
 

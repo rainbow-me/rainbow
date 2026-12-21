@@ -3,37 +3,36 @@ import { useMemo } from 'react';
 import { isHex, keccak256, stringToHex } from 'viem';
 
 import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
-import { getUniqueId } from '@/entities/assetId';
 import type { ParsedAddressAsset } from '@/entities/tokens';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { getAssetColorData } from '@/resources/assets/assetColorData';
 import { useTheme } from '@/theme/ThemeContext';
+import { getAddressAndChainIdFromUniqueId } from '@/utils/ethereumUtils';
 import isETH from '@/utils/isETH';
 
 import { lightModeThemeColors } from '../styles/colors';
 import { usePersistentDominantColorFromImage } from './usePersistentDominantColorFromImage';
 
-type AssetColorInput = Partial<Pick<ParsedAddressAsset, 'address' | 'chainId' | 'uniqueId' | 'mainnet_address' | 'icon_url'>> & {
-  colors?: ParsedAddressAsset['colors'] | null;
-  iconUrl?: string | null;
-};
+type AssetColorInput = Pick<ParsedAddressAsset, 'uniqueId'> &
+  Partial<Pick<ParsedAddressAsset, 'mainnetAddress' | 'mainnet_address' | 'icon_url'>> & {
+    colors?: ParsedAddressAsset['colors'] | null;
+    iconUrl?: string | null;
+  };
 
 export default function useColorForAsset(
-  asset: AssetColorInput = {},
+  asset: AssetColorInput | undefined = undefined,
   fallbackColor: string | undefined = undefined,
   forceLightMode = false,
   forceETHColor = false
 ) {
   const { isDarkMode: isDarkModeTheme, colors } = useTheme();
-  const assetId =
-    asset.uniqueId ||
-    (asset.address && asset.chainId === SOLANA_CHAIN_ID
-      ? getUniqueId(asset.address, asset.chainId)
-      : asset.mainnet_address || asset.address);
-  const accountAsset = getAssetColorData(assetId);
-  const resolvedAddress = asset?.mainnet_address || asset?.address || accountAsset?.address;
+  const identity = asset && getAddressAndChainIdFromUniqueId(asset.uniqueId);
+  const accountAsset = getAssetColorData(asset?.uniqueId);
+  const mainnetAddress = asset?.mainnetAddress || asset?.mainnet_address;
+  const resolvedAddress = mainnetAddress || identity?.address;
+  const preserveAddressCase = !mainnetAddress && identity?.chainId === SOLANA_CHAIN_ID;
 
-  const derivedColor = usePersistentDominantColorFromImage(accountAsset?.icon_url || asset.icon_url || asset.iconUrl);
+  const derivedColor = usePersistentDominantColorFromImage(accountAsset?.icon_url || asset?.icon_url || asset?.iconUrl);
   const isDarkMode = forceLightMode || isDarkModeTheme;
 
   const colorDerivedFromAddress = useMemo(() => {
@@ -49,12 +48,12 @@ export default function useColorForAsset(
         : colors.dark
       : colors.avatarBackgrounds[
           getDeterministicIndex({
-            seed: asset.chainId === SOLANA_CHAIN_ID ? resolvedAddress : resolvedAddress.toLowerCase(),
+            seed: preserveAddressCase ? resolvedAddress : resolvedAddress.toLowerCase(),
             length: colors.avatarBackgrounds.length,
           })
         ];
     return color;
-  }, [asset.chainId, colors, forceETHColor, isDarkMode, resolvedAddress]);
+  }, [colors, forceETHColor, isDarkMode, preserveAddressCase, resolvedAddress]);
 
   return useMemo(() => {
     const candidates = isETH(resolvedAddress)
