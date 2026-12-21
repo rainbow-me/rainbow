@@ -99,7 +99,13 @@ function render() {
   act(() => {
     renderer.render(
       <QueryClientProvider client={client}>
-        <ExpandedAssetSheetContextProvider asset={routeAsset} address={address} chainId={routeAsset.chainId} hideClaimSection={false}>
+        <ExpandedAssetSheetContextProvider
+          asset={routeAsset}
+          address={address}
+          chainId={routeAsset.chainId}
+          hideClaimSection={false}
+          stockPerpSymbol={undefined}
+        >
           <Consumer />
         </ExpandedAssetSheetContextProvider>
       </QueryClientProvider>,
