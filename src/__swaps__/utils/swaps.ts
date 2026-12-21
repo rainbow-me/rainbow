@@ -515,7 +515,7 @@ export const parseAssetAndExtend = ({
 
 export function getQuotePrice(
   asset: { readonly value: Pick<SelectedSwapAsset, 'address' | 'chainId'> | null },
-  quote: SharedValue<Quote | CrosschainQuote | QuoteError | null>,
+  quote: { readonly value: Quote | CrosschainQuote | QuoteError | null },
   type: 'input' | 'output'
 ): number | null {
   'worklet';

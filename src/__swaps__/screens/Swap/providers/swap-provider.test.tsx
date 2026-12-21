@@ -6,6 +6,7 @@ import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest';
 import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { SwapAssetType } from '@/__swaps__/types/swap';
+import { type getQuotePrice } from '@/__swaps__/utils/swaps';
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { toRouteAsset } from '@/features/solana/core/swap';
 import { type AssetBalance } from '@/resources/assets/assetBalance';
@@ -28,7 +29,7 @@ const mocks = vi.hoisted(() => ({
   feeFormat: vi.fn(() => '$0.00'),
   queued: undefined as { status: string } | undefined,
   evmQuote: vi.fn(),
-  quotePrice: vi.fn(() => null),
+  quotePrice: vi.fn<typeof getQuotePrice>(() => null),
   evmExecute: vi.fn(),
   address: 'EXzw16qKGtrWTaTd5gGG29FWSUDrTEDheh5ber156MNS' as string | null,
   walletId: 'wallet-a',
@@ -425,6 +426,7 @@ beforeEach(() => {
   mocks.execute.mockReset();
   mocks.navigate.mockReset();
   mocks.evmExecute.mockReset();
+  mocks.quotePrice.mockReset().mockReturnValue(null);
   mocks.evmQuote
     .mockReset()
     .mockResolvedValue({ sellAmount: '1000000000000000', buyAmount: '1', buyAmountMinusFees: '1', swapType: 'swap' });
@@ -924,6 +926,29 @@ it('requires a new review after dismissing SDK review and keeps degen preference
   current.selectListAsset(TEST_SWAP_ASSETS['base-usdc'], true);
   render();
   expect(current.SwapSettings.degenMode.value).toBe(true);
+});
+
+it('prices an unowned EVM output from the current quote while the derived quote is stale', async () => {
+  selection.outputAsset = TEST_SWAP_ASSETS['base-usdc'];
+  delete mocks.holdings[selection.outputAsset.uniqueId];
+  mocks.evmQuote.mockResolvedValue({
+    sellAmount: '1000000000000000',
+    buyAmount: '1000000',
+    buyAmountMinusFees: '1000000',
+    swapType: 'swap',
+    buyTokenAsset: { price: { value: 1 } },
+  });
+  mocks.quotePrice.mockImplementation((_asset, quote, side) => {
+    const data = quote.value;
+    return data && !('error' in data) && side === 'output' ? (data.buyTokenAsset?.price.value ?? null) : null;
+  });
+  mount();
+  await advance();
+
+  // Reanimated's derived EVM quote can lag behind the shared quote used by the input controller.
+  const staleQuote = vi.spyOn(current.quote, 'value', 'get').mockReturnValue(null);
+  expect(current.SwapInputController.outputNativePrice.value).toBe(1);
+  staleQuote.mockRestore();
 });
 
 it('keeps the selected EVM asset when falling back between buy/sell quote prices', async () => {

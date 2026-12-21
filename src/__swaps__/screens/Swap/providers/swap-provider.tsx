@@ -279,7 +279,9 @@ export function useSwapController() {
         : evmQuoteAdapter.request({ ...params, inputAsset: evmInputAsset, outputAsset: evmOutputAsset }),
     getPrice: (asset, _quote, side) => {
       'worklet';
-      return usesSdk.value ? getSdkQuotePrice(asset, _quote, side) : getQuotePrice(asset, quote, side);
+      if (usesSdk.value) return getSdkQuotePrice(asset, _quote, side);
+      const currentQuote = _quote.value;
+      return getQuotePrice(asset, { value: currentQuote && !('executionId' in currentQuote) ? currentQuote : null }, side);
     },
     normalizeSliderAmount: (amount, asset) => {
       'worklet';
