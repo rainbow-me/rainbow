@@ -23,6 +23,7 @@ import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { equalWorklet } from '@/framework/core/safeMath';
 import * as i18n from '@/languages';
+import { getSavedFavoriteId } from '@/resources/favorites';
 import { userAssetsActions } from '@/state/assets/userAssets';
 import { DEVICE_WIDTH } from '@/utils/deviceUtils';
 
@@ -130,7 +131,7 @@ const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
 
 export const TokenToBuyList = () => {
   const { internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, outputProgress, setAsset } = useSwapContext();
-  const { results: sections, isLoading } = useSearchCurrencyLists();
+  const { results: sections, isLoading, favorites } = useSearchCurrencyLists();
 
   const [supportedChainsBooleanMap] = useState(() =>
     useBackendNetworksStore
@@ -198,6 +199,7 @@ export const TokenToBuyList = () => {
         <MemoizedCoinRow
           asset={item}
           hideFavoriteButton={item.sectionId === 'other_networks'}
+          isFavorite={getSavedFavoriteId(item, favorites) !== undefined}
           isSupportedChain={supportedChainsBooleanMap[item.chainId] ?? false}
           onPress={handleSelectToken}
           output
@@ -205,7 +207,7 @@ export const TokenToBuyList = () => {
         />
       );
     },
-    [handleSelectToken, supportedChainsBooleanMap]
+    [favorites, handleSelectToken, supportedChainsBooleanMap]
   );
 
   const listFooter = useMemo(() => {

@@ -15,7 +15,7 @@ import { type SupportedChainId } from '@/features/network/types/supportedChainId
 import { getBlockExplorer, openTokenInBlockExplorer } from '@/features/network/utils/blockExplorer';
 import { setClipboard } from '@/hooks/useClipboard';
 import * as i18n from '@/languages';
-import { toggleFavorite, useIsFavorite } from '@/resources/favorites';
+import { toggleFavorite } from '@/resources/favorites';
 
 export const COIN_ROW_WITH_PADDING_HEIGHT = 56;
 
@@ -29,6 +29,7 @@ export function CoinRow<Asset extends RainbowToken>({
   onPress,
   hideFavoriteButton = false,
   isSupportedChain = true,
+  isFavorite = false,
 }: {
   asset: Asset;
   height?: number;
@@ -39,11 +40,11 @@ export function CoinRow<Asset extends RainbowToken>({
   onPress: (asset: Asset) => void;
   hideFavoriteButton?: boolean;
   isSupportedChain?: boolean;
+  isFavorite?: boolean;
 }) {
   const { address: tokenAddress, chainId, name, symbol, icon_url: iconUrl, isVerified } = asset;
   const address = asset.isNativeAsset ? undefined : tokenAddress;
   const color = asset.colors?.primary;
-  const isFavorite = useIsFavorite(asset);
   const favoritesIconColor = useMemo(() => (isFavorite ? '#FFCB0F' : undefined), [isFavorite]);
   const onToggleFavorite = useCallback(() => void toggleFavorite(asset), [asset]);
   const handlePress = useCallback(

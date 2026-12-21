@@ -9,7 +9,7 @@ import { getUniqueId } from '@/entities/assetId';
 import { type RainbowToken } from '@/entities/tokens';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 
-import { getFavoriteAssets, getFavorites, toggleFavorite, useIsFavorite } from './favorites';
+import { getFavoriteAssets, getFavorites, getSavedFavoriteId, toggleFavorite, useFavorites } from './favorites';
 
 type State = { favorites: Record<string, RainbowToken> | undefined };
 const mocks = vi.hoisted(() => ({
@@ -76,12 +76,14 @@ const deployments = [mainnet, base, solana];
 const renderer = await vi.importActual<ReactNativeType>('react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev');
 let membership: boolean[];
 function Membership() {
-  membership = [useIsFavorite(mainnet), useIsFavorite(base), useIsFavorite(solana)];
+  const { favoritesMetadata } = useFavorites();
+  membership = deployments.map(token => getSavedFavoriteId(token, favoritesMetadata) !== undefined);
   return null;
 }
 
 function PairMembership({ tokens }: { tokens: [RainbowToken, RainbowToken] }) {
-  membership = [useIsFavorite(tokens[0]), useIsFavorite(tokens[1])];
+  const { favoritesMetadata } = useFavorites();
+  membership = tokens.map(token => getSavedFavoriteId(token, favoritesMetadata) !== undefined);
   return null;
 }
 

@@ -171,7 +171,7 @@ export function determineFavoriteAddressAndChain(asset: FavoriteIdentity) {
   };
 }
 
-function getSavedFavoriteId(asset: FavoriteIdentity, favorites: Favorites | undefined): UniqueId | undefined {
+export function getSavedFavoriteId(asset: FavoriteIdentity, favorites: Favorites | undefined): UniqueId | undefined {
   if (!favorites) return undefined;
   const { addressToFetch, chainToFetchOn } = determineFavoriteAddressAndChain(asset);
   const canonicalId = getUniqueId(addressToFetch, chainToFetchOn);
@@ -209,10 +209,6 @@ export async function toggleFavorite(asset: RainbowToken) {
   } catch (error) {
     logger.error(new RainbowError('Failed to add favorite:', error));
   }
-}
-
-export function useIsFavorite(asset: FavoriteIdentity): boolean {
-  return useFavoritesStore(state => getSavedFavoriteId(asset, state.favorites) !== undefined);
 }
 
 /** A stored favorite can have multiple selectable deployments; never replace its canonical record. */

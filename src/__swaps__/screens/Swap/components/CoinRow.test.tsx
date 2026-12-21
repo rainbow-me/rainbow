@@ -7,11 +7,9 @@ import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { setClipboard } from '@/hooks/useClipboard';
 import { USDC_ADDRESS } from '@/references/constants';
-import { toggleFavorite, useIsFavorite } from '@/resources/favorites';
+import { toggleFavorite } from '@/resources/favorites';
 
 import { CoinRow } from './CoinRow';
-
-const state = vi.hoisted(() => ({ favorite: false }));
 
 vi.mock('react', async original => ({
   ...(await original<typeof import('react')>()),
@@ -32,7 +30,7 @@ vi.mock('@/design-system', () => ({
 }));
 vi.mock('./BalancePill', () => ({ BalancePill: 'BalancePill' }));
 vi.mock('./CoinRowButton', () => ({ CoinRowButton: 'CoinRowButton' }));
-vi.mock('@/resources/favorites', () => ({ useIsFavorite: vi.fn(() => state.favorite), toggleFavorite: vi.fn() }));
+vi.mock('@/resources/favorites', () => ({ toggleFavorite: vi.fn() }));
 vi.mock('@/state/assets/userAssets', () => ({ useUserAssetsStore: vi.fn() }));
 vi.mock('@/hooks/useClipboard', () => ({ setClipboard: vi.fn() }));
 vi.mock('@/features/network/utils/blockExplorer', () => ({
@@ -50,7 +48,6 @@ vi.mock('@/languages', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  state.favorite = false;
 });
 
 const asset = { uniqueId: 'eth_1', address: 'eth' as const, chainId: 1 as const, name: 'Ethereum', symbol: 'ETH', decimals: 18 };
@@ -81,14 +78,11 @@ function infoMenu(props: {
   return info.type(info.props);
 }
 it.each([asset, solanaAsset])('renders favorite state and forwards the exact $symbol asset', selectedAsset => {
-  state.favorite = true;
-  const [, star] = actions({ asset: selectedAsset });
-  expect(vi.mocked(useIsFavorite).mock.calls[0][0]).toBe(selectedAsset);
+  const [, star] = actions({ asset: selectedAsset, isFavorite: true });
   expect(star.props.color).toBe('#FFCB0F');
   star.props.onPress();
   expect(vi.mocked(toggleFavorite).mock.calls[0][0]).toBe(selectedAsset);
-  state.favorite = false;
-  expect(actions({ asset: selectedAsset })[1].props.color).toBeUndefined();
+  expect(actions({ asset: selectedAsset, isFavorite: false })[1].props.color).toBeUndefined();
   expect(actions({ asset: selectedAsset, hideFavoriteButton: true })[1]).toBe(false);
 });
 it('omits output actions for input rows', () => {
