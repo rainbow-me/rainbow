@@ -154,7 +154,7 @@ describe('balances v2 boundary', () => {
       { ...sol, accountId: 123 },
       { ...sol, quantity: 123 },
       { ...sol, value: 123 },
-      { ...sol, asset: { ...sol.asset, decimals: undefined } },
+      { ...sol, asset: { ...sol.asset, decimals: null } },
       { ...sol, asset: { ...sol.asset, decimals: '9' } },
       { ...sol, asset: { ...sol.asset, assetId: 123 } },
       { ...sol, asset: { ...sol.asset, price: { value: '1' } } },
@@ -191,6 +191,30 @@ describe('balances v2 boundary', () => {
       'USD'
     );
     expect(data.balances.map(balance => balance.balance.amount)).toEqual([amount, amount]);
+  });
+  it("keeps the full response when proto3 omits a token's zero decimals and empty metadata", () => {
+    const token = {
+      accountId,
+      quantity: '123',
+      asset: { assetId: `${chain}/token:${address}`, chainId: chain, colors: {}, price: {} },
+    };
+    const data = parseSolanaBalances(response([sol, token]), address, 'USD');
+
+    expect(data.balances).toHaveLength(2);
+    expect(data.balances.find(balance => balance.assetId === sol.asset.assetId)).toMatchObject({
+      decimals: 9,
+      balance: { amount: '0.003676013' },
+    });
+    expect(data.balances.find(balance => balance.assetId === token.asset.assetId)).toMatchObject({
+      decimals: 0,
+      balance: { amount: '123' },
+      name: undefined,
+      symbol: undefined,
+      icon_url: undefined,
+      colors: { primary: '' },
+      relativeChange24h: undefined,
+      native: { balance: { amount: undefined }, price: undefined },
+    });
   });
   it('uses backend decimals and preserves missing labels, prices, and valuations', () => {
     const data = parseSolanaBalances(

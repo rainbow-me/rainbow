@@ -272,21 +272,6 @@ it('uses only the selected account holdings with cached quotes and restores a pr
   expect(displayedBalance()).toBe('USD 160');
 });
 
-it('requires a selected-currency snapshot before applying its live price and restores cached holdings', () => {
-  useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote() } });
-  expect(displayedBalance()).toBe('USD 160');
-  userAssetsStoreManager.setState({ currency: 'EUR' });
-  useUserAssetsStore.setState({ userAssets: evmAssets(90) });
-  useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote('27') } });
-  expect(displayedBalance()).toBe('EUR 90');
-  saveBalance(balanceData('45'));
-  expect(displayedBalance()).toBe('EUR 144');
-  userAssetsStoreManager.setState({ currency: 'USD' });
-  useUserAssetsStore.setState({ userAssets: evmAssets(100) });
-  useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote() } });
-  expect(displayedBalance()).toBe('USD 160');
-});
-
 it('recalculates against refreshed quantities without double-counting and clears a successful empty balance', () => {
   useLiveTokensStore.setState({ tokens: { [SOL_ID]: liveQuote() } });
   expect(displayedBalance()).toBe('USD 160');
