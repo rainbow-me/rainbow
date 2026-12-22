@@ -27,6 +27,7 @@ vi.mock('@/theme/ThemeContext', () => {
 });
 vi.mock('@/hooks/useColorForAsset', () => ({ default: () => '#888888' }));
 vi.mock('@/hooks/useAccountAsset', () => ({ default: () => undefined }));
+vi.mock('@/state/assets/userAssets', () => ({ useUserAssetsStore: {} }));
 vi.mock('@/features/network/stores/backendNetworksStore', async () => ({
   useBackendNetworksStore: (await import('@storesjs/stores')).createBaseStore(() => ({
     getChainsName: () => ({ [SOLANA_CHAIN_ID]: 'solana' }),
