@@ -63,7 +63,7 @@ const solanaAsset = {
 function actions(props: Partial<Parameters<typeof CoinRow>[0]> = {}) {
   const row = CoinRow({ asset, output: true, onPress: vi.fn(), ...props });
   const column = row.props.children.props.children[1];
-  return column ? column.props.children.props.children.props.children : undefined;
+  return column ? column.props.children.props.children.props.children.filter(Boolean) : undefined;
 }
 function infoMenu(props: {
   address: SupportedAssetAddress;
@@ -83,7 +83,7 @@ it.each([asset, solanaAsset])('renders favorite state and forwards the exact $sy
   star.props.onPress();
   expect(vi.mocked(toggleFavorite).mock.calls[0][0]).toBe(selectedAsset);
   expect(actions({ asset: selectedAsset, isFavorite: false })[1].props.color).toBeUndefined();
-  expect(actions({ asset: selectedAsset, hideFavoriteButton: true })[1]).toBe(false);
+  expect(actions({ asset: selectedAsset, hideFavoriteButton: true })[1]).toBeUndefined();
 });
 it('omits output actions for input rows', () => {
   expect(actions({ output: false })).toBeUndefined();
