@@ -6,14 +6,21 @@ import { APPLE_PAY_COUNTRY_CODE, APPLE_PAY_CURRENCY_CODE, APPLE_PAY_MERCHANT_ID,
 import { USES_STAGING_PLATFORM } from '../services/cashPlatformClient';
 import { getCreationClosedAt, getServerNow, ORDER_REQUEST_TTL_MS } from '../services/rampClock';
 import { createBuyOrder, getOrder, type ApplePayOrder, type ApplePayPayment } from '../services/rampDeviceClient';
+import { OrderFailureReason, OrderStatus, type BuyOrder } from '../services/rampOrder';
+import { recordCashPurchase } from '../utils/recordCashPurchase';
 
 type PaymentState =
   | { status: 'idle' }
   | { status: 'authorizing' }
   | { status: 'charging' }
-  | { status: 'unknown' }
-  | { status: 'processing' }
-  | { status: 'failed'; reason: 'declined' | 'amount' | 'generic' };
+  /** The Apple Pay sheet has closed and the order has no final status yet. */
+  | {
+      status: 'pending';
+      /** Epoch ms the Apple Pay sheet closed; 0 for an order recovered after a restart. */
+      placedAt: number;
+    }
+  | { status: 'completed' }
+  | { status: 'failed'; reason: 'declined' | 'generic' };
 
 type PaymentStore = {
   payment: PaymentState;
@@ -31,26 +38,39 @@ export const useApplePayStore = createBaseStore<PaymentStore>((set, get) => {
     set({ payment });
   }
 
-  function finish(result: Exclude<Awaited<ReturnType<typeof getOrder>>, 'unknown'> | 'amount' | 'declined') {
+  function finish(payment: Extract<PaymentState, { status: 'completed' | 'failed' }>) {
     storage.remove(key);
-    if (result === 'amount' || result === 'declined') setPayment({ status: 'failed', reason: result });
-    else if (result === 'ORDER_STATUS_FAILED' || result === 'notFound') setPayment({ status: 'failed', reason: 'generic' });
-    else setPayment({ status: 'processing' });
+    setPayment(payment);
+  }
+
+  /** Applies a final result and returns true, or returns false while the order is still in flight. */
+  function settle(result: BuyOrder | 'notFound' | 'declined' | 'amount'): boolean {
+    if (typeof result === 'object') {
+      if (result.status === OrderStatus.Completed) {
+        // Recorded before the saved order is cleared: a kill in between records again on resume,
+        // and the pending transaction store replaces an entry with the same hash.
+        recordCashPurchase(result, 'applePayStore');
+        finish({ status: 'completed' });
+        return true;
+      }
+      if (result.status !== OrderStatus.Failed) return false;
+    }
+    const declined = result === 'declined' || (typeof result === 'object' && result.failureReason === OrderFailureReason.PaymentRejected);
+    finish({ status: 'failed', reason: declined ? 'declined' : 'generic' });
+    return true;
   }
 
   // A timeout, even after days, isn't proof that the charge failed.
   async function poll(order: ApplePayOrder, delay = 2000): Promise<void> {
     const result = await getOrder(order.id, getCreationClosedAt(order.expireTime));
-    if (result === 'unknown') {
-      setTimeout(() => void poll(order, Math.min(delay * 2, 60000)), delay);
-    } else finish(result);
+    if (result === 'unknown' || !settle(result)) setTimeout(() => void poll(order, Math.min(delay * 2, 60000)), delay);
   }
 
   function resume() {
     if (get().payment.status !== 'idle') return;
     const saved = storage.getString(key);
     if (!saved) return;
-    setPayment({ status: 'unknown' });
+    setPayment({ status: 'pending', placedAt: 0 });
     void poll(JSON.parse(saved));
   }
 
@@ -76,7 +96,7 @@ export const useApplePayStore = createBaseStore<PaymentStore>((set, get) => {
 
     const authorized = payment;
     setPayment({ status: 'charging' });
-    async function submit(): Promise<Exclude<Awaited<ReturnType<typeof createBuyOrder>>, 'conflict' | 'internal'> | 'notFound'> {
+    async function submit(): Promise<BuyOrder | 'declined' | 'amount' | 'notFound' | 'unknown'> {
       const first = await createBuyOrder(order, walletAddress, amount, authorized);
       if (first === 'conflict') return getOrder(order.id);
       if (first !== 'internal') return first;
@@ -86,16 +106,15 @@ export const useApplePayStore = createBaseStore<PaymentStore>((set, get) => {
       return retry === 'internal' || retry === 'conflict' ? getOrder(order.id) : retry;
     }
     const result = await submit();
-    if (result === 'unknown') {
+    // The purchase is recorded from GetOrder, so even a completed create response is followed by a lookup.
+    if (result === 'unknown' || (typeof result === 'object' && result.status !== OrderStatus.Failed)) {
       applePay.completeAuthorization(true);
-      setPayment({ status: 'unknown' });
+      setPayment({ status: 'pending', placedAt: Date.now() });
       void poll(order);
       return;
     }
-    applePay.completeAuthorization(
-      result !== 'declined' && result !== 'amount' && result !== 'ORDER_STATUS_FAILED' && result !== 'notFound'
-    );
-    finish(result);
+    applePay.completeAuthorization(false);
+    settle(result);
   }
 
   return {
@@ -105,12 +124,13 @@ export const useApplePayStore = createBaseStore<PaymentStore>((set, get) => {
     resume,
     reset: () => {
       const { status } = get().payment;
-      if (status === 'failed' || status === 'processing') set({ payment: { status: 'idle' }, walletAddress: null });
+      if (status === 'failed' || status === 'completed') set({ payment: { status: 'idle' }, walletAddress: null });
       else if (status !== 'idle') set({ walletAddress: null });
     },
   };
 });
 
 export function hasPendingApplePayOrder(): boolean {
-  return useApplePayStore.getState().payment.status !== 'idle' || Boolean(storage.getString(key));
+  const { status } = useApplePayStore.getState().payment;
+  return (status !== 'idle' && status !== 'completed') || Boolean(storage.getString(key));
 }

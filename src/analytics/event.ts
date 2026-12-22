@@ -5,7 +5,7 @@ import { type LearnCategory } from '@/components/cards/utils/types';
 import { type FiatProviderName } from '@/entities/f2c';
 import { type UnlockableAppIconKey } from '@/features/app-icon/models/appIcons';
 import { type CashSignInTrigger } from '@/features/cash/services/cashSignInService';
-import { type OrderFailureReason, type RampNetwork } from '@/features/cash/services/rampClient';
+import { type OrderFailureReason, type RampNetwork } from '@/features/cash/services/rampOrder';
 import { type CashAuthIntent } from '@/features/cash/stores/cashAuthGateStore';
 import { type TelemetryErrorReason } from '@/features/cash/utils/getTelemetryErrorReason';
 import { type CandleResolution, type ChartType } from '@/features/charts/types';

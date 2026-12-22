@@ -1630,6 +1630,12 @@
         "signup_paused_description": "Sorry, you can’t deposit cash right now. Please try again later."
       },
       "add_cash_screen": {
+        "buy_error_generic": "Something went wrong. Try again",
+        "buy_error_title": "Purchase Failed",
+        "contact_support": "Contact Support",
+        "payment_rejected": "Your card declined this payment",
+        "pending_description": "Adding cash is in progress.\nThis may take up to a few minutes.",
+        "pending_title": "Adding Cash...",
         "estimate_error": "Couldn’t get estimate",
         "minimum": "Minimum %{amount}",
         "receive": "Receive",
