@@ -21,6 +21,42 @@ and this project adheres to [Semantic Versioning](http://semver.org/)
 
 ### Testing
 
+## [2.0.51](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.51)
+
+### Added
+
+- Label tokenized stocks and stablecoins with a Token Details section and info sheets (https://github.com/rainbow-me/rainbow/pull/7967)
+- Show the underlying stock name for tokenized stocks in the wallet list (https://github.com/rainbow-me/rainbow/pull/7974)
+- Add Cash Balance widget to the wallet screen (https://github.com/rainbow-me/rainbow/pull/7777)
+- Enable paired mnemonic accounts for Solana [1/5] (https://github.com/rainbow-me/rainbow/pull/7959)
+- Add Coinflow Add Cash amount sheet with an Apple Pay receive estimate (https://github.com/rainbow-me/rainbow/pull/7979)
+- Add Underlying Asset sheet (APP-4228) (https://github.com/rainbow-me/rainbow/pull/7990)
+- Link perp markets and spot tokens (Underlying Asset, Perp info, Spot Trade and Perp cards) (https://github.com/rainbow-me/rainbow/pull/7989)
+- Add local simulation engine (https://github.com/rainbow-me/rainbow/pull/7980)
+- Integrate simulation previews (https://github.com/rainbow-me/rainbow/pull/7981)
+- Show the underlying company's description on tokenized stocks (https://github.com/rainbow-me/rainbow/pull/7999)
+- Apply design feedback to the perp, issuer and Trade Spot cards (APP-4261) (https://github.com/rainbow-me/rainbow/pull/7995)
+- Authorize Coinflow Apple Pay purchases on iOS (APP-4155) (https://github.com/rainbow-me/rainbow/pull/8001)
+- Add Buy + Trade Perp buttons on tokenized stock sheet (APP-4259) (https://github.com/rainbow-me/rainbow/pull/7994)
+
+### Changed
+
+- Bump iOS and Android to v2.0.51 (https://github.com/rainbow-me/rainbow/pull/7964)
+- Bump `react-native-interaction-primitives` and `react-native-blur-view` (https://github.com/rainbow-me/rainbow/pull/7972)
+- Simplify assets and positions stores (https://github.com/rainbow-me/rainbow/pull/7947)
+- Request wallet summaries only for wallets that are due (https://github.com/rainbow-me/rainbow/pull/7970)
+
+### Fixed
+
+- Use the underlying stock's icon in the wallet list and the token sheet's Balance card (https://github.com/rainbow-me/rainbow/pull/7978)
+- Skip simulation on chains where the backend can't simulate (https://github.com/rainbow-me/rainbow/pull/7971)
+- Don't report exit fee RPC transport failures as errors (https://github.com/rainbow-me/rainbow/pull/7988)
+- Show the icon on the last token in the send asset list (https://github.com/rainbow-me/rainbow/pull/7998)
+- Restore charts, reconcile fills from trades, and support fractional payouts for Polymarket (https://github.com/rainbow-me/rainbow/pull/7997)
+- Use the underlying stock's icon in the send flow (APP-4260) (https://github.com/rainbow-me/rainbow/pull/7996)
+- Let wallets with a perps balance open positions without onchain funds (APP-4022) (https://github.com/rainbow-me/rainbow/pull/8002)
+- Don't fetch Hyperliquid account data without a wallet address (https://github.com/rainbow-me/rainbow/pull/7992)
+
 ## [2.0.50](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.50)
 
 ### Added
