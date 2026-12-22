@@ -2,18 +2,11 @@ import { expect, it, vi } from 'vitest';
 
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 
-import { getAddressAndChainIdFromUniqueId } from './ethereumUtils';
+import { getAddressAndChainIdFromUniqueId } from './getAddressAndChainIdFromUniqueId';
 
-vi.mock('@/state/assets/userAssets', () => ({}));
-vi.mock('@/state/assets/userAssetsStoreManager', () => ({}));
-vi.mock('@/state/wallets/walletsStore', () => ({}));
-vi.mock('@/handlers/assets', () => ({}));
-vi.mock('@/handlers/web3', () => ({}));
-vi.mock('@/utils/openInBrowser', () => ({}));
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: { getState: () => ({ getChainsIdByName: () => ({ mainnet: 1, solana: SOLANA_CHAIN_ID }) }) },
 }));
-vi.mock('@/graphql', () => ({ metadataClient: {} }));
 
 const SOLANA_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const EVM_ADDRESS = '0xAbCd000000000000000000000000000000000000';
