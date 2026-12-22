@@ -11,7 +11,10 @@ import { metadataClient } from '@/graphql';
 import { type Token } from '@/graphql/__generated__/metadata';
 import { isNativeAsset } from '@/handlers/assets';
 import { convertAmountToPercentageDisplay } from '@/helpers/utilities';
+import { logger } from '@/logger';
 import { createQueryKey, queryClient, type QueryConfig, type QueryFunctionArgs, type QueryFunctionResult } from '@/react-query';
+import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
+import { getAddressAndChainIdFromUniqueId } from '@/utils/getAddressAndChainIdFromUniqueId';
 
 export const EXTERNAL_TOKEN_CACHE_TIME = 1000 * 60 * 60 * 24; // 24 hours
 export const EXTERNAL_TOKEN_STALE_TIME = 1000 * 60; // 1 minute
@@ -123,3 +126,22 @@ export function useExternalToken(
     ...config,
   });
 }
+
+export const getExternalAssetFromCache = (uniqueId: string) => {
+  const nativeCurrency = userAssetsStoreManager.getState().currency;
+  const { address, chainId } = getAddressAndChainIdFromUniqueId(uniqueId);
+
+  try {
+    const cachedExternalAsset = queryClient.getQueryData<FormattedExternalAsset<SupportedChainId>>(
+      externalTokenQueryKey({
+        address,
+        currency: nativeCurrency,
+        chainId,
+      })
+    );
+
+    return cachedExternalAsset;
+  } catch (e) {
+    logger.warn(`[externalAssetsQuery]: Error retrieving external asset from cache: ${e}`);
+  }
+};

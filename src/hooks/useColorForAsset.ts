@@ -7,7 +7,7 @@ import type { ParsedAddressAsset } from '@/entities/tokens';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { getAssetColorData } from '@/resources/assets/assetColorData';
 import { useTheme } from '@/theme/ThemeContext';
-import { getAddressAndChainIdFromUniqueId } from '@/utils/ethereumUtils';
+import { getAddressAndChainIdFromUniqueId } from '@/utils/getAddressAndChainIdFromUniqueId';
 import isETH from '@/utils/isETH';
 
 import { lightModeThemeColors } from '../styles/colors';

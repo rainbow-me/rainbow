@@ -1,7 +1,7 @@
 import { normalizeAssetId } from '@/entities/assetId';
-import { getExternalAssetFromCache } from '@/utils/ethereumUtils';
 
 import { getAssetHolding } from './assetHolding';
+import { getExternalAssetFromCache } from './externalAssetsQuery';
 
 /** Read existing color data on render without subscribing or fetching. */
 export function getAssetColorData(uniqueId: string | undefined) {

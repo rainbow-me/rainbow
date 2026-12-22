@@ -44,7 +44,8 @@ import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { swapsStore } from '@/state/swaps/swapsStore';
 import { getSelectedWallet, getWalletAddresses, getWallets, setSelectedWallet, updateWallets } from '@/state/wallets/walletsStore';
-import ethereumUtils, { getAddressAndChainIdFromUniqueId, getUniqueIdNetwork } from '@/utils/ethereumUtils';
+import ethereumUtils, { getUniqueIdNetwork } from '@/utils/ethereumUtils';
+import { getAddressAndChainIdFromUniqueId } from '@/utils/getAddressAndChainIdFromUniqueId';
 import profileUtils from '@/utils/profileUtils';
 
 import { getGlobal } from '../handlers/localstorage/common';
