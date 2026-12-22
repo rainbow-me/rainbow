@@ -10,8 +10,8 @@ import type * as SummaryStoreModule from './useWalletSummaryStore';
 const post = vi.hoisted(() => vi.fn());
 vi.mock('@/resources/addys/client', () => ({ getAddysHttpClient: () => ({ post }) }));
 
-vi.mock('@/state/assets/userAssetsStoreManager', async () => ({
-  userAssetsStoreManager: (await import('@storesjs/stores')).createBaseStore(() => ({ currency: 'USD' })),
+vi.mock('@/features/settings/data/appSettingsStore', async () => ({
+  useAppSettingsStore: (await import('@storesjs/stores')).createBaseStore(() => ({ currency: 'USD' })),
 }));
 
 vi.mock('@/state/wallets/walletsStore', async () => ({
@@ -42,7 +42,7 @@ type WalletsState = { accountAddress: string; wallets: typeof WALLETS | null };
 let store: typeof SummaryStoreModule.useWalletSummaryQueryStore;
 let summary: typeof SummaryStoreModule;
 let wallets: BaseStore<WalletsState>;
-let currencyStore: BaseStore<{ currency: string }>;
+let currencyStore: typeof import('@/features/settings/data/appSettingsStore').useAppSettingsStore;
 let unsubscribe: (() => void) | undefined;
 let omit: string[] = [];
 
@@ -82,9 +82,7 @@ async function loadStore() {
   ({ useWalletsStore: wallets } = (await import('@/state/wallets/walletsStore')) as unknown as {
     useWalletsStore: BaseStore<WalletsState>;
   });
-  ({ userAssetsStoreManager: currencyStore } = (await import('@/state/assets/userAssetsStoreManager')) as unknown as {
-    userAssetsStoreManager: BaseStore<{ currency: string }>;
-  });
+  ({ useAppSettingsStore: currencyStore } = await import('@/features/settings/data/appSettingsStore'));
   wallets.setState({ accountAddress: SELECTED, wallets: WALLETS });
   currencyStore.setState({ currency: 'USD' });
   summary = await import('./useWalletSummaryStore');

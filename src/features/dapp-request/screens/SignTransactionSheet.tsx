@@ -31,6 +31,7 @@ import useGas from '@/features/gas/hooks/useGas';
 import { ChainImage } from '@/features/network/components/ChainImage';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId, type Network } from '@/features/network/types/backendNetworks';
+import { useAppSettingsStore } from '@/features/settings/data/appSettingsStore';
 import { loadWallet } from '@/features/wallet/data/loadWallet';
 import { maybeSignUri } from '@/handlers/imgix';
 import { getProvider } from '@/handlers/web3';
@@ -42,7 +43,6 @@ import { sendTransaction, signPersonalMessage, signTransaction, signTypedDataMes
 import { useNavigation } from '@/navigation/Navigation';
 import type Routes from '@/navigation/routesNames';
 import { type RootStackParamList } from '@/navigation/types';
-import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { addNewTransaction } from '@/state/pendingTransactions/addNewTransaction';
 import { executeFn, TimeToSignOperation } from '@/state/performance/performance';
 import { switchWallet } from '@/state/wallets/switchWallet';
@@ -83,7 +83,7 @@ export function SignTransactionSheet() {
 function SigningRequest() {
   const { goBack } = useNavigation();
   const { colors, isDarkMode } = useTheme();
-  const currency = userAssetsStoreManager(state => state.currency);
+  const currency = useAppSettingsStore(state => state.currency);
 
   const { params } = useRoute<RouteProp<RootStackParamList, typeof Routes.CONFIRM_REQUEST>>();
   const {

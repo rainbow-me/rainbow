@@ -20,13 +20,13 @@ import { usePerpMarketLinksStore } from '@/features/perps/stores/perpMarketLinks
 import { type PerpMarket } from '@/features/perps/types';
 import { HYPERLIQUID_NAME, resolveMarketDeployer, type MarketDeployer } from '@/features/perps/utils/marketDeployers';
 import { getPerpInfoText } from '@/features/perps/utils/perpInfoText';
+import { useAppSettingsStore } from '@/features/settings/data/appSettingsStore';
 import { ExpandableDescriptionCard } from '@/framework/ui/components/ExpandableDescriptionCard';
 import { multiply } from '@/helpers/utilities';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { useExternalToken } from '@/resources/assets/externalAssetsQuery';
-import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { getSolidColorEquivalent } from '@/worklets/colors';
 
@@ -232,7 +232,7 @@ export const AboutSection = memo(function AboutSection({ market }: { market: Per
   const { accentColors } = usePerpsAccentColorContext();
   const { isDarkMode } = useColorMode();
   const marketColor = useHyperliquidMarketsStore(state => getHighContrastColor(state.getColor(market.symbol), isDarkMode));
-  const currency = userAssetsStoreManager(state => state.currency);
+  const currency = useAppSettingsStore(state => state.currency);
   // Same query as the Spot Trade card, so this is a cache hit
   const { data: spotTokenAsset } = useExternalToken({
     address: spotToken?.address ?? '',
