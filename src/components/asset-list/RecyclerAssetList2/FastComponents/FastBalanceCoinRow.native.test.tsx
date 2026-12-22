@@ -36,6 +36,7 @@ vi.mock('@/features/currency/utils/nativeDisplay', () => ({ convertAmountToNativ
 vi.mock('@/hooks/useAccountAsset', () => ({
   default: (id: string | undefined) => evmStore(state => (id ? state[id] : undefined)),
 }));
+vi.mock('@/state/assets/userAssets', () => ({ useUserAssetsStore: {} }));
 vi.mock('@/features/solana/data/solanaBalancesStore', () => ({
   useSolanaWalletBalances: (
     selector: (value: { data: { balances: Map<string, SolanaBalance> } }) => unknown,

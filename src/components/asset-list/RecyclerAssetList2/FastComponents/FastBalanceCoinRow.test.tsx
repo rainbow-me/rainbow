@@ -34,6 +34,7 @@ vi.mock('@/features/solana/data/solanaBalancesStore', () => ({
   selectSolanaBalance: (value: { data: { balances: Map<string, SolanaBalance> } }, id: string) => value.data.balances.get(id),
 }));
 vi.mock('@/hooks/useAccountAsset', () => ({ default: state.evmReads }));
+vi.mock('@/state/assets/userAssets', () => ({ useUserAssetsStore: {} }));
 vi.mock('@/hooks/useCoinListEditOptions', () => ({ useCoinListFinishEditingOptions: () => ({ selectedItems: [] }) }));
 vi.mock('@/navigation/Navigation', () => ({ default: { handleAction: state.navigate } }));
 vi.mock('@/navigation/routesNames', () => ({ default: { EXPANDED_ASSET_SHEET_V2: 'ExpandedAssetSheet' } }));
