@@ -4,7 +4,7 @@ import * as Value from 'ox/Value';
 import type { Amount } from './types';
 
 const MAX_SYMBOL_LENGTH = 24;
-const SYMBOL_SEPARATOR = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\s]/u;
+const SYMBOL_SEPARATOR = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\s\u2800]/u;
 
 /**
  * Bounds token symbols and falls back to the contract address when no visible characters remain.
