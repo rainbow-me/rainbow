@@ -15,7 +15,7 @@ vi.mock('react', async importOriginal => ({
   ...(await importOriginal<typeof import('react')>()),
   useMemo: (compute: () => unknown) => compute(),
 }));
-vi.mock('@/env', () => ({ IS_TEST: false, IS_DEV: false, IS_PROD: false, RPC_PROXY_API_KEY: undefined }));
+vi.mock('@/env', () => ({ IS_TEST: false, IS_DEV: false, IS_PROD: false, IS_STORE_INSTALL: false, RPC_PROXY_API_KEY: undefined }));
 vi.mock('@/analytics', () => ({ analytics: { track: vi.fn() } }));
 vi.mock('@/features/delegation/utils/relayService', () => ({ relayService: { getStatus: vi.fn() } }));
 vi.mock('@/features/cash/utils/mockCashTransactionByHash', () => ({ getMockCashTransactionByHash: vi.fn() }));
