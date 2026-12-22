@@ -186,13 +186,13 @@ export function getSavedFavoriteId(asset: FavoriteIdentity, favorites: Favorites
   return undefined;
 }
 
-/** Identity, metadata loading and casing are handled here for every favorite caller. */
+/** Returns the new membership after updating the store, or undefined if adding fails. */
 export async function toggleFavorite(asset: RainbowToken) {
   const favorites = useFavoritesStore.getState().favorites || queryClient.getQueryData<Favorites>(favoritesQueryKey) || {};
   const savedId = getSavedFavoriteId(asset, favorites);
   if (savedId !== undefined) {
     useFavoritesStore.setState({ favorites: omit(favorites, savedId) });
-    return;
+    return false;
   }
   const { addressToFetch: address, chainToFetchOn: chainId } = determineFavoriteAddressAndChain(asset);
   const uniqueId = getUniqueId(address, chainId);
@@ -206,6 +206,7 @@ export async function toggleFavorite(asset: RainbowToken) {
       symbol: favorite.symbol,
     });
     useFavoritesStore.setState({ favorites: { ...(useFavoritesStore.getState().favorites ?? favorites), ...metadata } });
+    return true;
   } catch (error) {
     logger.error(new RainbowError('Failed to add favorite:', error));
   }

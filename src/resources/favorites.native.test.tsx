@@ -5,6 +5,7 @@ import { type BaseStoreOptions, type createBaseStore, type StateCreator } from '
 import { type ReactNativeType } from 'react-native/types_generated/Libraries/Renderer/shims/ReactNativeTypes.d';
 import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest';
 
+import ExchangeAssetList, { type EnrichedExchangeAsset } from '@/components/ExchangeAssetList';
 import { getUniqueId } from '@/entities/assetId';
 import { type RainbowToken } from '@/entities/tokens';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
@@ -12,10 +13,35 @@ import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { getFavoriteAssets, getFavorites, getSavedFavoriteId, toggleFavorite, useFavorites } from './favorites';
 
 type State = { favorites: Record<string, RainbowToken> | undefined };
+type DiscoverRow = { favorite: boolean; toggleFavorite: (onNewEmoji: () => void) => Promise<void> };
 const mocks = vi.hoisted(() => ({
   store: undefined as unknown as ReturnType<typeof createBaseStore<State>>,
   fetch: vi.fn(),
+  haptics: vi.fn(),
+  rows: [] as DiscoverRow[],
 }));
+vi.mock('react-native', async original => ({
+  ...(await original<typeof import('react-native')>()),
+  SectionList: ({ sections }: { sections: { data: DiscoverRow[] }[] }) => {
+    mocks.rows = sections.flatMap(section => section.data);
+    return null;
+  },
+}));
+vi.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+vi.mock('react-native-turbo-haptics', () => ({ triggerHaptics: mocks.haptics }));
+vi.mock('@/components/asset-list/RecyclerAssetList2/FastComponents/FastCurrencySelectionRow', () => ({ default: () => null }));
+vi.mock('@/components/contacts', () => ({ ContactRow: () => null }));
+vi.mock('@/components/exchangeAssetRowContextMenuProps', () => ({ default: () => ({}) }));
+vi.mock('@/components/ExchangeTokenRow', () => ({ default: () => null }));
+vi.mock('@/components/text', () => ({ GradientText: () => null }));
+vi.mock('@/components/toasts', () => ({ CopyToast: () => null, ToastPositionContainer: () => null }));
+vi.mock('@/components/easing-gradient/EasingGradient', () => ({ EasingGradient: () => null }));
+vi.mock('@/design-system', () => ({ Box: ({ children }: React.PropsWithChildren) => children }));
+vi.mock('@/hooks/useAccountSettings', () => ({ default: () => ({ nativeCurrency: 'USD', nativeCurrencySymbol: '$' }) }));
+vi.mock('@/hooks/useAndroidScrollViewGestureHandler', () => ({ default: () => ({}) }));
+vi.mock('@/navigation/Navigation', () => ({ useNavigation: () => ({}) }));
+vi.mock('@/styles', () => ({ colors: {} }));
+vi.mock('@/theme/ThemeContext', () => ({ useTheme: () => ({}) }));
 vi.mock('@storesjs/stores', async original => {
   const stores = await original<typeof import('@storesjs/stores')>();
   return {
@@ -91,11 +117,83 @@ beforeEach(() => {
   mocks.store.setState({ favorites: {} });
   mocks.store.persist?.clearStorage();
   mocks.fetch.mockReset();
+  mocks.haptics.mockClear();
   mocks.fetch.mockImplementation(async ({ chainId }) => deployments.find(token => token.chainId === chainId));
   act(() => renderer.render(<Membership />, 154, undefined, undefined));
 });
 afterEach(() => {
   act(() => renderer.unmountComponentAtNode(154));
+});
+
+function mountDiscover() {
+  act(() =>
+    renderer.render(
+      <ExchangeAssetList
+        ref={React.createRef()}
+        footerSpacer={false}
+        itemProps={{ onPress: vi.fn(), showBalance: false, showFavoriteButton: true }}
+        items={[{ title: '', data: [mainnet as EnrichedExchangeAsset] }]}
+        query=""
+        testID="discover"
+      />,
+      154,
+      undefined,
+      undefined
+    )
+  );
+}
+
+it('Discover displays saved favorites and follows changes made elsewhere', async () => {
+  mocks.store.setState({ favorites: { [mainnet.uniqueId]: mainnet } });
+  mountDiscover();
+  expect(mocks.rows[0].favorite).toBe(true);
+
+  const onNewEmoji = vi.fn();
+  let toggle!: Promise<void>;
+  act(() => {
+    toggle = mocks.rows[0].toggleFavorite(onNewEmoji);
+  });
+  expect(mocks.rows[0].favorite).toBe(false);
+  expect(mocks.store.getState().favorites).toEqual({});
+  await act(async () => toggle);
+  expect(mocks.haptics).toHaveBeenCalledWith('selection');
+  expect(onNewEmoji).not.toHaveBeenCalled();
+  expect(mocks.fetch).not.toHaveBeenCalled();
+
+  await act(async () => toggleFavorite(base));
+  expect(mocks.rows[0].favorite).toBe(true);
+  await act(async () => toggleFavorite(solana));
+  expect(mocks.rows[0].favorite).toBe(false);
+});
+
+it.each([true, false])('Discover waits for a successful save before filling and celebrating (success=%s)', async success => {
+  mountDiscover();
+  let resolve!: (token: RainbowToken) => void;
+  let reject!: (error: Error) => void;
+  mocks.fetch.mockImplementation(
+    () =>
+      new Promise<RainbowToken>((done, fail) => {
+        resolve = done;
+        reject = fail;
+      })
+  );
+  const onNewEmoji = vi.fn();
+  let toggle!: Promise<void>;
+  act(() => {
+    toggle = mocks.rows[0].toggleFavorite(onNewEmoji);
+  });
+  expect(mocks.rows[0].favorite).toBe(false);
+  expect(mocks.haptics).not.toHaveBeenCalled();
+  expect(onNewEmoji).not.toHaveBeenCalled();
+
+  await act(async () => {
+    if (success) resolve(mainnet);
+    else reject(new Error('metadata unavailable'));
+    await toggle;
+  });
+  expect(mocks.rows[0].favorite).toBe(success);
+  expect(onNewEmoji).toHaveBeenCalledTimes(success ? 1 : 0);
+  expect(mocks.haptics.mock.calls).toEqual(success ? [['notificationSuccess']] : []);
 });
 
 it.each([base, solana])('shares favorite membership across deployments when added on $chainId', async selected => {
