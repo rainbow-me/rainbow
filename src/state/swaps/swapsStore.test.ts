@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { rainbowStorage } from '@/state/internal/rainbowStorage';
 
 import { swapsStore } from './swapsStore';
 
@@ -82,4 +84,32 @@ it('keeps the newest three different swaps for a new user', () => {
       .reverse()
       .map(entry => entry.uniqueId)
   );
+});
+
+it('loads recent swaps saved with mixed-case EVM IDs under their current ID, once per token', async () => {
+  const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+  const second = asset('0x' + 'b'.repeat(40));
+  const { name, version } = swapsStore.persist.getOptions();
+  rainbowStorage.set(
+    name ?? '',
+    JSON.stringify({
+      state: {
+        recentSwaps: [
+          [ChainId.mainnet, [asset(address), asset(address.toLowerCase()), second].map((entry, i) => ({ ...entry, swappedAt: 3 - i }))],
+          [SOLANA_CHAIN_ID, [{ address: mint, chainId: SOLANA_CHAIN_ID, uniqueId: `${mint}_1399811149`, swappedAt: 1 }]],
+        ],
+      },
+      version,
+    })
+  );
+  await swapsStore.persist.rehydrate();
+
+  const saved = Array.from(swapsStore.getState().recentSwaps.values(), swaps => swaps.map(swap => [swap.uniqueId, swap.swappedAt]));
+  expect(saved).toEqual([
+    [
+      ['0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48_1', 3],
+      [second.uniqueId, 1],
+    ],
+    [[`${mint}_1399811149`, 1]],
+  ]);
 });

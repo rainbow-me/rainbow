@@ -4,7 +4,6 @@ import { createBaseStore } from '@storesjs/stores';
 import { type ReactNativeType } from 'react-native/types_generated/Libraries/Renderer/shims/ReactNativeTypes.d';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { getUniqueId } from '@/entities/assetId';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 
@@ -55,7 +54,7 @@ vi.mock('react-native-reanimated', async () => {
 const renderer = await vi.importActual<ReactNativeType>('react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev');
 const networks = useBackendNetworksStore.getState().backendNetworks;
 const withoutBase = networks.filter(network => network.id !== String(ChainId.base));
-const baseNativeId = getUniqueId(useBackendNetworksStore.getState().getChainsNativeAsset()[ChainId.base].address, ChainId.base);
+const baseNativeId = '0x0000000000000000000000000000000000000000_8453';
 function render() {
   act(() => renderer.render(<SyncSwapStateAndSharedValues />, 132, undefined, undefined));
 }

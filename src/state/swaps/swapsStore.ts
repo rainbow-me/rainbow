@@ -1,4 +1,5 @@
 import { createBaseStore, type StorageValue } from '@storesjs/stores';
+import { uniqBy } from 'lodash';
 
 import { INITIAL_SLIDER_POSITION } from '@/__swaps__/screens/Swap/constants';
 import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
@@ -90,7 +91,16 @@ function deserialize<SerializedState>(serializedState: SerializedState): Storage
   let recentSwaps = new Map<ChainId, RecentSwap[]>();
   try {
     if (state.recentSwaps) {
-      recentSwaps = new Map(state.recentSwaps);
+      // Entries saved before EVM IDs were lowercased can differ from the current ID, or repeat a token, by casing alone
+      recentSwaps = new Map(
+        state.recentSwaps.map(([chainId, swaps]) => [
+          chainId,
+          uniqBy(
+            swaps.map(swap => ({ ...swap, uniqueId: normalizeAssetId(swap.uniqueId) })),
+            'uniqueId'
+          ),
+        ])
+      );
     }
   } catch (error) {
     logger.error(new RainbowError(`[swapsStore]: Failed to convert recentSwaps from swaps storage`), { error });
