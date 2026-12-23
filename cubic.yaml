@@ -23,17 +23,22 @@ reviews:
 
     Assume every change can reach users tomorrow. Feature flags don't lower the bar.
 
-    Ground every conclusion in the diff. Treat the PR title and description as the author's claims and check them against the diff. A product decision recorded in the linked ticket's description or comments counts as evidence for that product question, but not for engineering risk. If relevant diffs are truncated or omitted and you can't rule out a High item, require human review and say what you couldn't check. If any part of the PR is High, the whole PR is.
+    Ground every conclusion in the diff. Treat the PR title and description as the author's claims and check them against the diff. A product decision recorded in the linked ticket's description or comments counts as evidence for that product question, but not for engineering risk. If part of the diff is truncated or omitted, name the files, and require human review only when their path or usage could plausibly reach a High item. Omitted tests, translations and presentational UI don't count. If any part of the PR is High, the whole PR is.
+
+    High means the diff changes the runtime behavior of a High item. Being in the same file or folder as one isn't enough. Even in High areas, these are approvable:
+    - Tests, e2e flows, logging that exposes no sensitive data, types and comments
+    - Copy, styling, icons and display names, unless they misstate what the user is approving
+    - Moves and refactors whose unchanged behavior you can verify in the diff
 
     High (needs a human):
 
     Wallet and money
     - Key material: seed phrases, private keys, backups, cloud backup, keychain or secure-storage access
     - Building, signing, simulating or broadcasting transactions or messages; nonce handling; swap and bridge SDKs
-    - Gas, fee, slippage, amount or price-impact calculations; the amounts, addresses or recipients shown on confirmation and signing screens; token approvals and allowances
-    - WalletConnect, dapp browser provider injection, deep links and universal links
+    - Gas, fee, slippage, amount or price-impact calculations; the amounts, addresses or recipients shown on confirmation and signing screens; token approvals and allowances; whether a simulation result, warning or approval step appears
+    - WalletConnect, dapp browser provider injection, deep links and universal links: which links, sessions and dapp requests are accepted, how they are parsed, and where they lead
     - Money-movement and identity flows (such as Cash): authentication, passkeys, sessions and tokens, order submission, KYC, and compliance or eligibility decisions
-    - Token identity: which contract address and chain a token the user picks resolves to (search, lists, defaults, deep links); token decimals; verified, scam or spoof classification and filtering; any added or changed hardcoded token or contract address
+    - Token identity: app code that chooses, maps or overrides the contract address, chain or decimals a token resolves to (search, lists, defaults, deep links); verified, scam or spoof classification and filtering; any added or changed hardcoded token or contract address. Passing a backend-provided token through unchanged is approvable
 
     Security and data
     - Authentication or authorization anywhere; secrets, API keys, environment config
@@ -41,9 +46,9 @@ reviews:
     - Any dependency change: adding, removing or upgrading a dependency (package.json, yarn.lock)
 
     Platform and hard to reverse
-    - Native code: ios/, android/, and patches that change native code; permissions, entitlements, Info.plist, AndroidManifest
+    - Native code: ios/, android/ (image assets are approvable), and patches that change native code; permissions, entitlements, Info.plist, AndroidManifest
     - Persisted-state migrations: store version or migrate changes, renamed or removed storage keys
-    - Build, CI, release and code-signing config (babel and metro config, .github/workflows, bitrise, fastlane, signing, install and CI scripts), and review or approval config (cubic.yaml)
+    - Build, CI, release and code-signing config (babel and metro config, .github/workflows, bitrise, fastlane, signing, install and CI scripts), and review or approval config (cubic.yaml, AGENTS.md)
 
     Everything else is approvable, including new features, new screens, new stores and network calls to existing backends, changed calculations outside the list above, removed features, refactors and performance work. Touching business logic, size, or the theoretical chance of a bug are not reasons to decline; Cubic has already reviewed the implementation.
 
@@ -56,29 +61,24 @@ reviews:
     exclude_authors:
       - '*[bot]'
     # Any changed file matching one of these blocks auto-approval, whatever the prompt decides.
-    # Transaction globs cover code that signs, sends, picks nonces, or builds orders and calldata.
-    # Amount, fee and slippage math in feature files is left to the prompt's High list: path-blocking
-    # it would send most feature work to a human.
+    # List only paths where almost any edit is dangerous. Transaction, dapp-request, Cash and other
+    # feature code is left to the prompt's High list, which can tell a signing change from a test or an icon.
     exclude:
       # Native, platform and patched dependencies. The three files a release version bump changes
       # (ios/Rainbow.xcodeproj/project.pbxproj, android/app/build.gradle, package.json) are left to the
-      # prompt, as an exclude can't be overridden; a new ios/ folder or android/app/ file needs a glob here.
+      # prompt, as an exclude can't be overridden; a new ios/ code folder or android/app/ file needs a glob here.
       - 'ios/*'
       - 'ios/.*'
-      - 'ios/AppIcons/**'
       - 'ios/Config/**'
       - 'ios/fastlane/**'
       - 'ios/Frameworks/**'
       - 'ios/ImageNotification/**'
-      - 'ios/Images.xcassets/**'
       - 'ios/Internals/**'
       - 'ios/OpenInRainbow/**'
       - 'ios/PriceWidget/**'
       - 'ios/Rainbow/**'
-      - 'ios/Rainbow Stickers/**'
       - 'ios/Rainbow.xcodeproj/xcshareddata/**'
       - 'ios/Rainbow.xcworkspace/**'
-      - 'ios/RainbowTests/**'
       - 'ios/SelectTokenIntent/**'
       - 'ios/ShareWithRainbow/**'
       - 'android/*'
@@ -131,90 +131,18 @@ reviews:
       - '.env*'
       - 'src/env.ts'
       - 'globals.d.ts'
-      # Keys, backups, local auth
+      # Key material: derivation, keychain access, backups
       - 'src/model/wallet.ts'
       - 'src/helpers/signingWallet.ts'
-      - 'src/utils/wallet.ts'
       - 'src/utils/signingUtils.ts'
-      - 'src/features/wallet/**'
-      - 'src/features/local-auth/**'
-      - 'src/features/backup/**'
+      - 'src/features/wallet/core/walletDerivation.ts'
+      - 'src/features/wallet/data/loadWallet.ts'
+      - 'src/features/wallet/data/walletKeychain.ts'
+      - 'src/features/wallet/data/walletKeychainIntegrity.*.ts'
+      - 'src/features/wallet/data/solanaKeychain.ts'
+      - 'src/features/local-auth/keychain.ts'
+      - 'src/features/local-auth/legacyKeychain.ts'
+      - 'src/features/backup/backup.ts'
+      - 'src/features/backup/backupFile.ts'
       - 'src/handlers/cloudBackup.ts'
       - 'src/handlers/aesEncryption.ts'
-      - 'src/components/secret-display/**'
-      - 'src/features/hardware-wallet/**'
-      # Building, signing and sending transactions
-      - 'src/raps/**'
-      - 'src/features/ens/raps/**'
-      - 'src/systems/funding/execution/**'
-      - 'src/helpers/buildTransaction.ts'
-      - 'src/handlers/web3.ts'
-      - 'src/handlers/swap.ts'
-      - 'src/resources/transactions/transactionSimulation.ts'
-      - 'src/state/nonces/index.ts'
-      - 'src/features/token/core/services/erc20Calldata.ts'
-      - 'src/features/token/data/api/erc20Read.ts'
-      - 'src/__swaps__/screens/Swap/providers/swap-provider.tsx'
-      - 'src/__swaps__/utils/quotes.ts'
-      - 'src/features/perps/stores/hyperliquidAccountStore.ts'
-      - 'src/features/perps/utils/orders.ts'
-      - 'src/systems/funding/hooks/useDepositHandler.ts'
-      - 'src/systems/funding/stores/createDepositGasStores.ts'
-      - 'src/features/ens/hooks/useENSRegistrationActionHandler.ts'
-      - 'src/screens/Airdrops/utils.ts'
-      - 'src/screens/token-launcher/state/tokenLauncherStore.ts'
-      - 'src/features/gas/**'
-      - 'src/features/transfer/**'
-      - 'src/features/delegation/**'
-      - 'src/screens/SpeedUpAndCancelSheet.tsx'
-      - 'src/screens/claimables/transaction/**'
-      - 'src/features/perps/services/**'
-      - 'src/features/polymarket/utils/loadViemWallet.ts'
-      - 'src/features/polymarket/stores/derived/usePolymarketClients.ts'
-      - 'src/features/polymarket/utils/marketProtocol.ts'
-      - 'src/features/polymarket/utils/polymarketOrderExecution.ts'
-      - 'src/features/polymarket/utils/polymarketOrderReconciliation.ts'
-      - 'src/features/polymarket/utils/relayExecution.ts'
-      - 'src/features/polymarket/utils/relayResponse.ts'
-      - 'src/features/polymarket/utils/tradingApprovals.ts'
-      - 'src/features/polymarket/utils/erc20Approval.ts'
-      - 'src/features/polymarket/utils/collateral.ts'
-      - 'src/features/polymarket/utils/collectPolymarketTradeFee.ts'
-      - 'src/features/polymarket/utils/redeemPosition.ts'
-      - 'src/features/polymarket/utils/polymarketWallet.ts'
-      - 'src/features/polymarket/utils/createPolymarketDepositSubmission.ts'
-      - 'src/features/rnbw-staking/utils/**'
-      - 'src/features/rnbw-rewards/utils/**'
-      - 'src/features/*/depositConfig.ts'
-      - 'src/features/*/withdrawalConfig.ts'
-      # dapp signing requests, injected provider, WalletConnect, deep links
-      - 'src/features/dapp-request/**'
-      - 'src/features/dapp-browser/services/**'
-      - 'src/browser/**'
-      - 'src/features/wallet-connect/**'
-      - 'src/handlers/deeplinks.ts'
-      - 'src/utils/branch.ts'
-      - 'src/app/navigation/DeeplinkHandler.tsx'
-      - 'src/app/navigation/TestDeeplinkHandler.tsx'
-      # Cash: auth, passkeys, sessions, orders, KYC
-      - 'src/features/cash/services/**'
-      - 'src/features/cash/stores/**'
-      - 'src/features/cash/screens/cash-deposit-setup/steps/useAddPasskeyFlow.ts'
-      - 'src/features/cash/screens/cash-deposit-setup/steps/useSubmitReviewFlow.ts'
-      # Persisted-state migrations and storage
-      - 'src/migrations/**'
-      - 'src/model/migrations.ts'
-      - 'src/model/mmkv.ts'
-      - 'src/storage/**'
-      - 'src/handlers/localstorage/common.ts'
-      - 'src/handlers/localstorage/migrations.ts'
-      - 'src/handlers/localstorage/mmkvStorageBackend.ts'
-      - 'src/state/internal/rainbowStorage.ts'
-      - 'src/state/internal/persistStorage.ts'
-      - 'src/state/internal/migrations/**'
-      # Analytics SDK and user-identifying properties; event.ts stays approvable
-      - 'src/analytics/index.ts'
-      - 'src/analytics/appsflyer.ts'
-      - 'src/analytics/userProperties.ts'
-      - 'src/analytics/getWalletContext.ts'
-      - 'src/analytics/utils.ts'
