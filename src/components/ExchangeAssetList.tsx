@@ -29,7 +29,7 @@ import useAndroidScrollViewGestureHandler from '@/hooks/useAndroidScrollViewGest
 import usePrevious from '@/hooks/usePrevious';
 import { useNavigation } from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
-import { toggleFavorite, useFavorites } from '@/resources/favorites';
+import { getSavedFavoriteId, toggleFavorite, useFavorites } from '@/resources/favorites';
 import { colors } from '@/styles';
 import { useTheme } from '@/theme/ThemeContext';
 import magicMemo from '@/utils/magicMemo';
@@ -193,12 +193,6 @@ const ExchangeAssetList: ForwardRefRenderFunction<SectionList, ExchangeAssetList
   const theme = useTheme();
   const { favoritesMetadata } = useFavorites();
   const { nativeCurrency, nativeCurrencySymbol } = useAccountSettings();
-  const [localFavorite, setLocalFavorite] = useState<Record<string, boolean | undefined> | undefined>(() =>
-    Object.keys(favoritesMetadata).reduce((acc: Record<string, boolean | undefined>, curr: string) => {
-      acc[curr] = favoritesMetadata[curr].favorite;
-      return acc;
-    }, {})
-  );
 
   const enrichedItems = useMemo(
     () =>
@@ -225,40 +219,31 @@ const ExchangeAssetList: ForwardRefRenderFunction<SectionList, ExchangeAssetList
           showFavoriteButton: itemProps.showFavoriteButton,
           testID,
           theme,
-          toggleFavorite: (onNewEmoji: () => void) => {
-            setLocalFavorite(prev => {
-              const address = rowData.address;
-              const newValue = !prev?.[address];
-              toggleFavorite(address);
-              if (newValue) {
-                Platform.OS === 'ios' && onNewEmoji();
-                triggerHaptics('notificationSuccess');
-              } else {
-                triggerHaptics('selection');
-              }
-
-              return {
-                ...prev,
-                [address]: newValue,
-              };
-            });
+          toggleFavorite: async (onNewEmoji: () => void) => {
+            const isFavorite = await toggleFavorite(rowData);
+            if (isFavorite === undefined) return;
+            if (isFavorite) {
+              Platform.OS === 'ios' && onNewEmoji();
+              triggerHaptics('notificationSuccess');
+            } else {
+              triggerHaptics('selection');
+            }
           },
         })),
       })),
     [handleUnverifiedTokenPress, itemProps, items, nativeCurrency, nativeCurrencySymbol, onCopySwapDetailsText, testID, theme]
   );
 
-  // we don't wanna cause recreating of everything if only local fav is changing
   const itemsWithFavorite = useMemo(
     () =>
       enrichedItems.map(({ data, ...item }) => ({
         ...item,
         data: data.map(rowData => ({
           ...rowData,
-          favorite: !!localFavorite?.[rowData.address] || false,
+          favorite: getSavedFavoriteId(rowData, favoritesMetadata) !== undefined,
         })),
       })),
-    [enrichedItems, localFavorite]
+    [enrichedItems, favoritesMetadata]
   );
 
   const renderSectionHeader = useCallback(

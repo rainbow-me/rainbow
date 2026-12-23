@@ -3,6 +3,7 @@ import { type Address } from 'viem';
 import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { type SearchAsset } from '@/__swaps__/types/search';
 import { getUniqueId } from '@/entities/assetId';
+import { getEvmAssetNetwork } from '@/entities/assetNetworks';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 
@@ -106,6 +107,10 @@ function parseInstance(instance: TokenSearchInstance, nativeAssetByChain: Native
 
 type ParsedToken = { token: TokenSearchToken; symbol: string; instances: ParsedInstance[] };
 
+export function isSupportedSearchToken(token: TokenSearchToken | undefined): token is TokenSearchToken & { symbol: string } {
+  return !!token?.symbol && token.verification !== 'VERIFICATION_STATUS_SCAM' && token.risk?.level !== 'RISK_LEVEL_HIGH';
+}
+
 /**
  * Parses a search item, keeping one deployment per chain, the first listed. Returns `null` for anything the app must not
  * show: an item that isn't a token, a scam or high-risk token (such as a spoof of a protected symbol), a token with no
@@ -113,7 +118,7 @@ type ParsedToken = { token: TokenSearchToken; symbol: string; instances: ParsedI
  */
 function parseToken(item: TokenSearchItem, nativeAssetByChain: NativeAssetByChain): ParsedToken | null {
   const { token } = item;
-  if (!token?.symbol || token.verification === 'VERIFICATION_STATUS_SCAM' || token.risk?.level === 'RISK_LEVEL_HIGH') return null;
+  if (!isSupportedSearchToken(token)) return null;
 
   const instances: ParsedInstance[] = [];
   for (const instance of token.instances ?? []) {
@@ -130,7 +135,7 @@ function toDeploymentAsset(
 ): SearchAsset {
   const networks: SearchAsset['networks'] = {};
   for (const instance of instances) {
-    networks[instance.chainId] = { address: instance.address as Address, decimals: instance.decimals };
+    networks[instance.chainId] = { address: instance.address, decimals: instance.decimals };
   }
 
   return {
@@ -143,7 +148,7 @@ function toDeploymentAsset(
     isNativeAsset: selected.address === nativeAssetByChain[selected.chainId]?.address,
     isRainbowCurated: false,
     isVerified: token.verification === 'VERIFICATION_STATUS_VERIFIED',
-    mainnetAddress: networks[ChainId.mainnet]?.address ?? ('' as Address),
+    mainnetAddress: getEvmAssetNetwork(networks, ChainId.mainnet)?.address ?? ('' as Address),
     name: token.name || symbol,
     networks,
     symbol,
@@ -163,14 +168,14 @@ export function toSearchAsset(item: TokenSearchItem, nativeAssetByChain: NativeA
 }
 
 /** Every result in display order, `top` first. Unknown section types are skipped, as the contract requires. */
-function toSearchItems(result: TokenSearchResult): TokenSearchItem[] {
+export function getTokenSearchItems(result: TokenSearchResult): TokenSearchItem[] {
   return (result.sections ?? []).flatMap(section => (SECTION_TYPES.has(section.type) ? (section.items ?? []) : []));
 }
 
 /** Maps every result in display order, each opened on `chainId` when deployed there. */
 function toSearchAssets(result: TokenSearchResult, nativeAssetByChain: NativeAssetByChain, chainId: ChainId): SearchAsset[] {
   const assets: SearchAsset[] = [];
-  for (const item of toSearchItems(result)) {
+  for (const item of getTokenSearchItems(result)) {
     const asset = toSearchAsset(item, nativeAssetByChain, chainId);
     if (asset) assets.push(asset);
   }
@@ -183,7 +188,7 @@ function toSearchAssets(result: TokenSearchResult, nativeAssetByChain: NativeAss
  */
 export function toSearchAssetDeployments(result: TokenSearchResult, nativeAssetByChain: NativeAssetByChain): SearchAsset[] {
   const deployments: SearchAsset[] = [];
-  for (const item of toSearchItems(result)) {
+  for (const item of getTokenSearchItems(result)) {
     const parsed = parseToken(item, nativeAssetByChain);
     if (!parsed) continue;
     for (const instance of parsed.instances) {
@@ -224,7 +229,7 @@ export function toCrosschainSearchResults(
   // As the backend reads it: a `$TICKER` is the ticker
   const normalizedQuery = query.trim().replace(/^\$/, '').toLowerCase();
   const assets: SearchAsset[] = [];
-  for (const item of toSearchItems(result)) {
+  for (const item of getTokenSearchItems(result)) {
     const parsed = parseToken(item, nativeAssetByChain);
     if (!parsed) continue;
     const selected = parsed.instances.find(isQuotable) ?? parsed.instances[0];

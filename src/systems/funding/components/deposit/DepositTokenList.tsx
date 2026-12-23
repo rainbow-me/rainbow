@@ -134,7 +134,7 @@ export function DepositTokenList({ inputProgress, onSelectToken }: DepositTokenL
   );
 }
 
-const MemoizedCoinRow = memo(CoinRow);
+const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
 
 function DepositTokenListCore({ inputProgress, onSelectToken }: DepositTokenListProps) {
   const accountAddress = useAccountAddress();
@@ -159,7 +159,15 @@ function DepositTokenListCore({ inputProgress, onSelectToken }: DepositTokenList
 
   const renderItem = useCallback(
     ({ item }: { item: ParsedSearchAsset }) => {
-      return <MemoizedCoinRow height={COIN_ROW_HEIGHT} onPress={handleSelectToken} output={false} uniqueIdOrAsset={item} />;
+      return (
+        <MemoizedCoinRow
+          asset={item}
+          height={COIN_ROW_HEIGHT}
+          onPress={handleSelectToken}
+          subtitle={item.balance.display}
+          balance={item.native.balance.display}
+        />
+      );
     },
     [handleSelectToken]
   );

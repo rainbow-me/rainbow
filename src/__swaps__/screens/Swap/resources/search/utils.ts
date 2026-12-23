@@ -3,7 +3,9 @@ import { type Address } from 'viem';
 
 import { type SearchAsset } from '@/__swaps__/types/search';
 import { getUniqueId } from '@/entities/assetId';
+import { getEvmAssetNetwork } from '@/entities/assetNetworks';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { isNativeAsset } from '@/handlers/assets';
 
 export function parseTokenSearchResults(assets: SearchAsset[], chainId?: ChainId): SearchAsset[] {
@@ -12,8 +14,8 @@ export function parseTokenSearchResults(assets: SearchAsset[], chainId?: ChainId
   if (chainId !== undefined) {
     for (const asset of assets) {
       const assetNetworks = asset.networks;
-      const mainnetInfo = assetNetworks[ChainId.mainnet];
-      const networkInfo = assetNetworks[chainId];
+      const mainnetInfo = getEvmAssetNetwork(assetNetworks, ChainId.mainnet);
+      const networkInfo = getEvmAssetNetwork(assetNetworks, chainId);
       const address = networkInfo ? networkInfo.address : asset.address;
       const uniqueId = getUniqueId(address, chainId);
 
@@ -29,7 +31,7 @@ export function parseTokenSearchResults(assets: SearchAsset[], chainId?: ChainId
     }
   } else {
     for (const asset of assets) {
-      const mainnetInfo = asset.networks[ChainId.mainnet];
+      const mainnetInfo = getEvmAssetNetwork(asset.networks, ChainId.mainnet);
       const address = asset.address;
       const chainId = asset.chainId;
       const uniqueId = getUniqueId(address, chainId);
@@ -50,10 +52,10 @@ export function parseTokenSearchAcrossNetworks(assets: SearchAsset[]): SearchAss
   const results = assets.map(asset => {
     const assetNetworks = asset.networks;
     const networkKeys = Object.keys(assetNetworks);
-    const firstNetworkChainId = Number(networkKeys[0] || asset.chainId);
+    const firstNetworkChainId = Number(networkKeys.find(chainId => isEvmChainId(Number(chainId))) || asset.chainId);
 
-    const mainnetInfo = assetNetworks[ChainId.mainnet];
-    const firstNetworkInfo = assetNetworks[firstNetworkChainId];
+    const mainnetInfo = getEvmAssetNetwork(assetNetworks, ChainId.mainnet);
+    const firstNetworkInfo = getEvmAssetNetwork(assetNetworks, firstNetworkChainId);
     const chainId = mainnetInfo ? ChainId.mainnet : firstNetworkChainId;
     const address = mainnetInfo ? mainnetInfo.address : firstNetworkInfo?.address || asset.address;
     const decimals = mainnetInfo ? mainnetInfo.decimals : firstNetworkInfo?.decimals || asset.decimals;

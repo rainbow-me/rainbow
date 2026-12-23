@@ -53,7 +53,7 @@ export default function CustomGasState() {
   const { colors } = useTheme();
   const { height: deviceHeight } = useDimensions();
   const keyboardHeight = useKeyboardHeight({ keyboardType: KeyboardType.numpad });
-  const colorForAsset = useColorForAsset(asset || {}, fallbackColor, false, true);
+  const colorForAsset = useColorForAsset(asset?.uniqueId ? asset : undefined, fallbackColor, false, true);
   const { selectedGasFee, currentBlockParams, chainId } = useGas();
   const [canGoBack, setCanGoBack] = useState(true);
 

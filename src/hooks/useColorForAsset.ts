@@ -4,24 +4,35 @@ import { isHex, keccak256, stringToHex } from 'viem';
 
 import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
 import type { ParsedAddressAsset } from '@/entities/tokens';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { getAssetColorData } from '@/resources/assets/assetColorData';
 import { useTheme } from '@/theme/ThemeContext';
-import ethereumUtils from '@/utils/ethereumUtils';
+import { getAddressAndChainIdFromUniqueId } from '@/utils/getAddressAndChainIdFromUniqueId';
 import isETH from '@/utils/isETH';
 
 import { lightModeThemeColors } from '../styles/colors';
 import { usePersistentDominantColorFromImage } from './usePersistentDominantColorFromImage';
 
+type AssetColorInput = Pick<ParsedAddressAsset, 'uniqueId'> &
+  Partial<Pick<ParsedAddressAsset, 'mainnetAddress' | 'mainnet_address' | 'icon_url'>> & {
+    colors?: ParsedAddressAsset['colors'] | null;
+    iconUrl?: string | null;
+  };
+
 export default function useColorForAsset(
-  asset: Partial<ParsedAddressAsset> = {},
+  asset: AssetColorInput | undefined = undefined,
   fallbackColor: string | undefined = undefined,
   forceLightMode = false,
   forceETHColor = false
 ) {
   const { isDarkMode: isDarkModeTheme, colors } = useTheme();
-  const accountAsset = ethereumUtils.getAssetFromAllAssets(asset?.uniqueId || asset?.mainnet_address || asset?.address);
-  const resolvedAddress = asset?.mainnet_address || asset?.address || accountAsset?.address;
+  const identity = asset && getAddressAndChainIdFromUniqueId(asset.uniqueId);
+  const accountAsset = getAssetColorData(asset?.uniqueId);
+  const mainnetAddress = asset?.mainnetAddress || asset?.mainnet_address;
+  const resolvedAddress = mainnetAddress || identity?.address;
+  const preserveAddressCase = !mainnetAddress && identity?.chainId === SOLANA_CHAIN_ID;
 
-  const derivedColor = usePersistentDominantColorFromImage(accountAsset?.icon_url || asset?.icon_url);
+  const derivedColor = usePersistentDominantColorFromImage(accountAsset?.icon_url || asset?.icon_url || asset?.iconUrl);
   const isDarkMode = forceLightMode || isDarkModeTheme;
 
   const colorDerivedFromAddress = useMemo(() => {
@@ -35,9 +46,14 @@ export default function useColorForAsset(
           ? colors.appleBlue
           : colors.brighten(lightModeThemeColors.dark)
         : colors.dark
-      : colors.avatarBackgrounds[getDeterministicIndex({ seed: resolvedAddress, length: colors.avatarBackgrounds.length })];
+      : colors.avatarBackgrounds[
+          getDeterministicIndex({
+            seed: preserveAddressCase ? resolvedAddress : resolvedAddress.toLowerCase(),
+            length: colors.avatarBackgrounds.length,
+          })
+        ];
     return color;
-  }, [colors, forceETHColor, isDarkMode, resolvedAddress]);
+  }, [colors, forceETHColor, isDarkMode, preserveAddressCase, resolvedAddress]);
 
   return useMemo(() => {
     const candidates = isETH(resolvedAddress)
@@ -81,7 +97,7 @@ export default function useColorForAsset(
 function getDeterministicIndex({ seed, length }: { seed: string; length: number }): number {
   if (!seed || length <= 0) return 0;
 
-  const normalizedSeed = seed.trim().toLowerCase();
+  const normalizedSeed = seed.trim();
   const sourceHex = isHex(normalizedSeed) ? normalizedSeed : keccak256(stringToHex(normalizedSeed));
   const tailHex = sourceHex.replace('0x', '').slice(-8);
   const hashNumber = Number.parseInt(tailHex, 16);

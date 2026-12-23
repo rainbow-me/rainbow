@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, type Insets } from 'react-native';
 
+import isEqual from 'react-fast-compare';
 import Animated, { runOnUI, useAnimatedRef, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 
 import { COIN_ROW_WITH_PADDING_HEIGHT, CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
@@ -23,6 +24,7 @@ import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { equalWorklet } from '@/framework/core/safeMath';
 import * as i18n from '@/languages';
+import { getSavedFavoriteId } from '@/resources/favorites';
 import { userAssetsActions } from '@/state/assets/userAssets';
 import { DEVICE_WIDTH } from '@/utils/deviceUtils';
 
@@ -126,13 +128,12 @@ const getFormattedTestId = (name: string, chainId: ChainId) => {
   return `token-to-buy-${name}-${chainId}`.toLowerCase().replace(/\s+/g, '-');
 };
 
-const MemoizedCoinRow = memo(CoinRow, (prevProps, nextProps) => {
-  return prevProps.uniqueId === nextProps.uniqueId && prevProps.isFavorite === nextProps.isFavorite;
-});
+// Rebuilding the list recreates every row's asset, so compare contents instead of references.
+const MemoizedCoinRow = memo(CoinRow, isEqual) as typeof CoinRow;
 
 export const TokenToBuyList = () => {
   const { internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, outputProgress, setAsset } = useSwapContext();
-  const { results: sections, isLoading } = useSearchCurrencyLists();
+  const { results: sections, isLoading, favorites } = useSearchCurrencyLists();
 
   const [supportedChainsBooleanMap] = useState(() =>
     useBackendNetworksStore
@@ -198,25 +199,17 @@ export const TokenToBuyList = () => {
       }
       return (
         <MemoizedCoinRow
-          address={item.address}
-          chainId={item.chainId}
-          colors={item.colors}
+          asset={item}
           hideFavoriteButton={item.sectionId === 'other_networks'}
-          icon_url={item.icon_url}
-          isFavorite={item.favorite ?? false}
+          isFavorite={getSavedFavoriteId(item, favorites) !== undefined}
           isSupportedChain={supportedChainsBooleanMap[item.chainId] ?? false}
-          isVerified={item.isNativeAsset || item.isVerified}
-          mainnetAddress={item.mainnetAddress}
-          name={item.name}
-          onPress={() => handleSelectToken(item)}
+          onPress={handleSelectToken}
           output
-          symbol={item.symbol}
           testID={getFormattedTestId(item.name, item.chainId)}
-          uniqueId={item.uniqueId}
         />
       );
     },
-    [handleSelectToken, supportedChainsBooleanMap]
+    [favorites, handleSelectToken, supportedChainsBooleanMap]
   );
 
   const listFooter = useMemo(() => {

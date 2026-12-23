@@ -1,6 +1,8 @@
 import { type Chain } from '@wagmi/chains';
 
-import { type ChainId } from '@/features/network/types/backendNetworks';
+import { type AddressOrEth, type AssetAddress } from '@/__swaps__/types/assets';
+import { type AssetNetworks } from '@/entities/assetNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type TokenColors } from '@/graphql/__generated__/metadata';
 
 import { type EthereumAddress } from './wallet';
@@ -11,15 +13,15 @@ export interface ZerionAssetPrice {
   changed_at: number;
 }
 
-export interface Asset {
-  address: EthereumAddress;
+export interface Asset<C extends SupportedChainId = SupportedChainId> {
+  address: AssetAddress<C>;
   decimals: number;
   name: string;
   symbol: string;
 }
 
 export interface Token extends Asset {
-  chainId: ChainId;
+  chainId: SupportedChainId;
 }
 
 export interface ZerionAsset {
@@ -55,12 +57,12 @@ type RainbowTokenOwnFields = Omit<RainbowToken, keyof Asset>;
 // `ParsedAddressAsset`. The token metadata is of the type `RainbowToken`, but
 // some fields overlap with the guaranteed `Asset` fields, so the
 // `Partial<RainbowTokenOwnFields>` type is used.
-export interface ParsedAddressAsset extends Asset, Partial<RainbowTokenOwnFields> {
+export interface ParsedAddressAsset<C extends SupportedChainId = SupportedChainId> extends Asset<C>, Partial<RainbowTokenOwnFields> {
   balance?: {
     amount?: string;
     display?: string;
   };
-  chainId: number;
+  chainId: C;
   color?: string;
   colors?: TokenColors;
   icon_url?: string;
@@ -84,7 +86,7 @@ export interface ParsedAddressAsset extends Asset, Partial<RainbowTokenOwnFields
       display?: string;
     };
   };
-  mainnet_address?: EthereumAddress;
+  mainnet_address?: AddressOrEth;
   isNativeAsset?: boolean;
   network: string;
   underlyingStock?: UnderlyingStock;
@@ -131,8 +133,9 @@ export interface TokenSearchToken {
   };
 }
 
-export interface RainbowToken extends Asset {
-  chainId: ChainId;
+export interface RainbowToken<C extends SupportedChainId = SupportedChainId> extends Asset<C> {
+  colors?: Partial<TokenColors>;
+  chainId: C;
   color?: string;
   highLiquidity?: boolean;
   totalLiquidity?: number;
@@ -142,9 +145,11 @@ export interface RainbowToken extends Asset {
   shadowColor?: string;
   uniqueId: string;
   type?: string;
-  network: string;
-  mainnet_address?: EthereumAddress;
-  networks?: any;
+  network?: string;
+  mainnetAddress?: AddressOrEth;
+  /** Legacy persisted metadata; new callers use mainnetAddress. */
+  mainnet_address?: AddressOrEth;
+  networks?: AssetNetworks;
   isNativeAsset?: boolean;
   icon_url?: string;
 }
