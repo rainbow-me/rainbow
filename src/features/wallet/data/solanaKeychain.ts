@@ -1,4 +1,5 @@
 import { base58 } from '@scure/base';
+import { type SetOptions } from 'react-native-keychain';
 
 import * as keychain from '@/features/local-auth/keychain';
 import { assertIsSolanaAddress, type SolanaAddress } from '@/features/solana/core/address';
@@ -27,20 +28,27 @@ export async function readSolanaKey(address: string): Promise<Uint8Array> {
   return decodeSolanaKey(result.value, address);
 }
 
-export async function saveSolanaKey(address: SolanaAddress, privateKey: Uint8Array): Promise<void> {
-  const key = keyForAddress(address);
-  if (await keychain.has(key)) return;
-
+/**
+ * Saves a key, replacing any entry already stored for the address. Entries outlive wallet removal and can be encrypted
+ * with an Android PIN that no longer exists, so finding one does not mean the key can be read.
+ *
+ * Repeating setup is safe because an address only ever has one key. iOS removes the old entry before writing, so a
+ * failed replacement can leave no entry; setting up again from the recovery phrase restores it.
+ */
+export async function saveSolanaKey(
+  address: SolanaAddress,
+  privateKey: Uint8Array,
+  { androidEncryptionPin }: Pick<keychain.KeychainOptions<SetOptions>, 'androidEncryptionPin'> = {}
+): Promise<void> {
   const options = await keychain.getPrivateAccessControlOptions();
-  // Do not pass a PIN in write options: the legacy wrapper logs those options.
   await keychain.setObject(
-    key,
+    keyForAddress(address),
     {
       address,
       privateKey: base58.encode(privateKey),
       format: 'ed25519-seed-base58',
       version: 1,
     } satisfies AccountPrivateKeyData,
-    { ...options, authenticationPrompt }
+    { ...options, authenticationPrompt, androidEncryptionPin }
   );
 }

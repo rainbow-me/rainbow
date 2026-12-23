@@ -324,7 +324,7 @@ export async function set(key: string, value: string, options: KeychainOptions<S
   if (!options.accessControl) {
     cache.set(key, value);
   } else if (options.accessControl && (await shouldAuthenticateWithPIN())) {
-    logger.debug(`[keychain]: encrypting private data on android`, { key, options }, logger.DebugContext.keychain);
+    logger.debug(`[keychain]: encrypting private data on android`, { key }, logger.DebugContext.keychain);
 
     const pin = options.androidEncryptionPin || (await authenticateWithPINAndCreateIfNeeded());
     const encryptedValue = await encryptor.encrypt(pin, value);

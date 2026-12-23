@@ -24,6 +24,7 @@ import {
   type ReadOnlyWallet,
 } from '@/features/wallet/core/walletDerivation';
 import { type WalletLibraryType } from '@/features/wallet/core/walletLibrary';
+import { setUpSolanaAccounts } from '@/features/wallet/data/enableSolanaAccount';
 import { hasPreviousTransactions } from '@/features/wallet/data/hasPreviousTransactions';
 import { initializeWalletProfilePreference } from '@/features/wallet/data/initializeWalletProfilePreference';
 import { loadWallet } from '@/features/wallet/data/loadWallet';
@@ -715,6 +716,9 @@ export const createWallet = async ({
     logger.debug('[wallet]: setting wallet damaged status to false', {}, DebugContext.wallet);
     setWalletDamaged(id, false);
 
+    // Restoring paired Solana accounts from a backup is handled separately (APP-4242).
+    if (!isRestoring) await setUpSolanaAccounts({ walletId: id, seedPhrase: walletSeed, accounts: addresses, androidEncryptionPin });
+
     if (walletResult && walletAddress) {
       if (analyticsParams) {
         analytics.track(analytics.event.walletCreateSucceeded, analyticsParams);
@@ -791,6 +795,15 @@ export async function generateAccount(id: RainbowWallet['id'], index: number): P
         relationship: WalletNotificationRelationship.OWNER,
       },
     ]);
+
+    // Runs here because the recovery phrase is already unlocked. The caller has not saved the EVM account yet, but the
+    // key and record depend only on the wallet and index, so repeating a failed add writes the same values.
+    await setUpSolanaAccounts({
+      walletId: id,
+      seedPhrase: seedphrase,
+      accounts: [{ address: walletAddress, index }],
+      androidEncryptionPin,
+    });
 
     return newAccount;
   } catch (error) {
