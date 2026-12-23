@@ -15,6 +15,7 @@ import { useIsFocused } from '@react-navigation/native';
 import ConditionalWrap from 'conditional-wrap';
 import { triggerHaptics } from 'react-native-turbo-haptics';
 
+import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import FastCurrencySelectionRow from '@/components/asset-list/RecyclerAssetList2/FastComponents/FastCurrencySelectionRow';
 import { ContactRow } from '@/components/contacts';
 import contextMenuProps from '@/components/exchangeAssetRowContextMenuProps';
@@ -36,17 +37,17 @@ import magicMemo from '@/utils/magicMemo';
 
 import { EasingGradient } from './easing-gradient/EasingGradient';
 
-export interface EnrichedExchangeAsset extends SwappableAsset {
-  ens: boolean;
-  color: string;
-  nickname: string;
-  onPress: (el: ReactElement) => void;
-  testID: string;
-  useGradientText: boolean;
+export type EnrichedExchangeAsset = (SwappableAsset | SwapTokenListAsset) & {
+  ens?: boolean;
+  color?: string;
+  nickname?: string;
+  onPress?: (el: ReactElement) => void;
+  testID?: string;
+  useGradientText?: boolean;
   title?: string;
-  key: string;
+  key?: string;
   disabled?: boolean;
-}
+};
 
 const contentContainerStyle = { paddingBottom: 9.5 };
 const scrollIndicatorInsets = { bottom: 24 };
@@ -165,7 +166,7 @@ const ExchangeAssetList: ForwardRefRenderFunction<SectionList, ExchangeAssetList
   }
 
   const handleUnverifiedTokenPress = useCallback(
-    (item: SwappableAsset) => {
+    (item: EnrichedExchangeAsset) => {
       Keyboard.dismiss();
       navigate(Routes.EXPLAIN_SHEET, {
         asset: item,

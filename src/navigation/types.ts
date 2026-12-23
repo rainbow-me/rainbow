@@ -7,6 +7,7 @@ import { type SharedValue } from 'react-native-reanimated';
 import { type Address } from 'viem';
 
 import { type SwapsParams } from '@/__swaps__/screens/Swap/navigateToSwaps';
+import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { type CardType } from '@/components/cards/GenericCard';
 import { type LearnCardKey, type LearnCategory } from '@/components/cards/utils/types';
 import { type TextProps } from '@/design-system';
@@ -192,7 +193,7 @@ export interface ExplainSheetParameterMap extends CurrentBaseFeeTypes {
   minerTip: Record<string, never>;
   sending_funds_to_contract: Record<string, never>;
   verified: Record<string, never>;
-  unverified: { asset: ParsedAddressAsset | UniqueAsset };
+  unverified: { asset: ParsedAddressAsset | UniqueAsset | SwapTokenListAsset };
   failed_wc_connection: Record<string, never>;
   failed_wc_invalid_methods: Record<string, never>;
   failed_wc_invalid_chains: Record<string, never>;
