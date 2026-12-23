@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { type ParsedSearchAsset } from '@/__swaps__/types/assets';
 import { NativeCurrencyKeys, type NativeCurrencyKey } from '@/features/currency/types';
+import { useTokenMarketDisplay } from '@/features/discover/components/markets/hooks/useTokenMarketDisplay';
+import { type TokenPlacementItem } from '@/features/placements/stores/derived/tokensPlacementStore';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { queryClient } from '@/react-query';
 import { externalTokenQueryKey } from '@/resources/assets/externalAssetsQuery';
@@ -70,6 +72,11 @@ vi.mock('@/features/network/stores/backendNetworksStore', () => ({
 }));
 vi.mock('@/graphql', () => ({ metadataClient: {} }));
 
+vi.mock('@/features/charts/stores/tokenLineChartsStore', () => ({
+  buildTokenLineChartId: ({ address, chainId }: { address: string; chainId: number }) => `${address}_${chainId}`,
+  useTokenLineChartsStore: {},
+}));
+
 const mint = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const evmAddress = '0xAbCd000000000000000000000000000000000000';
 const evmId = `${evmAddress.toLowerCase()}_1`;
@@ -132,4 +139,32 @@ it('preserves image priority, EVM holding fallback colors, and native ETH priori
   expect(latest).toBe('#abcdef');
   render({ address: 'eth', colors: { primary: '#fedcba' } });
   expect(latest).toBe('#000000');
+});
+
+function MarketProbe({ item }: { item: TokenPlacementItem }) {
+  latest = useTokenMarketDisplay({ item, nativeCurrency: NativeCurrencyKeys.USD }).accentColor;
+  return null;
+}
+
+it('uses the holding color for a Discover card with a checksummed address', () => {
+  evm.setState({ assets: { [evmId]: evmHolding({ colors: { primary: '', fallback: '#abcdef' } }) } });
+  const item: TokenPlacementItem = {
+    id: 'token',
+    asset: {
+      address: evmAddress,
+      chainId: 1,
+      name: 'Token',
+      symbol: 'TKN',
+      decimals: 18,
+      type: 'token',
+      colors: { primary: '', fallback: '' },
+      networks: {},
+      price: { value: 1, relativeChange24h: 0 },
+      transferable: true,
+      isNativeAsset: false,
+      native: { change: '0', price: { amount: '1', display: '$1' } },
+    },
+  };
+  act(() => renderer.render(<MarketProbe item={item} />, 122, undefined, undefined));
+  expect(latest).toBe('#abcdef');
 });

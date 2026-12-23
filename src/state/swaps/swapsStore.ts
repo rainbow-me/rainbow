@@ -4,6 +4,7 @@ import { INITIAL_SLIDER_POSITION } from '@/__swaps__/screens/Swap/constants';
 import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
 import { type RecentSwap } from '@/__swaps__/types/swap';
 import { clamp, getDefaultSlippage } from '@/__swaps__/utils/swaps';
+import { normalizeAssetId } from '@/entities/assetId';
 import { getRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { type EstimateRewardResult } from '@/features/rnbw-rewards/utils/estimateReward';
@@ -151,7 +152,8 @@ export const swapsStore = createBaseStore<SwapsState, SwapsStateToPersist>(
       const chainSwaps = recentSwaps.get(chainId) || [];
 
       // Remove any existing entries of the same asset
-      const filteredSwaps = chainSwaps.filter(swap => swap.uniqueId !== asset.uniqueId);
+      const uniqueId = normalizeAssetId(asset.uniqueId);
+      const filteredSwaps = chainSwaps.filter(swap => normalizeAssetId(swap.uniqueId) !== uniqueId);
 
       const updatedSwaps = [{ ...asset, swappedAt: now }, ...filteredSwaps].slice(0, 3);
       recentSwaps.set(chainId, updatedSwaps);

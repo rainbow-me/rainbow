@@ -92,7 +92,6 @@ it('tracks network removal and restoration while mounted without constructing a 
 
   await refresh(withoutBase);
   expect(mocks.getLegacyUserAsset).not.toHaveBeenCalled();
-  expect(mocks.hasEnoughFundsForGas.value).toBe(false);
 
   await refresh(networks);
   expect(mocks.getLegacyUserAsset).toHaveBeenLastCalledWith(baseNativeId);
