@@ -31,7 +31,7 @@ import {
   type NewTransactionNonNullable,
 } from '@/handlers/web3';
 import { WrappedAlert as Alert } from '@/helpers/alert';
-import { greaterThan, lessThan } from '@/helpers/utilities';
+import { greaterThan } from '@/helpers/utilities';
 import * as i18n from '@/languages';
 import { ensureError, logger, RainbowError } from '@/logger';
 import { sendTransaction } from '@/model/wallet';
@@ -45,6 +45,7 @@ import { addNewTransaction } from '@/state/pendingTransactions/addNewTransaction
 import { executeFn, Screens, TimeToSignOperation } from '@/state/performance/performance';
 import { type Call, type PreparedCallsExecution } from '@rainbow-me/sdk';
 
+import { resolveSubmitGasLimit } from '../utils/sendGasLimit';
 import { executeSponsoredSend } from '../utils/sponsoredSend';
 import { executeSponsoredSendIfAvailable } from '../utils/sponsoredSendExecution';
 
@@ -463,7 +464,8 @@ function isSponsoredRelayExecutionFailure(message: string): boolean {
   return message.includes('Managed relay execution failed') || message.includes('Managed relay execution reverted');
 }
 
-async function submitPaidSend({
+// Exported for tests
+export async function submitPaidSend({
   accountAddress,
   amount,
   chainId,
@@ -494,9 +496,13 @@ async function submitPaidSend({
   updateTxFeeForOptimism: GasProps['updateTxFeeForOptimism'];
   wallet: LoadedWallet;
 }): Promise<boolean | undefined> {
+  const isNativeSend = !!selectedAddressAsset && isNativeAsset(selectedAddressAsset.address, chainId);
   let updatedGasLimit: string | null = null;
-  if (selectedAddressAsset && !isNativeAsset(selectedAddressAsset.address, chainId)) {
+  let estimateError: unknown;
+  if (selectedAddressAsset) {
     try {
+      // Native sends are estimated without padding: the Send sheet's fee and Max amount use the unpadded estimate, and a
+      // padded limit could push gasLimit * maxFeePerGas + value over the balance.
       updatedGasLimit = await estimateGasLimit(
         {
           address: accountAddress,
@@ -504,26 +510,41 @@ async function submitPaidSend({
           asset: selectedAddressAsset,
           recipient: toAddress,
         },
-        true,
+        !isNativeSend,
         provider,
         chainId
       );
-
-      if (updatedGasLimit && !lessThan(updatedGasLimit, gasLimit)) {
-        if (useBackendNetworksStore.getState().getNeedsL1SecurityFeeChains().includes(chainId)) {
-          updateTxFeeForOptimism(updatedGasLimit);
-        } else {
-          updateTxFee(updatedGasLimit, null);
-        }
-      }
-      // eslint-disable-next-line no-empty
-    } catch (e) {}
+    } catch (e) {
+      estimateError = e;
+    }
   }
 
-  const gasLimitToUse = updatedGasLimit && !lessThan(updatedGasLimit, gasLimit) ? updatedGasLimit : gasLimit;
+  const submitGasLimit = resolveSubmitGasLimit({
+    estimatedGasLimit: updatedGasLimit,
+    requiresEstimate: isNativeSend,
+    storedGasLimit: gasLimit,
+  });
+  if (!submitGasLimit) {
+    logger.error(new RainbowError(`[useSendSubmit]: preventing native send because its gas limit could not be estimated`), {
+      chainId,
+      error: estimateError,
+      storedGasLimit: gasLimit,
+    });
+    Alert.alert(i18n.t(i18n.l.wallet.transaction.alert.failed_transaction), i18n.t(i18n.l.wallet.transaction.errors.unpredictable_gas));
+    return false;
+  }
+
+  if (submitGasLimit.shouldUpdateTxFee) {
+    if (useBackendNetworksStore.getState().getNeedsL1SecurityFeeChains().includes(chainId)) {
+      updateTxFeeForOptimism(submitGasLimit.gasLimit);
+    } else {
+      updateTxFee(submitGasLimit.gasLimit, null);
+    }
+  }
+
   const gasParams = parseGasParamsForTransaction(selectedGasFee);
   Object.assign(txDetails, {
-    gasLimit: gasLimitToUse,
+    gasLimit: submitGasLimit.gasLimit,
     ...gasParams,
   });
 
