@@ -1,7 +1,4 @@
-import { NativeModules, Platform } from 'react-native';
-
 import { Wallet } from '@ethersproject/wallet';
-import { mnemonicToSeed } from 'bip39';
 import { hdkey } from 'ethereumjs-wallet';
 
 import { getEthApp } from '@/features/hardware-wallet/utils/ledger';
@@ -14,10 +11,9 @@ import {
   type ReadOnlyWallet,
 } from '@/features/wallet/core/walletDerivation';
 import { DEFAULT_HD_PATH, getHdPath, WalletLibraryType } from '@/features/wallet/core/walletLibrary';
+import { deriveSeedFromMnemonic } from '@/features/wallet/utils/deriveSeedFromMnemonic';
 import { addHexPrefix, ensureChecksumAddress } from '@/handlers/web3';
 import WalletTypes, { EthereumWalletType } from '@/helpers/walletTypes';
-
-const { RNBip39 } = NativeModules;
 
 export const deriveAccountFromBluetoothHardwareWallet = async (deviceId: string, index = 0): Promise<EthereumWalletFromSeed> => {
   const eth = await getEthApp(deviceId);
@@ -44,13 +40,7 @@ export const deriveAccountFromBluetoothHardwareWallet = async (deviceId: string,
 };
 
 export const deriveAccountFromMnemonic = async (mnemonic: string, index = 0): Promise<EthereumWalletFromMnemonic> => {
-  let seed;
-  if (Platform.OS === 'ios') {
-    seed = await mnemonicToSeed(mnemonic);
-  } else {
-    const res = await RNBip39.mnemonicToSeed({ mnemonic, passphrase: null });
-    seed = new Buffer(res, 'base64');
-  }
+  const seed = await deriveSeedFromMnemonic(mnemonic);
   const hdWallet = hdkey.fromMasterSeed(seed);
   const root = hdWallet.derivePath(DEFAULT_HD_PATH);
   const child = root.deriveChild(index);

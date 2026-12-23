@@ -13,14 +13,21 @@ import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { enableSolanaAccount, getSolanaSource } from './enableSolanaAccount';
 import { readSolanaKey, saveSolanaKey } from './solanaKeychain';
 import { getSolanaAccount, publishSolanaAccount, useAccountMetadataStore } from './stores/accountMetadataStore';
-import { getSeedPhrase } from './walletKeychain';
+import { getSeedPhraseOrCancellation } from './walletKeychain';
 
 vi.mock('@/env', () => ({ IS_DEV: false, IS_TEST: true, IS_PROD: false, IS_STORE_INSTALL: true }));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, NativeModules: {} }));
 vi.mock('@/state/wallets/walletsStore', () => ({ useWalletsStore: { getState: vi.fn() } }));
 vi.mock('@/features/solana/hooks/useIsSolanaEnabled', () => ({ useIsSolanaEnabled: { getState: vi.fn() } }));
-vi.mock('./walletKeychain', () => ({ getSeedPhrase: vi.fn() }));
-vi.mock('./solanaKeychain', () => ({ readSolanaKey: vi.fn(), saveSolanaKey: vi.fn() }));
+vi.mock('./walletKeychain', () => ({ getSeedPhraseOrCancellation: vi.fn() }));
+vi.mock('./solanaKeychain', () => ({
+  readSolanaKey: vi.fn(),
+  saveSolanaKey: vi.fn(),
+  SolanaAuthenticationCancelled: class extends Error {},
+}));
+vi.mock('@/features/local-auth/keychain', () => ({ ErrorType: { UserCanceled: -1 }, maybeAuthenticateWithPIN: vi.fn() }));
+vi.mock('@/helpers/alert', () => ({}));
+vi.mock('@/logger', () => ({}));
 
 const phrase = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const evm = Wallet.fromMnemonic(phrase, "m/44'/60'/0'/0/2").address;
@@ -62,7 +69,7 @@ beforeEach(() => {
   } as unknown as typeof state;
   vi.mocked(useWalletsStore.getState).mockImplementation(() => state);
   vi.mocked(useIsSolanaEnabled.getState).mockReturnValue(true);
-  vi.mocked(getSeedPhrase).mockResolvedValue({ id: 'test', seedphrase: phrase, version: 1 });
+  vi.mocked(getSeedPhraseOrCancellation).mockResolvedValue({ id: 'test', seedphrase: phrase, version: 1 });
   vi.mocked(readSolanaKey).mockResolvedValue(decodeSolanaKey(key, key.address));
   useAccountMetadataStore.setState({ accounts: {} });
 });
@@ -76,7 +83,7 @@ describe('additive Solana wallet lifecycle', () => {
 
   it('derives the selected index, saves the key and preserves the existing wallet profile', async () => {
     expect(await enableSolanaAccount()).toEqual(record);
-    expect(saveSolanaKey).toHaveBeenCalledWith(key.address, expect.any(Uint8Array));
+    expect(saveSolanaKey).toHaveBeenCalledWith(key.address, expect.any(Uint8Array), {});
     expect(getSolanaAccount('test', 2)).toEqual(record);
     expect(state.wallets.test).toEqual(wallet);
   });
@@ -102,7 +109,7 @@ describe('additive Solana wallet lifecycle', () => {
     vi.mocked(saveSolanaKey).mockRejectedValueOnce(new Error('save failed'));
     await expect(enableSolanaAccount()).rejects.toThrow('save failed');
     expect(getSolanaAccount('test', 2)).toBeUndefined();
-    vi.mocked(getSeedPhrase).mockRejectedValueOnce(new Error('cancelled'));
+    vi.mocked(getSeedPhraseOrCancellation).mockRejectedValueOnce(new Error('cancelled'));
     await expect(enableSolanaAccount()).rejects.toThrow('cancelled');
     expect(getSolanaAccount('test', 2)).toBeUndefined();
   });
@@ -119,7 +126,7 @@ describe('additive Solana wallet lifecycle', () => {
       state.accountAddress = other.addresses[0].address;
     };
     if (stage === 'authentication') {
-      vi.mocked(getSeedPhrase).mockImplementationOnce(async () => {
+      vi.mocked(getSeedPhraseOrCancellation).mockImplementationOnce(async () => {
         switchWallet();
         return { id: 'test', seedphrase: phrase, version: 1 };
       });
@@ -127,8 +134,8 @@ describe('additive Solana wallet lifecycle', () => {
       vi.mocked(saveSolanaKey).mockImplementationOnce(async () => switchWallet());
     }
     expect(await enableSolanaAccount()).toEqual(record);
-    expect(getSeedPhrase).toHaveBeenCalledWith('test');
-    expect(saveSolanaKey).toHaveBeenCalledWith(key.address, expect.any(Uint8Array));
+    expect(getSeedPhraseOrCancellation).toHaveBeenCalledWith('test', {});
+    expect(saveSolanaKey).toHaveBeenCalledWith(key.address, expect.any(Uint8Array), {});
     expect(getSolanaAccount('test', 2)).toEqual(record);
     expect(getSolanaAccount('other', 2)).toBeUndefined();
     expect(state.selected?.id).toBe('other');

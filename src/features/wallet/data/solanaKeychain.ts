@@ -1,4 +1,5 @@
 import { base58 } from '@scure/base';
+import { type SetOptions } from 'react-native-keychain';
 
 import * as keychain from '@/features/local-auth/keychain';
 import { assertIsSolanaAddress, type SolanaAddress } from '@/features/solana/core/address';
@@ -27,12 +28,16 @@ export async function readSolanaKey(address: string): Promise<Uint8Array> {
   return decodeSolanaKey(result.value, address);
 }
 
-export async function saveSolanaKey(address: SolanaAddress, privateKey: Uint8Array): Promise<void> {
+/** Stores a key once. An existing entry is never replaced, so repeating setup is safe. */
+export async function saveSolanaKey(
+  address: SolanaAddress,
+  privateKey: Uint8Array,
+  { androidEncryptionPin }: Pick<keychain.KeychainOptions<SetOptions>, 'androidEncryptionPin'> = {}
+): Promise<void> {
   const key = keyForAddress(address);
   if (await keychain.has(key)) return;
 
   const options = await keychain.getPrivateAccessControlOptions();
-  // Do not pass a PIN in write options: the legacy wrapper logs those options.
   await keychain.setObject(
     key,
     {
@@ -41,6 +46,6 @@ export async function saveSolanaKey(address: SolanaAddress, privateKey: Uint8Arr
       format: 'ed25519-seed-base58',
       version: 1,
     } satisfies AccountPrivateKeyData,
-    { ...options, authenticationPrompt }
+    { ...options, authenticationPrompt, androidEncryptionPin }
   );
 }

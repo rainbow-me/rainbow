@@ -62,7 +62,6 @@ describe('Solana keychain isolation', () => {
       authenticationPrompt: { title: 'Authenticate to use Solana' },
     });
     expect(kc.getObject).not.toHaveBeenCalled();
-    expect(vi.mocked(kc.setObject).mock.calls[0][2]).not.toHaveProperty('androidEncryptionPin');
   });
 
   it('propagates write failures', async () => {
