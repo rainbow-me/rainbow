@@ -21,8 +21,9 @@ import { type LegacyTransactionGasParamAmounts, type TransactionGasParamAmounts 
 import gasUtils from '@/features/gas/utils/gas';
 import { parseGasParamsForTransaction } from '@/features/gas/utils/parseGas';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { getSpeedUpChainId, getSpeedUpGasLimit } from '@/features/transfer/utils/sendGasLimit';
 import styled from '@/framework/ui/styled-thing';
-import { getProvider, isL2Chain, toHex } from '@/handlers/web3';
+import { estimateGas, getProvider, isL2Chain, toHex } from '@/handlers/web3';
 import { WrappedAlert as Alert } from '@/helpers/alert';
 import { greaterThan } from '@/helpers/utilities';
 import useAccountSettings from '@/hooks/useAccountSettings';
@@ -330,7 +331,7 @@ export function SpeedUpAndCancelSheet() {
 
   // Set the network
   useEffect(() => {
-    setCurrentChainId(tx?.chainId || chainId);
+    setCurrentChainId(getSpeedUpChainId({ fallbackChainId: chainId, txChainId: tx?.chainId }));
   }, [chainId, tx.chainId]);
 
   // Set the provider
@@ -369,7 +370,23 @@ export function SpeedUpAndCancelSheet() {
 
           // NOTE: If we don't have a supplied gas limit, we don't need to set it.
           if (tx?.gasLimit) {
-            setGasLimit(toHex(tx?.gasLimit?.toString()));
+            // The original limit can be too low now (e.g. 21000 for a transfer to a new account since Glamsterdam), so a
+            // speed-up re-estimates the replacement and keeps the higher limit. A failed estimate keeps the original.
+            // This effect can run before currentProvider switches from mainnet, so the estimate uses the tx's own chain.
+            const { txTo = tx.to } = tx;
+            const estimatedGasLimit =
+              type === SPEED_UP
+                ? await estimateGas(
+                    {
+                      data: tx.data,
+                      from: tx.from ?? accountAddress,
+                      to: txTo ?? undefined,
+                      value: tx.value ? toHex(tx.value.toString()) : undefined,
+                    },
+                    getProvider({ chainId: getSpeedUpChainId({ fallbackChainId: chainId, txChainId: tx.chainId }) })
+                  )
+                : null;
+            setGasLimit(toHex(getSpeedUpGasLimit(tx.gasLimit.toString(), estimatedGasLimit) ?? tx.gasLimit.toString()));
           }
 
           setReady(true);
@@ -417,7 +434,7 @@ export function SpeedUpAndCancelSheet() {
     };
 
     init();
-  }, [currentChainId, currentProvider, goBack, isL2, tx, tx?.gasLimit, tx.hash, type, updateGasFeeOption]);
+  }, [accountAddress, chainId, currentChainId, currentProvider, goBack, isL2, tx, tx?.gasLimit, tx.hash, type, updateGasFeeOption]);
 
   useEffect(() => {
     if (!isEmpty(gasFeeParamsBySpeed) && !calculatingGasLimit.current) {
@@ -425,11 +442,11 @@ export function SpeedUpAndCancelSheet() {
       if (greaterThan(minMaxPriorityFeePerGas ?? 0, gasFeeParamsBySpeed?.fast?.maxPriorityFeePerGas?.amount)) {
         dispatch(updateGasFeeForSpeed(gasUtils.FAST, (minMaxPriorityFeePerGas || 0).toString()));
       }
-      const gasLimitForNewTx = type === CANCEL_TX ? ethUnits.basic_tx : tx.gasLimit;
+      const gasLimitForNewTx = type === CANCEL_TX ? ethUnits.basic_tx : (gasLimit ?? tx.gasLimit);
       updateTxFee(gasLimitForNewTx);
       calculatingGasLimit.current = false;
     }
-  }, [dispatch, gasFeeParamsBySpeed, minMaxPriorityFeePerGas, tx, tx.gasLimit, type, updateTxFee]);
+  }, [dispatch, gasFeeParamsBySpeed, gasLimit, minMaxPriorityFeePerGas, tx, tx.gasLimit, type, updateTxFee]);
 
   const offset = useSharedValue(0);
 

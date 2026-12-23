@@ -28,7 +28,9 @@ import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import useGas from '@/features/gas/hooks/useGas';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { time } from '@/framework/core/utils/time';
 import styled from '@/framework/ui/styled-thing';
+import { isNativeAsset } from '@/handlers/assets';
 import { assetIsParsedAddressAsset, assetIsUniqueAsset, buildTransferTransaction, estimateGasLimit } from '@/handlers/web3';
 import { convertAmountFromNativeValue, formatInputDecimals, greaterThan, greaterThanOrEqualTo } from '@/helpers/utilities';
 import useAccountSettings from '@/hooks/useAccountSettings';
@@ -64,6 +66,7 @@ import { useSendChainState } from '../hooks/useSendChainState';
 import { useSendSheetInputRefs } from '../hooks/useSendSheetInputRefs';
 import { useSendSubmit } from '../hooks/useSendSubmit';
 import { useSponsoredSendPreparation } from '../hooks/useSponsoredSendPreparation';
+import { getSendGasLimitEstimateKey, isSendGasLimitEstimateConfirmed, type SendGasLimitEstimate } from '../utils/sendGasLimit';
 import { getSendSubmitButtonState } from '../utils/sendSheetUtils';
 import { getDefaultCheckboxes } from './SendConfirmationSheet';
 
@@ -125,6 +128,8 @@ const validateRecipientDamagedState = (toAddress?: string) => {
   }
   return true;
 };
+
+const GAS_LIMIT_ESTIMATE_RETRY_DELAY = time.seconds(5);
 
 const hasSufficientAssetBalance = (assetAmount: string, maxSendableBalance: string): boolean =>
   !assetAmount || greaterThanOrEqualTo(maxSendableBalance || '0', assetAmount);
@@ -235,6 +240,22 @@ export function SendSheet() {
     startPollingGasFees,
     stopPollingGasFees,
   });
+
+  // Native sends only show a fee and allow Review once the gas limit comes from an estimate of the transaction on screen,
+  // never from the 21000 default (too low since Glamsterdam for a transfer to a new account).
+  const [gasLimitEstimate, setGasLimitEstimate] = useState<SendGasLimitEstimate | null>(null);
+  const [gasLimitEstimateRetryCount, setGasLimitEstimateRetryCount] = useState(0);
+  const latestGasLimitEstimateKey = useRef<string | null>(null);
+  const isNativeSend = !!selectedAddressAsset && isNativeAsset(selectedAddressAsset.address, currentChainId);
+  const nativeSendGasLimitEstimateKey =
+    isNativeSend && selectedAddressAsset && toAddress
+      ? getSendGasLimitEstimateKey({
+          amount: amountDetails.assetAmount,
+          assetAddress: selectedAddressAsset.address,
+          chainId: currentChainId,
+          toAddress,
+        })
+      : null;
 
   const {
     canUseSponsoredSend,
@@ -453,11 +474,21 @@ export function SendSheet() {
     if (!toAddress || currentChainId !== destinationChainId || currentProvider?._network?.chainId !== destinationChainId) {
       return { buttonDisabled: true, buttonLabel: i18n.t(i18n.l.button.confirm_exchange.loading) };
     }
+    // An amount above the balance can't be estimated; let the insufficient funds state show instead of waiting
+    const isGasLimitReady =
+      !isNativeSend ||
+      !amountDetails.isSufficientBalance ||
+      isSendGasLimitEstimateConfirmed({
+        currentGasLimit: gasLimit,
+        currentKey: nativeSendGasLimitEstimateKey,
+        estimate: gasLimitEstimate,
+      });
     const isGasFeeReady =
       !isEmpty(gasFeeParamsBySpeed) &&
       Boolean(selectedGasFee) &&
       !isEmpty(selectedGasFee?.gasFee) &&
-      (!useBackendNetworksStore.getState().getNeedsL1SecurityFeeChains().includes(currentChainId) || l1GasFeeOptimism !== null);
+      (!useBackendNetworksStore.getState().getNeedsL1SecurityFeeChains().includes(currentChainId) || l1GasFeeOptimism !== null) &&
+      isGasLimitReady;
 
     return getSendSubmitButtonState({
       assetAmount: amountDetails.assetAmount,
@@ -485,6 +516,10 @@ export function SendSheet() {
     isENS,
     ensProfile.hasTransferData,
     gasFeeParamsBySpeed,
+    gasLimit,
+    gasLimitEstimate,
+    isNativeSend,
+    nativeSendGasLimitEstimateKey,
     selectedGasFee,
     toAddress,
     currentChainId,
@@ -609,6 +644,10 @@ export function SendSheet() {
       toAddress &&
       !isEmpty(selected)
     ) {
+      const estimateKey = nativeSendGasLimitEstimateKey;
+      latestGasLimitEstimateKey.current = estimateKey;
+      const isStaleEstimate = () => estimateKey !== null && latestGasLimitEstimateKey.current !== estimateKey;
+
       estimateGasLimit(
         {
           address: accountAddress,
@@ -621,21 +660,27 @@ export function SendSheet() {
         currentChainId
       )
         .then(async gasLimit => {
+          if (isStaleEstimate()) return;
           if (gasLimit && useBackendNetworksStore.getState().getNeedsL1SecurityFeeChains().includes(currentChainId)) {
             updateTxFeeForOptimism(gasLimit);
           } else {
             updateTxFee(gasLimit, null);
           }
+          if (estimateKey) setGasLimitEstimate({ key: estimateKey, gasLimit });
         })
         .catch(e => {
+          if (isStaleEstimate()) return;
           logger.error(new RainbowError(`[SendSheet]: error calculating gas limit: ${e}`));
           updateTxFee(null, null);
+          if (estimateKey) setGasLimitEstimate({ key: estimateKey, gasLimit: null });
         });
     }
   }, [
     accountAddress,
     amountDetails.assetAmount,
     currentProvider,
+    gasLimitEstimateRetryCount,
+    nativeSendGasLimitEstimateKey,
     isSponsoredSend,
     recipient,
     selected,
@@ -646,6 +691,33 @@ export function SendSheet() {
     currentChainId,
     isUniqueAsset,
   ]);
+
+  // Restarting gas polling (on open or on a chain switch) resets the stored gas limit, and the next price update fills in
+  // the 21000 default. If that lands after the estimate, put the estimated limit back instead of leaving Review on Loading.
+  const reappliedGasLimitEstimate = useRef<string | null>(null);
+  useEffect(() => {
+    if (!gasLimitEstimate?.gasLimit || gasLimitEstimate.key !== nativeSendGasLimitEstimateKey) return;
+    if (gasLimit !== null && gasLimit !== undefined && String(gasLimit) === gasLimitEstimate.gasLimit) {
+      reappliedGasLimitEstimate.current = null;
+      return;
+    }
+    const reapplyKey = `${gasLimitEstimate.key}:${gasLimitEstimate.gasLimit}:${gasLimit}`;
+    if (reappliedGasLimitEstimate.current === reapplyKey) return;
+    reappliedGasLimitEstimate.current = reapplyKey;
+    if (useBackendNetworksStore.getState().getNeedsL1SecurityFeeChains().includes(currentChainId)) {
+      updateTxFeeForOptimism(gasLimitEstimate.gasLimit);
+    } else {
+      updateTxFee(gasLimitEstimate.gasLimit, null);
+    }
+  }, [currentChainId, gasLimit, gasLimitEstimate, nativeSendGasLimitEstimateKey, updateTxFee, updateTxFeeForOptimism]);
+
+  // A failed native send estimate keeps Review disabled, so retry it until it succeeds or the inputs change
+  useEffect(() => {
+    if (!gasLimitEstimate || gasLimitEstimate.gasLimit || !amountDetails.isSufficientBalance) return;
+    if (gasLimitEstimate.key !== nativeSendGasLimitEstimateKey) return;
+    const timeout = setTimeout(() => setGasLimitEstimateRetryCount(count => count + 1), GAS_LIMIT_ESTIMATE_RETRY_DELAY);
+    return () => clearTimeout(timeout);
+  }, [amountDetails.isSufficientBalance, gasLimitEstimate, nativeSendGasLimitEstimateKey]);
 
   useEffect(() => {
     if (isLoadingUserAssets || !sortedAssets) return;

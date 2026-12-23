@@ -91,29 +91,38 @@ export async function needsTokenApproval({
   return currentAllowance < requiredAmount;
 }
 
-export const estimateApprove = async ({
-  owner,
-  tokenAddress,
-  spender,
-  chainId,
-}: {
+type EstimateApproveParameters = {
   owner: Address;
   tokenAddress: Address;
   spender: Address;
   chainId: ChainId;
-}): Promise<string> => {
+};
+
+/**
+ * Estimates an unlimited approval and throws when the node can't. Use it for the gas limit you sign: after Glamsterdam
+ * (EIP-8037) a first approval on mainnet needs ~130k, so a fixed fallback would fail on chain and still charge the fee.
+ */
+export const estimateApproveGasLimit = async ({ owner, tokenAddress, spender, chainId }: EstimateApproveParameters): Promise<string> => {
+  const provider = getProvider({ chainId });
+  const tokenContract = new Contract(tokenAddress, erc20Abi, provider);
+  const gasLimit = await tokenContract.estimateGas.approve(spender, MaxUint256, {
+    from: owner,
+  });
+
+  if (gasLimit === null || gasLimit === undefined || isNaN(Number(gasLimit.toString()))) {
+    throw new RainbowError('[raps/unlock]: approval gas estimate is empty');
+  }
+
+  return gasLimit.toString();
+};
+
+/**
+ * Estimates an unlimited approval for fee display, with a fallback when the node can't. Never sign its result: see
+ * estimateApproveGasLimit.
+ */
+export const estimateApprove = async (parameters: EstimateApproveParameters): Promise<string> => {
   try {
-    const provider = getProvider({ chainId });
-    const tokenContract = new Contract(tokenAddress, erc20Abi, provider);
-    const gasLimit = await tokenContract.estimateGas.approve(spender, MaxUint256, {
-      from: owner,
-    });
-
-    if (gasLimit === null || gasLimit === undefined || isNaN(Number(gasLimit.toString()))) {
-      return `${gasUnits.basic_approval}`;
-    }
-
-    return gasLimit.toString();
+    return await estimateApproveGasLimit(parameters);
   } catch (error) {
     logger.error(new RainbowError('[raps/unlock]: error estimateApprove'), {
       message: ensureError(error).message,
@@ -285,7 +294,8 @@ export const unlock = async ({
 
   let gasLimit;
   try {
-    gasLimit = await estimateApprove({
+    // No fallback: a failed estimate stops the swap before signing, and the user can retry
+    gasLimit = await estimateApproveGasLimit({
       owner: parameters.fromAddress,
       tokenAddress: assetAddress,
       spender: contractAddress,

@@ -296,6 +296,19 @@ export function assetIsParsedAddressAsset(asset: ParsedAddressAsset | UniqueAsse
  * @param paddingFactor The padding applied to the gas limit.
  * @return The gas estimation as a string, or `null` if estimation failed
  */
+/**
+ * Whether a transaction value is zero. Dapps sometimes send `'0x'` or `''` for no value, which `BigNumber.from` rejects;
+ * a value that can't be parsed is not treated as zero, so the transaction gets estimated.
+ */
+const isZeroValue = (value: BigNumberish | undefined | null): boolean => {
+  if (value === undefined || value === null || value === '' || value === '0x') return true;
+  try {
+    return BigNumber.from(value).isZero();
+  } catch {
+    return false;
+  }
+};
+
 export async function estimateGasWithPadding(
   txPayload: TransactionRequest,
   contractCallEstimateGas: Contract['estimateGas'][string] | null = null,
@@ -313,16 +326,20 @@ export async function estimateGasWithPadding(
     // works as intended and returns the gas limit.
     const { gasLimit } = await (p.getBlock as () => Promise<Block>)();
 
-    const { to, data } = txPayloadToEstimate;
+    const { to, data, value } = txPayloadToEstimate;
 
-    // 1 - Check if the receiver is a contract
-    const code = to ? await p.getCode(to) : undefined;
-    // 2 - if it's not a contract AND it doesn't have any data use the default gas limit
-    if ((!contractCallEstimateGas && !to) || (to && !data && (!code || code === '0x'))) {
-      logger.debug('[web3]: ⛽ Skipping estimates, using default', {
-        ethUnits: ethUnits.basic_tx.toString(),
-      });
-      return ethUnits.basic_tx.toString();
+    // 1 - Only a 0-value call without data to an address without code is guaranteed to cost exactly
+    // 21000 gas. Anything that moves value is estimated: since Glamsterdam (EIP-2780/EIP-8037), sending
+    // value to an account that doesn't exist yet costs 204,600 gas, and a 21000 limit runs out of gas
+    // on-chain while still charging the fee.
+    if (to && !data && isZeroValue(value)) {
+      const code = await p.getCode(to);
+      if (!code || code === '0x') {
+        logger.debug('[web3]: ⛽ Skipping estimates, using default', {
+          ethUnits: ethUnits.basic_tx.toString(),
+        });
+        return ethUnits.basic_tx.toString();
+      }
     }
 
     logger.debug('[web3]: ⛽ Calculating safer gas limit for last block');
