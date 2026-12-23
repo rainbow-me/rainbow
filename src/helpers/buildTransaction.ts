@@ -2,6 +2,7 @@ import { type StaticJsonRpcProvider, type TransactionRequest } from '@ethersproj
 import { isNil } from 'lodash';
 import { hexToNumber } from 'viem';
 
+import { readDappTransaction } from '@/features/dapp-request/utils/requestPayload';
 import type { SelectedGasFee } from '@/features/gas/types/gas';
 import { parseGasParamsForTransaction } from '@/features/gas/utils/parseGas';
 import { type ChainId } from '@/features/network/types/backendNetworks';
@@ -62,6 +63,9 @@ export const buildTransaction = async <T extends Partial<TransactionRequest>>({
   selectedGasFee: SelectedGasFee;
   provider: StaticJsonRpcProvider;
 }) => {
+  // Same rules as the signing sheet: ethers would resolve other address forms to an address the user never saw.
+  readDappTransaction(params, address);
+
   const gasLimit = await getGasLimitForSuggestedGas(params, provider);
   const gasParams = parseGasParamsForTransaction(selectedGasFee);
   const nonce = await getNextNonce({ address, chainId });
