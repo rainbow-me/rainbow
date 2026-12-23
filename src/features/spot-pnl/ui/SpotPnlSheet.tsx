@@ -83,7 +83,9 @@ export const SpotPnlSheet = memo(function SpotPnlSheet() {
     (isSolana ? walletAddress === selectedWalletAddress : isLowerCaseMatch(walletAddress, selectedWalletAddress ?? undefined));
   // The shared store follows the token on the expanded sheet and is off with the Spot P&L flag. Route trades are not used
   // for the selected wallet: they come from a cached list, which can predate the wallet's own balance.
-  const isOwnTradesToken = useSpotPnlTokenId(tokenId => !!tokenId && isLowerCaseMatch(tokenId, getCodexTokenId(address, chainId)));
+  const isOwnTradesToken = useSpotPnlTokenId(tokenId =>
+    isSolana ? tokenId === getCodexTokenId(address, chainId) : !!tokenId && isLowerCaseMatch(tokenId, getCodexTokenId(address, chainId))
+  );
 
   const position = walletAddress ? { tokenAddress: address, chainId, walletAddress, ensName, isSelectedWallet, entryPoint } : null;
 
