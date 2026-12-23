@@ -16,7 +16,7 @@ This layer adds execution services and tests, without exposing swap controls. Ex
 
 ## Runtime configuration and limits
 
-Internal mainnet testing uses `RAINBOW_RELAY_URL`, `RAINBOW_RELAY_API_KEY`, and `RAINBOW_RELAY_QUOTE_SIGNER` for Christian's Cloudflare v2 relay. Do not commit their values. Public Solana mainnet RPC and the preview package are internal-MVP choices requiring review before broader rollout. The app currently requires full sponsorship, including Solana source network fees. Fee display and signing checks use the verified SDK `review.gasless` result; wallet-paid fee calculation remains available for future unsponsored flows, but the app does not silently fall back. Sponsored Max uses the full balance and token swaps do not require a SOL fee reserve. No network service is deployed by this stack.
+Internal mainnet testing uses `RAINBOW_RELAY_URL`, `RAINBOW_RELAY_API_KEY`, and `RAINBOW_RELAY_QUOTE_SIGNER` for Christian's Cloudflare v2 relay. Do not commit their values. Solana reads and SDK execution use the authenticated RPC URL from the shared backend network store; the temporary public endpoint is removed. Missing/internal Solana metadata stops RPC-dependent operations before signing. The preview package still requires review before broader rollout. The app currently requires full sponsorship, including Solana source network fees. Fee display and signing checks use the verified SDK `review.gasless` result; wallet-paid fee calculation remains available for future unsponsored flows, but the app does not silently fall back. Sponsored Max uses the full balance and token swaps do not require a SOL fee reserve. No network service is deployed by this stack.
 
 Native bundle verification, device authentication, service availability and funded swaps are not established by unit tests.
 
@@ -54,3 +54,5 @@ Tests cover multiple executions, account isolation, delayed persistence/recovery
 ## Preview bundle provenance
 
 Build the pinned SDK revision with Node 22.17.0 and its dependencies: `yarn build`. Set only the packaging metadata to version `0.5.0-solana.b9edb57` and `gitHead` to the full revision above, then run `npm pack --ignore-scripts`. The package keeps its upstream name and is installed under the existing `@rainbow-me/solana-sdk` alias; the production `@rainbow-me/sdk` remains at 0.4.2. The relay worker must run compatible v3.2 permit and Solana sponsorship code; this mobile change does not deploy it.
+
+The current Solana swap path uses HTTP RPC for SOL/token balances, fee estimates and SDK cluster/block-height checks. Signed swap approvals go through the relay, and confirmation uses relay status polling. This path does not call RPC `sendTransaction` or add standalone SOL transfers, websocket subscriptions or JSON-RPC batches. Switching the read client therefore does not validate the proxy's direct-send endpoint.
