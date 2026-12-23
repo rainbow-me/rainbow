@@ -1,5 +1,6 @@
 import { Wallet } from '@ethersproject/wallet';
 import { address } from '@solana/addresses';
+import { createSolanaRpc } from '@solana/rpc';
 import { type BaseStoreOptions, type StateCreator } from '@storesjs/stores';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -34,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   tokenContract: vi.fn(),
   fee: vi.fn(),
   feeRequest: vi.fn(),
+  rpcUrl: undefined as string | undefined,
   gasless: true,
   relayExecute: vi.fn(),
   relay: undefined as RelayService | undefined,
@@ -60,11 +62,11 @@ vi.mock('@storesjs/stores', async original => {
 });
 vi.mock('@/components/rainbow-toast/useRainbowToastsStore', () => ({ rainbowToastsActions: { handleTransaction: vi.fn() } }));
 vi.mock('@solana/rpc', () => ({
-  createSolanaRpc: () => ({
+  createSolanaRpc: vi.fn(() => ({
     getTokenAccountsByOwner: () => ({ send: mocks.send }),
     getBalance: () => ({ send: mocks.balance }),
     getFeeForMessage: mocks.feeRequest,
-  }),
+  })),
 }));
 vi.mock('./mvpSdk', async original => ({
   ...(await original<typeof import('./mvpSdk')>()),
@@ -98,7 +100,10 @@ vi.mock('@ethersproject/contracts', () => ({
 }));
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
-    getState: () => ({ getChainsLabel: () => ({ 1: 'Ethereum', 8453: 'Base', [SOLANA_CHAIN_ID]: 'Solana' }) }),
+    getState: () => ({
+      getChainsLabel: () => ({ 1: 'Ethereum', 8453: 'Base', [SOLANA_CHAIN_ID]: 'Solana' }),
+      getDefaultChains: () => (mocks.rpcUrl ? { [SOLANA_CHAIN_ID]: { rpcUrls: { default: { http: [mocks.rpcUrl] } } } } : {}),
+    }),
   },
 }));
 
@@ -125,6 +130,7 @@ function submitToRelay(id = executionId) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.rpcUrl = 'https://rpc.rainbow.me/v1/1399811149/test-key';
   mocks.gasless = true;
   pendingTransactionsActions.clearPendingTransactions();
   vi.mocked(getEnabledSolanaAccount).mockReturnValue(account);
@@ -786,5 +792,49 @@ it('retains the original selected tokens and their metadata through preparation 
     address: output.address,
     uniqueId: output.uniqueId,
     colors: output.colors,
+  });
+});
+
+describe('backend Solana RPC', () => {
+  it('uses the current backend URL for reads after metadata refreshes', async () => {
+    await expect(getSwapBalances(account, [TEST_SWAP_ASSETS.sol])).resolves.toEqual({
+      [TEST_SWAP_ASSETS.sol.uniqueId]: 13_686_013n,
+    });
+    expect(createSolanaRpc).toHaveBeenLastCalledWith(mocks.rpcUrl);
+
+    mocks.rpcUrl = 'https://rpc.rainbow.me/v2/1399811149/test-key';
+    await getSwapBalances(account, [TEST_SWAP_ASSETS.sol]);
+    expect(createSolanaRpc).toHaveBeenLastCalledWith(mocks.rpcUrl);
+    expect(withSolanaSigner).not.toHaveBeenCalled();
+  });
+
+  it('passes the current backend RPC client to SDK execution', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001');
+    mocks.rpcUrl = 'https://rpc.rainbow.me/v2/1399811149/test-key';
+    await executeMvpTrade(trade);
+    expect(createSolanaRpc).toHaveBeenLastCalledWith(mocks.rpcUrl);
+    expect(mocks.execute.mock.lastCall?.[1].rpc).toBe(vi.mocked(createSolanaRpc).mock.results.at(-1)?.value);
+  });
+
+  it('rejects unavailable backend RPC before reading balances or unlocking a signer', async () => {
+    mocks.rpcUrl = undefined;
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001')).rejects.toThrow('Solana RPC is unavailable');
+    expect(createSolanaRpc).not.toHaveBeenCalled();
+    expect(mocks.balance).not.toHaveBeenCalled();
+    expect(withSolanaSigner).not.toHaveBeenCalled();
+  });
+
+  it('can retry execution after unavailable metadata stops before signing', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001');
+    const rpcUrl = mocks.rpcUrl;
+    mocks.rpcUrl = undefined;
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Solana RPC is unavailable');
+    expect(withSolanaSigner).not.toHaveBeenCalled();
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(getAttempt()).toBeNull();
+
+    mocks.rpcUrl = rpcUrl;
+    await expect(executeMvpTrade(trade)).resolves.toBeUndefined();
+    expect(mocks.execute).toHaveBeenCalledOnce();
   });
 });
