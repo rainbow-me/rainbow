@@ -79,3 +79,17 @@ export function getSpeedUpGasLimit(originalGasLimit: BigNumberish | undefined, e
   if (estimatedGasLimit && greaterThan(estimatedGasLimit, originalGasLimit.toString())) return estimatedGasLimit;
   return originalGasLimit;
 }
+
+/**
+ * Chain a speed-up replacement is estimated and sent on: the pending transaction's own chain, else the account's chain.
+ * The sheet must not estimate with its bootstrap mainnet provider, or a speed-up on another chain gets a mainnet estimate.
+ */
+export function getSpeedUpChainId({
+  fallbackChainId,
+  txChainId,
+}: {
+  fallbackChainId: number;
+  txChainId: number | null | undefined;
+}): number {
+  return txChainId || fallbackChainId;
+}

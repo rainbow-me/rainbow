@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { getSendGasLimitEstimateKey, getSpeedUpGasLimit, isSendGasLimitEstimateConfirmed, resolveSubmitGasLimit } from './sendGasLimit';
+import {
+  getSendGasLimitEstimateKey,
+  getSpeedUpChainId,
+  getSpeedUpGasLimit,
+  isSendGasLimitEstimateConfirmed,
+  resolveSubmitGasLimit,
+} from './sendGasLimit';
 
 const NEW_ACCOUNT_TRANSFER_GAS = '204600';
 
@@ -111,5 +117,16 @@ describe('getSpeedUpGasLimit', () => {
 
   it('keeps the original limit when the estimate failed', () => {
     expect(getSpeedUpGasLimit('0x5208', null)).toBe('0x5208');
+  });
+});
+
+describe('getSpeedUpChainId', () => {
+  it("uses the pending transaction's chain, not the account's chain", () => {
+    expect(getSpeedUpChainId({ fallbackChainId: 1, txChainId: 8453 })).toBe(8453);
+  });
+
+  it("falls back to the account's chain when the transaction has none", () => {
+    expect(getSpeedUpChainId({ fallbackChainId: 10, txChainId: undefined })).toBe(10);
+    expect(getSpeedUpChainId({ fallbackChainId: 10, txChainId: null })).toBe(10);
   });
 });

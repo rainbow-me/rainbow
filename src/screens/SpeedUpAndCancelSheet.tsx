@@ -21,7 +21,7 @@ import { type LegacyTransactionGasParamAmounts, type TransactionGasParamAmounts 
 import gasUtils from '@/features/gas/utils/gas';
 import { parseGasParamsForTransaction } from '@/features/gas/utils/parseGas';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { getSpeedUpGasLimit } from '@/features/transfer/utils/sendGasLimit';
+import { getSpeedUpChainId, getSpeedUpGasLimit } from '@/features/transfer/utils/sendGasLimit';
 import styled from '@/framework/ui/styled-thing';
 import { estimateGas, getProvider, isL2Chain, toHex } from '@/handlers/web3';
 import { WrappedAlert as Alert } from '@/helpers/alert';
@@ -331,7 +331,7 @@ export function SpeedUpAndCancelSheet() {
 
   // Set the network
   useEffect(() => {
-    setCurrentChainId(tx?.chainId || chainId);
+    setCurrentChainId(getSpeedUpChainId({ fallbackChainId: chainId, txChainId: tx?.chainId }));
   }, [chainId, tx.chainId]);
 
   // Set the provider
@@ -372,6 +372,7 @@ export function SpeedUpAndCancelSheet() {
           if (tx?.gasLimit) {
             // The original limit can be too low now (e.g. 21000 for a transfer to a new account since Glamsterdam), so a
             // speed-up re-estimates the replacement and keeps the higher limit. A failed estimate keeps the original.
+            // This effect can run before currentProvider switches from mainnet, so the estimate uses the tx's own chain.
             const { txTo = tx.to } = tx;
             const estimatedGasLimit =
               type === SPEED_UP
@@ -382,7 +383,7 @@ export function SpeedUpAndCancelSheet() {
                       to: txTo ?? undefined,
                       value: tx.value ? toHex(tx.value.toString()) : undefined,
                     },
-                    currentProvider
+                    getProvider({ chainId: getSpeedUpChainId({ fallbackChainId: chainId, txChainId: tx.chainId }) })
                   )
                 : null;
             setGasLimit(toHex(getSpeedUpGasLimit(tx.gasLimit.toString(), estimatedGasLimit) ?? tx.gasLimit.toString()));
@@ -433,7 +434,7 @@ export function SpeedUpAndCancelSheet() {
     };
 
     init();
-  }, [accountAddress, currentChainId, currentProvider, goBack, isL2, tx, tx?.gasLimit, tx.hash, type, updateGasFeeOption]);
+  }, [accountAddress, chainId, currentChainId, currentProvider, goBack, isL2, tx, tx?.gasLimit, tx.hash, type, updateGasFeeOption]);
 
   useEffect(() => {
     if (!isEmpty(gasFeeParamsBySpeed) && !calculatingGasLimit.current) {
