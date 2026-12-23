@@ -206,23 +206,7 @@ function toSearchAssets(result: TokenSearchResult, nativeAssetByChain: NativeAss
   return assets;
 }
 
-/**
- * Maps every deployment of every result to its own `SearchAsset`, opened on that deployment's chain: one row per chain,
- * like the legacy search. Results keep their display order, and each one's deployments the order the backend lists them.
- */
-export function toSearchAssetDeployments(result: TokenSearchResult, nativeAssetByChain: NativeAssetByChain): SearchAsset[] {
-  const deployments: SearchAsset[] = [];
-  for (const item of getTokenSearchItems(result)) {
-    const parsed = parseToken(item, instance => parseInstance(instance, nativeAssetByChain));
-    if (!parsed) continue;
-    for (const instance of parsed.instances) {
-      deployments.push(toDeploymentAsset(parsed, instance));
-    }
-  }
-  return deployments;
-}
-
-/** Swap-only entry point; Discover continues to parse EVM deployments only. */
+/** Maps every supported deployment to its own result on its chain, in the order the backend lists them: one row per chain. */
 export function toSwapSearchAssetDeployments(
   item: TokenSearchItem,
   nativeAssetByChain: NativeAssetByChain,

@@ -9,6 +9,7 @@ import ContextMenuButton from '@/components/native-context-menu/contextMenu';
 import { Text, TextIcon } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { isNativeAsset } from '@/handlers/assets';
 import { colors, fonts, fontWithWidth, getFontSize } from '@/styles';
 
@@ -94,7 +95,7 @@ export default React.memo(function FastCurrencySelectionRow({
   const rowTestID = `${testID}-exchange-coin-row-${symbol ?? ''}-${chainId || ChainId.mainnet}`;
   const isInfoButtonVisible = !isNativeAsset(address, chainId) && !showBalance;
 
-  const canShowFavoriteButton = showFavoriteButton && chainId === ChainId.mainnet;
+  const canShowFavoriteButton = showFavoriteButton && (chainId === ChainId.mainnet || chainId === SOLANA_CHAIN_ID);
 
   return (
     <View style={sx.row} testID={rowTestID}>

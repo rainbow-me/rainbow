@@ -185,7 +185,7 @@ export function ExpandedAssetSheetContextProvider({
       decimals: asset.decimals,
       iconUrl: 'iconUrl' in asset ? asset.iconUrl : 'icon_url' in asset ? asset.icon_url : '',
       isNativeAsset: isNativeAsset(address, chainId),
-      colors: assetColors ?? { primary: colors.blueGreyDark },
+      colors: { ...assetColors, primary: assetColors?.primary ?? colors.blueGreyDark },
       transferable: 'transferable' in asset ? asset.transferable : true,
       networks: 'networks' in asset ? asset.networks : {},
       price: {

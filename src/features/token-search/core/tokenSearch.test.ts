@@ -5,11 +5,12 @@ import { type SearchAsset } from '@/__swaps__/types/search';
 import { ChainId } from '@/features/network/types/backendNetworks';
 
 import {
+  getTokenSearchItems,
   needsCrosschainSwapSearch,
   toChainSearchResults,
   toCrosschainSearchResults,
   toSearchAsset,
-  toSearchAssetDeployments,
+  toSwapSearchAssetDeployments,
   toSwapSearchResults,
   type NativeAssetByChain,
   type TokenSearchInstance,
@@ -197,7 +198,7 @@ describe('toSearchAsset', () => {
   });
 });
 
-describe('toSearchAssetDeployments', () => {
+describe('toSwapSearchAssetDeployments', () => {
   it('maps each deployment to its own result on its chain, in the order the backend lists them', () => {
     const result: TokenSearchResult = {
       sections: [
@@ -206,7 +207,7 @@ describe('toSearchAssetDeployments', () => {
       ],
     };
 
-    const deployments = toSearchAssetDeployments(result, NATIVE_ASSET_BY_CHAIN);
+    const deployments = getTokenSearchItems(result).flatMap(entry => toSwapSearchAssetDeployments(entry, NATIVE_ASSET_BY_CHAIN, false));
 
     expect(deployments.map(asset => [asset.symbol, asset.chainId, asset.address, asset.decimals, asset.uniqueId])).toEqual([
       ['USDC', ChainId.base, USDC_BASE, 6, `${USDC_BASE}_${ChainId.base}`],
@@ -227,7 +228,7 @@ describe('toSearchAssetDeployments', () => {
       ],
     });
 
-    const deployments = toSearchAssetDeployments({ sections: [{ type: 'SECTION_TYPE_TOP', items: [token] }] }, NATIVE_ASSET_BY_CHAIN);
+    const deployments = toSwapSearchAssetDeployments(token, NATIVE_ASSET_BY_CHAIN, false);
 
     expect(deployments.map(asset => [asset.chainId, asset.address])).toEqual([
       [ChainId.base, USDC_BASE],

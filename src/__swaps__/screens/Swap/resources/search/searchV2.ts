@@ -5,19 +5,25 @@ import { groupBy } from 'lodash';
 import qs from 'qs';
 import { TOKEN_SEARCH_URL } from 'react-native-dotenv';
 
-import { type SearchAsset, type TokenSearchAssetKey } from '@/__swaps__/types/search';
+import { type SearchAsset, type SwapTokenListAsset, type TokenSearchAssetKey } from '@/__swaps__/types/search';
 import { getUniqueId } from '@/entities/assetId';
-import { useDiscoverSearchQueryStore } from '@/features/discover/stores/discoverSearchQueryStore';
+import {
+  useDiscoverSearchChainId,
+  useDiscoverSearchChainIds,
+  useDiscoverSearchQueryStore,
+} from '@/features/discover/stores/discoverSearchQueryStore';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { isEvmChainId, type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { isSolanaAddress } from '@/features/solana/core/address';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import {
+  getTokenSearchItems,
   needsCrosschainSwapSearch,
   SWAP_MAX_UNVERIFIED_RESULTS,
   SWAP_MAX_VERIFIED_RESULTS,
-  toSearchAssetDeployments,
+  toSwapSearchAssetDeployments,
   toSwapSearchResults,
   type SwapSearchResults,
 } from '@/features/token-search/core/tokenSearch';
@@ -67,6 +73,7 @@ type DiscoverSearchParams = {
   query: string;
   chainIds: string;
   tokenSearchV2: boolean;
+  chainId?: SupportedChainId;
 };
 
 export type VerifiedResults = {
@@ -75,9 +82,9 @@ export type VerifiedResults = {
 };
 
 type DiscoverSearchResults = {
-  verifiedAssets: SearchAsset[];
-  highLiquidityAssets: SearchAsset[];
-  lowLiquidityAssets: SearchAsset[];
+  verifiedAssets: SwapTokenListAsset[];
+  highLiquidityAssets: SwapTokenListAsset[];
+  lowLiquidityAssets: SwapTokenListAsset[];
 };
 
 // ============ Store Definitions ============================================== //
@@ -169,7 +176,8 @@ export const useDiscoverSearchStore = createQueryStore<DiscoverSearchResults, Di
     keepPreviousData: true,
     params: {
       query: $ => $(useDiscoverSearchQueryStore, state => (state.searchQuery.trim().length ? state.searchQuery.trim() : '')),
-      chainIds: $ => $(useBackendNetworksStore, state => state.getTokenSearchSupportedChainIds().join(',')),
+      chainIds: $ => $(useDiscoverSearchChainIds, chains => chains.join(',')),
+      chainId: $ => $(useDiscoverSearchChainId),
       tokenSearchV2: $ => $(useTokenSearchV2EnabledStore),
     },
     staleTime: time.minutes(2),
@@ -485,12 +493,15 @@ const getImportedAsset = async (searchQuery: string, chainId: number = ChainId.m
 };
 
 export async function discoverSearchQueryFunction(
-  { query, chainIds, tokenSearchV2 }: DiscoverSearchParams,
+  { query, chainIds, tokenSearchV2, chainId }: DiscoverSearchParams,
   abortController: AbortController | null
 ): Promise<DiscoverSearchResults> {
-  if (tokenSearchV2) return searchDiscoverTokens(query, query ? chainIds : String(ChainId.mainnet), abortController);
+  if (tokenSearchV2) {
+    const searchChains = chainId !== undefined ? String(chainId) : query ? chainIds : String(ChainId.mainnet);
+    return searchDiscoverTokens(query, searchChains, abortController);
+  }
 
-  const queryParams: Omit<DiscoverSearchParams, 'chainIds' | 'tokenSearchV2'> = {
+  const queryParams: Omit<DiscoverSearchParams, 'chainIds' | 'tokenSearchV2' | 'chainId'> = {
     query,
   };
 
@@ -567,10 +578,12 @@ async function searchDiscoverTokens(
 ): Promise<DiscoverSearchResults> {
   try {
     const result = await fetchTokenSearch(
-      { query, category: 'CATEGORY_TOKENS', chainIds: chainIds.split(',').map(Number) as ChainId[], limit: TOKEN_SEARCH_LIMIT },
+      { query, category: 'CATEGORY_TOKENS', chainIds: chainIds.split(',').map(Number) as SupportedChainId[], limit: TOKEN_SEARCH_LIMIT },
       abortController
     );
-    const assets = toSearchAssetDeployments(result, useBackendNetworksStore.getState().getChainsNativeAsset());
+    const nativeAssets = useBackendNetworksStore.getState().getChainsNativeAsset();
+    const includeSolana = chainIds.split(',').includes(String(SOLANA_CHAIN_ID));
+    const assets = getTokenSearchItems(result).flatMap(item => toSwapSearchAssetDeployments(item, nativeAssets, includeSolana));
     return {
       verifiedAssets: assets.filter(asset => asset.isVerified),
       highLiquidityAssets: assets.filter(asset => !asset.isVerified),
