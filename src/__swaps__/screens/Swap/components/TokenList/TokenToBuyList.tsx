@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, type Insets } from 'react-native';
 
+import isEqual from 'react-fast-compare';
 import Animated, { runOnUI, useAnimatedRef, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 
 import { COIN_ROW_WITH_PADDING_HEIGHT, CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
@@ -127,7 +128,8 @@ const getFormattedTestId = (name: string, chainId: ChainId) => {
   return `token-to-buy-${name}-${chainId}`.toLowerCase().replace(/\s+/g, '-');
 };
 
-const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
+// Rebuilding the list recreates every row's asset, so compare contents instead of references.
+const MemoizedCoinRow = memo(CoinRow, isEqual) as typeof CoinRow;
 
 export const TokenToBuyList = () => {
   const { internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, outputProgress, setAsset } = useSwapContext();
