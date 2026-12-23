@@ -163,9 +163,9 @@ function isSignableTypedData(json: string): boolean {
     const fields = data.types[data.primaryType];
     // A struct with no fields signs only an empty message; anything else in it would be shown but not signed.
     if (!Array.isArray(fields) || (fields.length === 0 && Object.keys(data.message).length > 0)) return false;
-    if (!hasValidTypedValues(data.primaryType, data.message, data.types) || !hasValidTypedValues('EIP712Domain', data.domain, data.types)) {
-      return false;
-    }
+    if (!hasValidTypedValues('EIP712Domain', data.domain, data.types)) return false;
+    const domainOnly = data.primaryType === 'EIP712Domain' && Object.keys(data.message).length === 0;
+    if (!domainOnly && !hasValidTypedValues(data.primaryType, data.message, data.types)) return false;
     TypedDataUtils.eip712Hash(sanitizeTypedData(data), SignTypedDataVersion.V4);
     return true;
   } catch {
