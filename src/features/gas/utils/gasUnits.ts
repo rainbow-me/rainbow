@@ -28,7 +28,9 @@ export const gasUnits = {
   basic_transfer: '50000',
   arbitrum_basic_tx: '735000',
   default_l1_gas_fee_optimism_swap: '0001064760511747',
-  weth_wrap: '30000',
-  weth_unwrap: '40000',
+  // Last resort when the quote has no defaultGasLimit. Glamsterdam (EIP-8037/8038) raises a first-time WETH holder's
+  // deposit to ~134k and a withdrawal to ~40-43k on mainnet, the swap API's defaults match these.
+  weth_wrap: '150000',
+  weth_unwrap: '60000',
   noether: '0',
 };
