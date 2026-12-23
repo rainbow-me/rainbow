@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { time } from '@/framework/core/utils/time';
 import { metadataClient } from '@/graphql';
 import { createQueryKey } from '@/react-query';
@@ -56,8 +57,8 @@ export const usePriceChart = ({
       if (!chart && mainnetAddress) return fetchPriceChart({ address: mainnetAddress, chainId: ChainId.mainnet, currency, time: timespan });
       return chart || [];
     },
-    queryKey: createQueryKey('price chart', { address, chainId, timespan }),
-    keepPreviousData: true,
+    queryKey: createQueryKey('price chart', { address, chainId, timespan, ...(chainId === SOLANA_CHAIN_ID ? { currency } : {}) }),
+    keepPreviousData: chainId !== SOLANA_CHAIN_ID,
     refetchInterval,
     staleTime: time.zero,
   });
