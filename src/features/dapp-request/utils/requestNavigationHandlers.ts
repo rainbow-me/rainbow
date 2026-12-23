@@ -16,7 +16,7 @@ import { hideWalletConnectToast } from '@/components/toasts/WalletConnectToast';
 import { enableActionsOnReadOnlyWallet } from '@/config/debug';
 import { MobileWalletProtocolUserErrors } from '@/features/dapp-request/utils/mobileWalletProtocolErrors';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { getEvmMainnetChainIds } from '@/features/network/utils/evmNetwork';
+import { getEvmMainnetChainIds, getEvmSupportedChainIds } from '@/features/network/utils/evmNetwork';
 import { handleSessionRequestResponse } from '@/features/wallet-connect/handlers/handleSessionRequestResponse';
 import { removeWalletConnectRequest } from '@/features/wallet-connect/stores/walletConnectRequestsStore';
 import {
@@ -196,6 +196,12 @@ export const handleMobileWalletProtocolRequest = async ({
         return true;
       }
 
+      const chainId = request.account?.networkId ?? ChainId.mainnet;
+      if (!getEvmSupportedChainIds().includes(chainId)) {
+        await rejectAction(action, { message: 'Unsupported chain', code: 4001 });
+        return false;
+      }
+
       const payload = {
         method: action.method,
         params: constructEthereumActionPayload(action),
@@ -207,7 +213,7 @@ export const handleMobileWalletProtocolRequest = async ({
         dappUrl: session?.dappURL ?? '',
         imageUrl: session?.dappImageURL ?? '',
         address,
-        chainId: request.account?.networkId ?? ChainId.mainnet,
+        chainId,
         payload,
       };
 
@@ -241,7 +247,7 @@ export const handleMobileWalletProtocolRequest = async ({
           onSuccess,
           onCancel,
           onCloseScreen: noop,
-          chainId: request.account?.networkId ?? ChainId.mainnet,
+          chainId,
           address,
           source: RequestSource.MOBILE_WALLET_PROTOCOL,
         });

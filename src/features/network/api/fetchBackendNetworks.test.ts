@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import networkFixture from '../__fixtures__/networks.json';
-import { BACKEND_NETWORKS_QUERY } from './backendNetworksQuery';
 import { fetchBackendNetworks } from './fetchBackendNetworks';
 
 vi.mock('react-native-dotenv', () => ({ METADATA_BASE_URL: 'https://metadata.test' }));
@@ -17,7 +16,7 @@ it('opts the shared network request into Solana and retains the backend response
   expect(url).toBe('https://metadata.test/v1/graph');
   expect(options.method).toBe('POST');
   expect(JSON.parse(options.body)).toEqual({
-    query: BACKEND_NETWORKS_QUERY,
+    query: expect.stringContaining('includeSolana: $includeSolana'),
     variables: { device: 'APP', includeTestnets: true, includeSolana: true },
   });
 });

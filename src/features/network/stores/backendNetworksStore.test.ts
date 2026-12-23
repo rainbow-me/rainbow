@@ -90,26 +90,35 @@ it('preserves EVM RPC proxying, contracts, gas defaults and the Anvil override',
   expect(state.getChainDefaultRpc(ChainId.mainnet)).toBe(chainAnvil.rpcUrls.default.http[0]);
 });
 
-it('refreshes backend Solana metadata, including capabilities and authenticated RPC URLs', async () => {
+it('refreshes backend EVM and Solana metadata, including capabilities and authenticated RPC URLs', async () => {
+  const fetchedEthereum = {
+    ...ethereum,
+    label: 'Fetched Ethereum',
+    defaultRPC: { ...ethereum.defaultRPC, url: 'https://rpc.test/fetched/' },
+  };
   const solana = {
     ...SOLANA_NETWORK,
     label: 'Backend Solana',
     defaultRPC: { url: 'https://rpc.rainbow.me/v2/1399811149/', enabledDevices: ['APP'] },
     enabledServices: { ...SOLANA_NETWORK.enabledServices, addys: { ...SOLANA_NETWORK.enabledServices.addys, transactions: true } },
   };
-  mocks.fetch.mockResolvedValue({ networks: [ethereum, solana] });
+  mocks.fetch.mockResolvedValue({ networks: [fetchedEthereum, solana] });
   await useBackendNetworksStore.getState().fetch(undefined, { staleTime: 0 });
   const state = useBackendNetworksStore.getState();
+  expect(state.getDefaultChains()[ChainId.mainnet].name).toBe('Fetched Ethereum');
+  expect(state.getChainDefaultRpc(ChainId.mainnet)).toBe('https://rpc.test/fetched/test-key');
   expect(state.getDefaultChains()[SOLANA_CHAIN_ID].name).toBe('Backend Solana');
   expect(state.getSupportedChainIds().filter(id => id === SOLANA_CHAIN_ID)).toHaveLength(1);
   expect(state.getTransactionsSupportedChainIds()).toContain(SOLANA_CHAIN_ID);
   expect(state.getChainDefaultRpc(SOLANA_CHAIN_ID)).toBe('https://rpc.rainbow.me/v2/1399811149/test-key');
 });
 
+const cachedEthereum = { ...ethereum, label: 'Cached Ethereum', defaultRPC: { ...ethereum.defaultRPC, url: 'https://rpc.test/cached/' } };
+
 it.each([
-  { cached: [ethereum], expected: [ethereum] },
-  { cached: [ethereum, SOLANA_NETWORK], expected: [ethereum, SOLANA_NETWORK] },
-  { cached: [ethereum, { ...SOLANA_NETWORK, internal: true }], expected: [ethereum] },
+  { cached: [cachedEthereum], expected: [cachedEthereum] },
+  { cached: [cachedEthereum, SOLANA_NETWORK], expected: [cachedEthereum, SOLANA_NETWORK] },
+  { cached: [cachedEthereum, { ...SOLANA_NETWORK, internal: true }], expected: [cachedEthereum] },
 ])('prepares hydrated networks and retains them after a failed fetch ($cached)', async ({ cached, expected }) => {
   const persist = useBackendNetworksStore.persist;
   if (!persist) throw new Error('Missing network persistence');
@@ -119,6 +128,8 @@ it.each([
   await persist.rehydrate();
   expect(useBackendNetworksStore.getState().backendNetworks).toEqual(expected);
   const before = useBackendNetworksStore.getState().getDefaultChains();
+  expect(before[ChainId.mainnet].name).toBe('Cached Ethereum');
+  expect(useBackendNetworksStore.getState().getChainDefaultRpc(ChainId.mainnet)).toBe('https://rpc.test/cached/test-key');
   mocks.fetch.mockRejectedValue(new Error('Offline'));
   await useBackendNetworksStore.getState().fetch(undefined, { staleTime: 0 });
   expect(useBackendNetworksStore.getState().getDefaultChains()).toBe(before);
