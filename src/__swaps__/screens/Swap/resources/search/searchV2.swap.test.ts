@@ -114,11 +114,11 @@ describe('useSwapTokenSearchStore', () => {
     expect(results?.crosschain.map(asset => asset.address)).toEqual([BRETT_BASE]);
   });
 
-  it('does not search for an empty query', async () => {
-    const results = await search('', ChainId.base);
-
-    expect(searchTokens).not.toHaveBeenCalled();
-    expect(results).toBeNull();
+  it.each([ChainId.base, 1399811149])('fetches defaults only on chain %s, including empty answers', async chainId => {
+    searchTokens.mockResolvedValue({});
+    const results = await useSwapTokenSearchStore.getState().fetch({ query: '', chainId, includeSolana: true }, { force: true });
+    expect(searchTokens).toHaveBeenCalledExactlyOnceWith({ query: '', category: 'CATEGORY_TOKENS', chainIds: [chainId], limit: 50 }, null);
+    expect(results).toEqual({ verified: [], unverified: [], crosschain: [] });
   });
 
   it('lets a failed request reach the store', async () => {
@@ -131,13 +131,13 @@ describe('useSwapTokenSearchStore', () => {
 
   it.each([
     { name: 'the flag off', flag: false, searchQuery: 'usdc', legacy: true },
-    { name: 'the flag on and no query', flag: true, searchQuery: ' ', legacy: true },
+    { name: 'the flag on and no query', flag: true, searchQuery: ' ', legacy: false },
     { name: 'the flag on and a query', flag: true, searchQuery: 'usdc', legacy: false },
-  ])('with $name, fetches through the legacy stores: $legacy', ({ flag, searchQuery, legacy }) => {
+  ])('with $name, fetches through the legacy stores: $legacy', async ({ flag, searchQuery, legacy }) => {
     useExperimentalConfigStore.getState().setFlag(TOKEN_SEARCH_V2, flag);
     useSwapsSearchStore.setState({ searchQuery });
 
-    expect(useTokenSearchStore.getState().enabled).toBe(legacy);
+    await vi.waitFor(() => expect(useTokenSearchStore.getState().enabled).toBe(legacy));
     expect(useUnverifiedTokenSearchStore.getState().enabled).toBe(legacy);
     expect(useSwapTokenSearchStore.getState().enabled).toBe(flag);
 
@@ -151,15 +151,18 @@ vi.mock('@/features/solana/data/solanaBalancesStore', async () => {
   return { useSolanaBalancesAddress: createBaseStore(() => null) };
 });
 
-it('uses the same verified/unverified ordering on Solana and keeps mint casing and colors', async () => {
-  const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
-  const token = item('JUP', [[`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:${mint}`, 6]]);
-  if (token.token) token.token.colors = { primary: '#abcdef' };
-  searchTokens.mockResolvedValue({ sections: [{ type: 'SECTION_TYPE_TOKENS', items: [token] }] });
-  const result = await useSwapTokenSearchStore.getState().fetch({ query: mint, chainId: 1399811149, includeSolana: true }, { force: true });
-  expect(result?.verified).toMatchObject([{ address: mint, chainId: 1399811149, colors: { primary: '#abcdef' } }]);
-  expect(searchTokens.mock.calls.at(-1)?.[0]).toMatchObject({ query: mint, chainIds: [1399811149] });
-});
+it.each(['', 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'])(
+  'keeps Solana default/typed ranking, mint casing and colors for %s',
+  async query => {
+    const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+    const token = item('JUP', [[`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:${mint}`, 6]]);
+    if (token.token) token.token.colors = { primary: '#abcdef' };
+    searchTokens.mockResolvedValue({ sections: [{ type: 'SECTION_TYPE_TOKENS', items: [token] }] });
+    const result = await useSwapTokenSearchStore.getState().fetch({ query, chainId: 1399811149, includeSolana: true }, { force: true });
+    expect(result?.verified).toMatchObject([{ address: mint, chainId: 1399811149, colors: { primary: '#abcdef' } }]);
+    expect(searchTokens.mock.calls.at(-1)?.[0]).toMatchObject({ query, chainIds: [1399811149] });
+  }
+);
 
 it('keeps mixed-chain backend ranking and isolates cache entries when Solana is disabled', async () => {
   const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';

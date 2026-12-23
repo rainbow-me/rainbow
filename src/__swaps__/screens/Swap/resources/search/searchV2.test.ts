@@ -101,6 +101,19 @@ describe('discoverSearchQueryFunction', () => {
     expect(results.lowLiquidityAssets).toEqual([]);
   });
 
+  it('fetches mainnet defaults with an empty query when no chain is selected', async () => {
+    searchTokens.mockResolvedValue({});
+    await expect(discoverSearchQueryFunction({ query: '', chainIds: CHAIN_IDS, tokenSearchV2: true }, null)).resolves.toEqual({
+      verifiedAssets: [],
+      highLiquidityAssets: [],
+      lowLiquidityAssets: [],
+    });
+    expect(searchTokens).toHaveBeenCalledExactlyOnceWith(
+      { query: '', category: 'CATEGORY_TOKENS', chainIds: [ChainId.mainnet], limit: 50 },
+      null
+    );
+  });
+
   it('shows no results for a pasted address the backend finds nothing for, without the legacy search or an on-chain read', async () => {
     // The gateway omits empty repeated fields, so no match has no sections at all
     searchTokens.mockResolvedValue({});
@@ -126,19 +139,17 @@ describe('discoverSearchQueryFunction', () => {
       error: Object.assign(new Error('aborted'), { name: 'AbortError' }),
       logged: 0,
     },
-  ])('shows no results for $name', async ({ error, logged }) => {
+  ])('preserves the error for $name', async ({ error, logged }) => {
     searchTokens.mockRejectedValue(error);
     const logError = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
 
-    const results = await discoverSearchQueryFunction({ query: 'usdc', chainIds: CHAIN_IDS, tokenSearchV2: true }, null);
-
-    expect(results).toEqual({ verifiedAssets: [], highLiquidityAssets: [], lowLiquidityAssets: [] });
+    await expect(discoverSearchQueryFunction({ query: 'usdc', chainIds: CHAIN_IDS, tokenSearchV2: true }, null)).rejects.toBe(error);
     // The cause lets Sentry drop network failures and 5xx responses
     expect(logError.mock.calls.map(([entry]) => (entry as Error).cause)).toEqual(logged ? [error] : []);
   });
 
   it.each([
-    { name: 'the default list before typing, with the flag on', query: '', tokenSearchV2: true },
+    { name: 'the default list with the flag off', query: '', tokenSearchV2: false },
     { name: 'a query with the flag off', query: 'usdc', tokenSearchV2: false },
   ])('keeps the legacy search for $name', async ({ query, tokenSearchV2 }) => {
     const legacyFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [] }), { status: 200 }));

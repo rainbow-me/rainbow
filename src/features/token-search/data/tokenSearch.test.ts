@@ -50,3 +50,15 @@ it('supports mixed EVM and Solana filters without changing mint case', async () 
     params: { query: mint, chainIds: `eip155:8453,${SOLANA_MAINNET_CHAIN}`, preferredChainId: SOLANA_MAINNET_CHAIN },
   });
 });
+
+it.each([
+  [ChainId.mainnet, 'eip155:1'],
+  [SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN],
+] as const)('sends an empty query with the strict default-list chain %s', async (chainId, caip2) => {
+  get.mockResolvedValue({ data: { result: {} } });
+  await expect(fetchTokenSearch({ query: '', category: 'CATEGORY_TOKENS', chainIds: [chainId], limit: 50 }, null)).resolves.toEqual({});
+  expect(get).toHaveBeenLastCalledWith('/search/Search', {
+    abortController: null,
+    params: { query: '', category: 'CATEGORY_TOKENS', chainIds: caip2, limit: '50' },
+  });
+});
