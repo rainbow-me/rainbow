@@ -4,7 +4,7 @@ import { StyleSheet } from 'react-native';
 import { AddressZero } from '@ethersproject/constants';
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
 import { valueBasedDecimalFormatter } from '@/__swaps__/utils/decimalFormatter';
 import { TIMING_CONFIGS } from '@/components/animations/animationConfigs';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
@@ -24,7 +24,7 @@ export const ExchangeRateBubble = () => {
     internalSelectedInputAsset,
     internalSelectedOutputAsset,
     isFetching,
-  } = useSwapContext();
+  } = useEvmSwapContext();
   const nativeCurrency = userAssetsStoreManager(state => state.currency);
 
   const rotatingIndex = useSharedValue(0);

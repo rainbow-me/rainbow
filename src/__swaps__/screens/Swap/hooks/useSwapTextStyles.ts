@@ -28,8 +28,8 @@ export function useSwapTextStyles({
 }: {
   inputMethod: SharedValue<InputMethods>;
   inputValues: SharedValue<InputValues>;
-  internalSelectedInputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
-  internalSelectedOutputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
+  internalSelectedInputAsset: { readonly value: Pick<ExtendedAnimatedAssetWithColors, 'highContrastColor'> | null };
+  internalSelectedOutputAsset: { readonly value: Pick<ExtendedAnimatedAssetWithColors, 'highContrastColor'> | null };
   isFetching: SharedValue<boolean>;
   isQuoteStale: SharedValue<number>;
 }) {

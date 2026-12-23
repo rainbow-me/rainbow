@@ -5,7 +5,7 @@ import Animated from 'react-native-reanimated';
 
 import { SwapNumberPad } from '@/__swaps__/screens/Swap/components/SwapNumberPad';
 import { SwapSlider } from '@/__swaps__/screens/Swap/components/SwapSlider';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
 import { Box } from '@/design-system';
 
 import { BOTTOM_ACTION_BAR_HEIGHT } from '../constants';

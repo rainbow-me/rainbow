@@ -3,7 +3,7 @@ import { Text as RNText, StyleSheet } from 'react-native';
 
 import Animated, { useDerivedValue, type AnimatedRef } from 'react-native-reanimated';
 
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
 import { type TokenToBuyListItem } from '@/__swaps__/types/search';
 import { analytics } from '@/analytics';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
@@ -31,7 +31,7 @@ type ChainSelectionProps = {
 export const ChainSelection = memo(function ChainSelection({ allText, animatedRef, output }: ChainSelectionProps) {
   const { isDarkMode } = useColorMode();
   const { accentColor } = useAccountAccentColor();
-  const { inputSearchRef, outputSearchRef, selectedOutputChainId, setSelectedOutputChainId } = useSwapContext();
+  const { inputSearchRef, outputSearchRef, selectedOutputChainId, setSelectedOutputChainId } = useEvmSwapContext();
 
   const chainLabels = useBackendNetworksStore(s => s.getChainsLabel());
   const inputChainFilter = useStoreSharedValue(useUserAssetsSearchStore, s => s.chainFilter);
@@ -125,7 +125,7 @@ export const ChainSelection = memo(function ChainSelection({ allText, animatedRe
 });
 
 const ChainButtonIcon = ({ output }: { output: boolean | undefined }) => {
-  const { selectedOutputChainId: animatedSelectedOutputChainId } = useSwapContext();
+  const { selectedOutputChainId: animatedSelectedOutputChainId } = useEvmSwapContext();
 
   const chainFilter = useUserAssetsSearchStore(s => s.chainFilter);
   const selectedOutputChainId = useSharedValueState(animatedSelectedOutputChainId, { pauseSync: !output });
