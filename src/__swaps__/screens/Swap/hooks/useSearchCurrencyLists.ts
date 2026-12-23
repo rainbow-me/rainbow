@@ -44,7 +44,7 @@ export function useSearchCurrencyLists() {
   const legacyVerifiedAssets = useTokenSearchStore(state => state.getData());
   const legacyUnverifiedAssets = useUnverifiedTokenSearchStore(state => state.getData());
   const tokenSearchV2Results = useSwapTokenSearchV2Results();
-  // Until the new search answers, the legacy stores still hold the default list
+  // Undefined means the new search is inactive; loading must not show legacy or another chain’s defaults.
   const showTokenSearchV2 = tokenSearchV2Results !== undefined;
   const verifiedAssets = showTokenSearchV2
     ? { results: tokenSearchV2Results?.verified, crosschainResults: tokenSearchV2Results?.crosschain }
@@ -157,7 +157,7 @@ export function useSearchCurrencyLists() {
     if (
       query.length <= 2 ||
       (lastTrackedTimeRef.current && now - lastTrackedTimeRef.current < ANALYTICS_LOG_THROTTLE_MS) ||
-      (isSwapTokenSearchV2Active(useTokenSearchV2EnabledStore.getState(), query, toChainId)
+      (isSwapTokenSearchV2Active(useTokenSearchV2EnabledStore.getState(), toChainId)
         ? useSwapTokenSearchStore
         : useTokenSearchStore
       ).getState().status !== 'success'
