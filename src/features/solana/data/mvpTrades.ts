@@ -7,7 +7,9 @@ import { getAddress, parseUnits } from 'viem';
 
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
+import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type SolanaAddress } from '@/features/solana/core/address';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { isSameRouteAsset, toRouteAsset, validateSwapReview } from '@/features/solana/core/swap';
 import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
 import { getRelayV2Transaction, trackRelayV2Swap, updateRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
@@ -28,8 +30,11 @@ import {
   type RelayExecutionId,
 } from '@rainbow-me/solana-sdk';
 
-// shortcut: public mainnet RPC for the internal harness; use Rainbow's Solana RPC before wider rollout.
-const rpc = createSolanaRpc('https://api.mainnet-beta.solana.com');
+function getSolanaRpc() {
+  const rpcUrl = useBackendNetworksStore.getState().getDefaultChains()[SOLANA_CHAIN_ID]?.rpcUrls?.default.http[0];
+  if (!rpcUrl) throw new Error('Solana RPC is unavailable.');
+  return createSolanaRpc(rpcUrl);
+}
 
 function assertAccount(account: EnabledSolanaAccount): void {
   assertSolanaSource(account);
@@ -38,7 +43,7 @@ function assertAccount(account: EnabledSolanaAccount): void {
 }
 
 async function tokenBalance(owner: SolanaAddress, mint: SolanaAddress): Promise<bigint> {
-  const result = await rpc.getTokenAccountsByOwner(owner, { mint }, { encoding: 'jsonParsed', commitment: 'confirmed' }).send();
+  const result = await getSolanaRpc().getTokenAccountsByOwner(owner, { mint }, { encoding: 'jsonParsed', commitment: 'confirmed' }).send();
   return result.value.reduce((total, item) => {
     const data = item.account.data;
     if (!('parsed' in data)) throw new Error('Unable to read token balance.');
@@ -79,6 +84,7 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
       begin();
       await execute.route(trade.prepared, { signer, provider, chainId });
     } else {
+      const rpc = getSolanaRpc();
       await withSolanaSigner(trade.account, async signer => {
         begin();
         await execute.route(trade.prepared, {
@@ -156,7 +162,7 @@ async function swapAssetBalance(account: EnabledSolanaAccount, asset: SwapTokenL
     return BigInt(balance.toString());
   }
   return routeAsset.kind === 'native'
-    ? (await rpc.getBalance(account.address, { commitment: 'confirmed' }).send()).value
+    ? (await getSolanaRpc().getBalance(account.address, { commitment: 'confirmed' }).send()).value
     : tokenBalance(account.address, routeAsset.address);
 }
 
@@ -203,7 +209,7 @@ export async function prepareSwapTrade(
     const message = takeSolanaRouteMessage(prepared.executionId);
     let networkFeeLamports = 0n;
     if (!prepared.review.gasless) {
-      const fee = await rpc.getFeeForMessage(message, { commitment: 'confirmed' }).send();
+      const fee = await getSolanaRpc().getFeeForMessage(message, { commitment: 'confirmed' }).send();
       if (fee.value === null) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
       networkFeeLamports = fee.value;
     }
