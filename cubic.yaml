@@ -42,11 +42,11 @@ reviews:
 
     Security and data
     - Authentication or authorization anywhere; secrets, API keys, environment config
-    - Sending user data (addresses, balances, identifiers, device info) to a new party or endpoint; analytics SDK changes; new analytics events that carry user-identifying data
+    - Sending user data (addresses, balances, identifiers, device info) to a new party or endpoint; analytics SDK changes; new or changed analytics events, user properties or identifiers (wallet address hash, device ID) that carry or derive user-identifying data
     - Any dependency change: adding, removing or upgrading a dependency (package.json, yarn.lock)
 
     Platform and hard to reverse
-    - Native code: ios/, android/ (image assets are approvable), and patches that change native code; permissions, entitlements, Info.plist, AndroidManifest
+    - Native code: ios/, android/, and patches that change native code; permissions, entitlements, Info.plist, AndroidManifest. Image-only changes in ios/Images.xcassets and ios/AppIcons are approvable
     - Persisted-state migrations: store version or migrate changes, renamed or removed storage keys
     - Build, CI, release and code-signing config (babel and metro config, .github/workflows, bitrise, fastlane, signing, install and CI scripts), and review or approval config (cubic.yaml, AGENTS.md)
 
