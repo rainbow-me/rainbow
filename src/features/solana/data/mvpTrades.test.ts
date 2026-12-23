@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   feeRequest: vi.fn(),
   rpcUrl: undefined as string | undefined,
   gasless: true,
+  willDelegate: false,
   relayExecute: vi.fn(),
   relay: undefined as RelayService | undefined,
 }));
@@ -70,7 +71,7 @@ vi.mock('@solana/rpc', () => ({
 }));
 vi.mock('./mvpSdk', async original => ({
   ...(await original<typeof import('./mvpSdk')>()),
-  takeSolanaRouteMessage: () => 'AQID',
+  takeRouteReviewDetails: () => ({ solanaMessage: 'AQID', willDelegate: mocks.willDelegate }),
 }));
 vi.mock('react-native-dotenv', () => ({
   RAINBOW_RELAY_API_KEY: 'test',
@@ -132,6 +133,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.rpcUrl = 'https://rpc.rainbow.me/v1/1399811149/test-key';
   mocks.gasless = true;
+  mocks.willDelegate = false;
   pendingTransactionsActions.clearPendingTransactions();
   vi.mocked(getEnabledSolanaAccount).mockReturnValue(account);
   vi.mocked(getSolanaAccount).mockReturnValue(account);
@@ -837,4 +839,13 @@ describe('backend Solana RPC', () => {
     await expect(executeMvpTrade(trade)).resolves.toBeUndefined();
     expect(mocks.execute).toHaveBeenCalledOnce();
   });
+});
+
+it.each([true, false])('carries the prepared EVM activation requirement into swap review: %s', async willDelegate => {
+  mocks.willDelegate = willDelegate;
+  const evmTrade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
+  expect(evmTrade).toMatchObject({ sourceChain: 'evm', willDelegate });
+  const solanaTrade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS['base-eth'], '0.001');
+  expect(solanaTrade.sourceChain).toBe('solana');
+  expect(solanaTrade).not.toHaveProperty('willDelegate');
 });

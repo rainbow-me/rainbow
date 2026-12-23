@@ -6,7 +6,7 @@ import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, withDelay, wi
 
 import { ACTION_BUTTON_HEIGHT } from '@/__swaps__/screens/Swap/constants';
 import { NavigationSteps } from '@/__swaps__/screens/Swap/hooks/useSwapNavigation';
-import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { Bleed, Box, globalColors, Inline, Separator, Stack, Text, useColorMode, useForegroundColor } from '@/design-system';
@@ -43,7 +43,7 @@ const MINER_TIP_TYPE = 'minerTip';
 const MAX_BASE_FEE_TYPE = 'maxBaseFee';
 
 function UnmountWhenGasPanelIsClosed({ placeholder, children }: PropsWithChildren<{ placeholder: ReactNode }>) {
-  const { configProgress } = useEvmSwapContext();
+  const { configProgress } = useSwapContext();
   return (
     <UnmountOnAnimatedReaction
       isMountedWorklet={() => {
@@ -408,7 +408,7 @@ function saveCustomGasSettings() {
 }
 
 export function GasPanel() {
-  const { configProgress, gasPanelHeight } = useEvmSwapContext();
+  const { configProgress, gasPanelHeight } = useSwapContext();
   const separator = useForegroundColor('separator');
 
   const onLayout = useCallback(

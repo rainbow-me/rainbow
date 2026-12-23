@@ -10,12 +10,13 @@ import { getUniqueId } from '@/entities/assetId';
 import { useDiscoverSearchQueryStore } from '@/features/discover/stores/discoverSearchQueryStore';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId, type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { isSolanaAddress } from '@/features/solana/core/address';
+import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import {
   needsCrosschainSwapSearch,
   SWAP_MAX_UNVERIFIED_RESULTS,
   SWAP_MAX_VERIFIED_RESULTS,
-  toChainSearchResults,
-  toCrosschainSearchResults,
   toSearchAssetDeployments,
   toSwapSearchResults,
   type SwapSearchResults,
@@ -28,6 +29,7 @@ import { logger, RainbowError } from '@/logger';
 import erc20ABI from '@/references/erc20-abi.json';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
 
+import { getSwapSearchResults } from './supportedTokenSearch';
 import { parseTokenSearchAcrossNetworks, parseTokenSearchResults } from './utils';
 
 type SearchItemWithRelevance = SearchAsset & {
@@ -82,17 +84,13 @@ type DiscoverSearchResults = {
 
 export const useSwapsSearchStore = createBaseStore<{ searchQuery: string }>(() => ({ searchQuery: '' }));
 
-/**
- * Whether the swap token search reads the backend token search: with the flag on and a query typed. The list shown
- * before typing stays on the legacy stores, as the token search returns nothing for an empty query.
- */
 /** The query and output chain the swap token search runs with, shared by the store and the list reading its cache. */
 export const selectSwapTokenSearchQuery = (state: { searchQuery: string }) => state.searchQuery.trim();
-export const selectSwapTokenSearchChainId = (state: { selectedOutputChainId: ChainId | undefined }) =>
+export const selectSwapTokenSearchChainId = (state: { selectedOutputChainId: SupportedChainId | undefined }) =>
   state.selectedOutputChainId ?? ChainId.mainnet;
 
-export function isSwapTokenSearchV2Active(tokenSearchV2Enabled: boolean, searchQuery: string): boolean {
-  return tokenSearchV2Enabled && searchQuery.trim() !== '';
+export function isSwapTokenSearchV2Active(tokenSearchV2Enabled: boolean, chainId: SupportedChainId = ChainId.mainnet): boolean {
+  return tokenSearchV2Enabled || !isEvmChainId(chainId);
 }
 
 export const useTokenSearchStore = createQueryStore<VerifiedResults, TokenSearchParams<TokenLists.Verified>>(
@@ -101,14 +99,14 @@ export const useTokenSearchStore = createQueryStore<VerifiedResults, TokenSearch
     fetcher: searchVerifiedTokens,
     disableAutoRefetching: true,
     enabled: $ =>
-      !isSwapTokenSearchV2Active(
-        $(useTokenSearchV2EnabledStore),
-        $(useSwapsSearchStore, state => state.searchQuery)
-      ),
+      isEvmChainId($(useSwapsStore, selectSwapTokenSearchChainId)) && !isSwapTokenSearchV2Active($(useTokenSearchV2EnabledStore)),
     keepPreviousData: true,
     params: {
       list: TokenLists.Verified,
-      chainId: $ => $(useSwapsStore).selectedOutputChainId,
+      chainId: $ => {
+        const chainId = $(useSwapsStore, selectSwapTokenSearchChainId);
+        return isEvmChainId(chainId) ? chainId : ChainId.mainnet;
+      },
       query: $ => $(useSwapsSearchStore, state => (state.searchQuery.trim().length ? state.searchQuery.trim() : undefined)),
     },
     staleTime: time.minutes(2),
@@ -126,14 +124,14 @@ export const useUnverifiedTokenSearchStore = createQueryStore<SearchAsset[], Tok
         : data.slice(0, SWAP_MAX_UNVERIFIED_RESULTS),
     disableAutoRefetching: true,
     enabled: $ =>
-      !isSwapTokenSearchV2Active(
-        $(useTokenSearchV2EnabledStore),
-        $(useSwapsSearchStore, state => state.searchQuery)
-      ),
+      isEvmChainId($(useSwapsStore, selectSwapTokenSearchChainId)) && !isSwapTokenSearchV2Active($(useTokenSearchV2EnabledStore)),
     keepPreviousData: true,
     params: {
       list: TokenLists.HighLiquidity,
-      chainId: $ => $(useSwapsStore).selectedOutputChainId,
+      chainId: $ => {
+        const chainId = $(useSwapsStore, selectSwapTokenSearchChainId);
+        return isEvmChainId(chainId) ? chainId : ChainId.mainnet;
+      },
       query: $ => $(useSwapsSearchStore, state => state.searchQuery.trim()),
     },
     staleTime: time.minutes(2),
@@ -142,21 +140,21 @@ export const useUnverifiedTokenSearchStore = createQueryStore<SearchAsset[], Tok
 );
 
 type SwapTokenSearchParams = {
+  includeSolana: boolean;
   query: string;
-  chainId: ChainId;
+  chainId: SupportedChainId;
 };
 
-/**
- * The swap token search on the backend token search, read while {@link isSwapTokenSearchV2Active}. An empty query has
- * no results (`null`), so the list keeps the legacy default list until the first query is answered.
- */
-export const useSwapTokenSearchStore = createQueryStore<SwapSearchResults | null, SwapTokenSearchParams>({
-  cacheTime: time.seconds(15),
+/** Backend search and per-chain defaults share the same query cache. */
+export const useSwapTokenSearchStore = createQueryStore<SwapSearchResults, SwapTokenSearchParams>({
+  cacheTime: params => (params.query.length ? time.seconds(15) : time.hours(1)),
   fetcher: searchSwapTokens,
   disableAutoRefetching: true,
-  enabled: $ => $(useTokenSearchV2EnabledStore),
+  enabled: $ =>
+    $(useTokenSearchV2EnabledStore) || (!!$(useSolanaBalancesAddress) && !isEvmChainId($(useSwapsStore, selectSwapTokenSearchChainId))),
   keepPreviousData: true,
   params: {
+    includeSolana: $ => !!$(useSolanaBalancesAddress),
     query: $ => $(useSwapsSearchStore, selectSwapTokenSearchQuery),
     chainId: $ => $(useSwapsStore, selectSwapTokenSearchChainId),
   },
@@ -490,8 +488,7 @@ export async function discoverSearchQueryFunction(
   { query, chainIds, tokenSearchV2 }: DiscoverSearchParams,
   abortController: AbortController | null
 ): Promise<DiscoverSearchResults> {
-  // The new search returns nothing for an empty query, so the default list stays on the legacy search
-  if (tokenSearchV2 && query !== '') return searchDiscoverTokens(query, chainIds, abortController);
+  if (tokenSearchV2) return searchDiscoverTokens(query, query ? chainIds : String(ChainId.mainnet), abortController);
 
   const queryParams: Omit<DiscoverSearchParams, 'chainIds' | 'tokenSearchV2'> = {
     query,
@@ -533,27 +530,27 @@ export async function discoverSearchQueryFunction(
  * verified exact matches on other chains.
  */
 async function searchSwapTokens(
-  { query, chainId }: SwapTokenSearchParams,
+  { query, chainId, includeSolana }: SwapTokenSearchParams,
   abortController: AbortController | null
-): Promise<SwapSearchResults | null> {
-  if (!query) return null;
-
+): Promise<SwapSearchResults> {
   const nativeAssetByChain = useBackendNetworksStore.getState().getChainsNativeAsset();
-  const isAddressQuery = isAddress(query);
+  const isAddressQuery = isAddress(query) || isSolanaAddress(query);
 
-  const onChain = toChainSearchResults(
+  const onChain = getSwapSearchResults(
     await fetchTokenSearch({ query, category: 'CATEGORY_TOKENS', chainIds: [chainId], limit: TOKEN_SEARCH_LIMIT }, abortController),
     chainId,
-    nativeAssetByChain
+    nativeAssetByChain,
+    includeSolana
   );
 
   const crosschain = needsCrosschainSwapSearch(onChain, query)
-    ? toCrosschainSearchResults(
+    ? getSwapSearchResults(
         await fetchTokenSearch({ query, category: 'CATEGORY_TOKENS', limit: TOKEN_SEARCH_LIMIT }, abortController),
-        query,
         chainId,
-        nativeAssetByChain
-      )
+        nativeAssetByChain,
+        includeSolana,
+        query
+      ).crosschain
     : [];
 
   return toSwapSearchResults({ onChain, crosschain, query, isAddressQuery });
@@ -580,9 +577,10 @@ async function searchDiscoverTokens(
       lowLiquidityAssets: [],
     };
   } catch (e) {
-    if (e instanceof Error && e.name === 'AbortError') return NO_DISCOVER_RESULTS;
-    logger.error(new RainbowError('[searchDiscoverTokens]: Discover search failed', e));
-    return NO_DISCOVER_RESULTS;
+    if (!(e instanceof Error && e.name === 'AbortError')) {
+      logger.error(new RainbowError('[searchDiscoverTokens]: Discover search failed', e));
+    }
+    throw e;
   }
 }
 

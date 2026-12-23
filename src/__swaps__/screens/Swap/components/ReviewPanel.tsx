@@ -10,6 +10,7 @@ import Animated, {
   withDelay,
   withSpring,
 } from 'react-native-reanimated';
+import { formatUnits } from 'viem';
 
 import { AnimatedChainImage } from '@/__swaps__/screens/Swap/components/AnimatedChainImage';
 import { ReviewGasButton } from '@/__swaps__/screens/Swap/components/GasButton';
@@ -37,6 +38,7 @@ import { useEstimatedGasTime } from '@/features/gas/hooks/useEstimatedGasTime';
 import { useSelectedGasSpeed } from '@/features/gas/hooks/useSelectedGas';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { convertRawAmountToBalance, convertRawAmountToBalanceWorklet, handleSignificantDecimals, multiply } from '@/helpers/utilities';
 import * as i18n from '@/languages';
 import { useNavigation } from '@/navigation/Navigation';
@@ -48,8 +50,9 @@ import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { type CrosschainQuote, type Quote, type QuoteError } from '@rainbow-me/swaps';
 
 import { REVIEW_SHEET_ROW_HEIGHT } from '../constants';
-import { useEvmSwapContext } from '../providers/evm-swap-provider';
+import { useSwapContext } from '../providers/swap-context';
 import { EstimatedSwapGasFee, EstimatedSwapGasFeeSlot } from './EstimatedSwapGasFee';
+import { SdkSwapGasFee } from './SdkSwapGasFee';
 import { UnmountOnAnimatedReaction } from './UnmountOnAnimatedReaction';
 
 const MINIMUM_RECEIVED_LABEL = i18n.t(i18n.l.expanded_state.swap_details_v2.minimum_received);
@@ -57,7 +60,7 @@ const MAXIMUM_SOLD_LABEL = i18n.t(i18n.l.expanded_state.swap_details_v2.maximum_
 
 const RainbowFee = () => {
   const { isDarkMode } = useColorMode();
-  const { isFetching, isQuoteStale, quote } = useEvmSwapContext();
+  const { isFetching, isQuoteStale, quote } = useSwapContext();
 
   const unknownLabel = i18n.t(i18n.l.swap.unknown);
   const index = useSharedValue(0);
@@ -129,7 +132,7 @@ function EstimatedArrivalTime() {
 
 export const SlippageRow = () => {
   const { navigate } = useNavigation();
-  const { SwapSettings } = useEvmSwapContext();
+  const { SwapSettings } = useSwapContext();
 
   const labelTertiary = useForegroundColor('labelTertiary');
   const separator = useForegroundColor('separator');
@@ -247,8 +250,17 @@ export const SlippageRow = () => {
 
 export function ReviewPanel() {
   const { isDarkMode } = useColorMode();
-  const { configProgress, lastTypedInput, internalSelectedInputAsset, internalSelectedOutputAsset, quote } = useEvmSwapContext();
-  const shouldShowGasRow = !useIsSponsoredSwap();
+  const {
+    sdk: { trade },
+    isSdkRoute,
+    configProgress,
+    lastTypedInput,
+    internalSelectedInputAsset,
+    internalSelectedOutputAsset,
+    quote,
+  } = useSwapContext();
+  const evmSponsored = useIsSponsoredSwap();
+  const shouldShowGasRow = isSdkRoute || !evmSponsored;
 
   const separator = useForegroundColor('separator');
 
@@ -262,7 +274,11 @@ export function ReviewPanel() {
     return isInputBasedTrade ? MINIMUM_RECEIVED_LABEL : MAXIMUM_SOLD_LABEL;
   });
 
+  const sdkMinimum = trade?.prepared.review.output.minimumAmount;
+  const sdkMinimumDisplay =
+    sdkMinimum === undefined || !trade ? unknown : `${formatUnits(sdkMinimum, trade.outputAsset.decimals)} ${trade.outputAsset.symbol}`;
   const minReceivedOrMaxSoldValue = useDerivedValue(() => {
+    if (isSdkRoute) return sdkMinimumDisplay;
     const isInputBasedTrade = lastTypedInput.value === 'inputAmount' || lastTypedInput.value === 'inputNativeValue';
     if (!quote.value || (quote.value as QuoteError)?.error) {
       return unknown;
@@ -360,18 +376,37 @@ export function ReviewPanel() {
             </Column>
 
             <Column width="content">
-              <RainbowFee />
+              {isSdkRoute ? (
+                <Text color="labelSecondary" size="15pt" weight="bold">
+                  {trade ? i18n.t(i18n.l.swap.gas.gas_sponsored) : unknown}
+                </Text>
+              ) : (
+                <RainbowFee />
+              )}
             </Column>
           </Columns>
 
           <Separator color={{ custom: opacity(separator, 0.03) }} thickness={THICK_BORDER_WIDTH} />
 
-          <SlippageRow />
+          {isSdkRoute ? (
+            <Inline alignVertical="center" alignHorizontal="justify" horizontalSpace="10px" wrap={false}>
+              <Text color="labelTertiary" weight="semibold" size="15pt">
+                {i18n.t(i18n.l.modal.tx_confirm_recipient)}
+              </Text>
+              <Box style={{ flex: 1 }}>
+                <Text align="right" color="labelSecondary" size="13pt" weight="bold" numberOfLines={2}>
+                  {trade ? (isEvmChainId(trade.outputAsset.chainId) ? trade.account.sourceEvmAddress : trade.account.address) : unknown}
+                </Text>
+              </Box>
+            </Inline>
+          ) : (
+            <SlippageRow />
+          )}
 
           {shouldShowGasRow && (
             <>
               <Separator color={{ custom: opacity(separator, 0.03) }} thickness={THICK_BORDER_WIDTH} />
-              <ReviewGasRow />
+              {isSdkRoute ? <SdkSwapGasFee review /> : <ReviewGasRow />}
             </>
           )}
         </Box>
@@ -382,7 +417,7 @@ export function ReviewPanel() {
 
 function ReviewGasRow() {
   const { navigate } = useNavigation();
-  const { configProgress } = useEvmSwapContext();
+  const { configProgress } = useSwapContext();
   const labelTertiary = useForegroundColor('labelTertiary');
 
   const openGasExplainer = useCallback(async () => {

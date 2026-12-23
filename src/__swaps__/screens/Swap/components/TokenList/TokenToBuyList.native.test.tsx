@@ -39,9 +39,8 @@ vi.mock('@/__swaps__/screens/Swap/components/TokenList/ChainSelection', () => ({
 vi.mock('@/__swaps__/screens/Swap/components/TokenList/ListEmpty', () => ({ ListEmpty: () => null }));
 vi.mock('@/__swaps__/screens/Swap/constants', () => ({ EXPANDED_INPUT_HEIGHT: 100 }));
 vi.mock('@/__swaps__/screens/Swap/hooks/useSearchCurrencyLists', () => ({ useSearchCurrencyLists: () => mocks.list }));
-vi.mock('@/__swaps__/screens/Swap/providers/evm-swap-provider', () => ({ useEvmSwapContext: () => mocks.swapContext }));
+vi.mock('@/__swaps__/screens/Swap/providers/swap-context', () => ({ useSwapContext: () => mocks.swapContext }));
 vi.mock('@/__swaps__/screens/Swap/resources/search/searchV2', () => ({ useSwapsSearchStore: {} }));
-vi.mock('@/__swaps__/utils/assets', () => ({ parseSearchAsset: vi.fn() }));
 vi.mock('@/__swaps__/utils/swaps', () => ({ getChainColorWorklet: vi.fn() }));
 vi.mock('@/components/AnimatedComponents/AnimatedTextIcon', () => ({ AnimatedTextIcon: () => null }));
 vi.mock('@/components/animations/animationConfigs', () => ({ TIMING_CONFIGS: {} }));
@@ -50,7 +49,6 @@ vi.mock('@/design-system', () => ({ Box: ({ children }: { children: ReactNode })
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: { getState: () => ({ getSupportedChainIds: () => [1] }) },
 }));
-vi.mock('@/state/assets/userAssets', () => ({ userAssetsActions: {} }));
 vi.mock('@/utils/deviceUtils', () => ({ DEVICE_WIDTH: 300 }));
 
 const renderer = await vi.importActual<ReactNativeType>('react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev');
