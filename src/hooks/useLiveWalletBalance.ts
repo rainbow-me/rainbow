@@ -4,6 +4,8 @@ import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDi
 import { useHyperliquidBalance } from '@/features/perps/stores/derived/useHyperliquidBalance';
 import { usePolymarketAccountValueSummary } from '@/features/polymarket/stores/derived/usePolymarketAccountValueSummary';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
+import { useSolanaWalletBalances, type SolanaBalancesData } from '@/features/solana/data/solanaBalancesStore';
+import { useSolanaWalletBalance } from '@/features/solana/data/solanaWalletBalanceStore';
 import { useWalletAssetsStore } from '@/features/wallet/data/walletAssetsStore';
 import { add, greaterThan, multiply, subtract } from '@/helpers/utilities';
 import type { UserAssetsState } from '@/state/assets/types';
@@ -22,6 +24,8 @@ export const useLiveWalletBalance = createDerivedStore(
     const isInitialLoad = $(useUserAssetsStore, s => s.isInitialLoad());
     const hiddenAssets = $(useUserAssetsStore, s => s.hiddenAssets);
     const nativeCurrency = $(userAssetsStoreManager, s => s.currency);
+    const solanaBalance = $(useSolanaWalletBalance);
+    const solanaAssets = $(useSolanaWalletBalances, s => s.data?.balances);
 
     const perpsBalanceNative = $(useHyperliquidBalance);
     const claimablesBalance = $(useClaimablesStore, s => s.getBalance());
@@ -30,9 +34,12 @@ export const useLiveWalletBalance = createDerivedStore(
 
     if (!initialBalance && isInitialLoad) return null;
 
-    const liveAssetBalance = initialBalance ? add(initialBalance, calculateDifference(liveTokens, userAssets, hiddenAssets)) : '0';
+    const liveAssetBalance = add(
+      initialBalance || '0',
+      calculateDifference(liveTokens, initialBalance ? userAssets : undefined, solanaAssets, hiddenAssets)
+    );
     const otherBalances = add(add(add(positionsBalance, claimablesBalance), perpsBalanceNative), polymarketAccountValue);
-    const totalBalanceAmount = add(liveAssetBalance, otherBalances);
+    const totalBalanceAmount = add(add(liveAssetBalance, otherBalances), solanaBalance ?? '0');
 
     return convertAmountToNativeDisplay(totalBalanceAmount, nativeCurrency);
   },
@@ -42,13 +49,14 @@ export const useLiveWalletBalance = createDerivedStore(
 
 function calculateDifference(
   liveTokens: LiveTokensData,
-  userAssets: UserAssetsState['userAssets'],
+  userAssets: UserAssetsState['userAssets'] | undefined,
+  solanaAssets: SolanaBalancesData['balances'] | undefined,
   hiddenAssets: UserAssetsState['hiddenAssets']
 ): string {
   let valueDifference = '0';
 
   for (const tokenId in liveTokens) {
-    const asset = userAssets.get(tokenId);
+    const asset = userAssets?.get(tokenId) ?? solanaAssets?.get(tokenId);
     if (!asset || hiddenAssets.has(tokenId)) continue;
 
     const token = liveTokens[tokenId];
@@ -58,7 +66,7 @@ function calculateDifference(
     let liveBalance = multiply(token.price, asset.balance.amount);
     if (greaterThan(liveBalance, liquidityCap)) liveBalance = liquidityCap;
 
-    valueDifference = add(valueDifference, subtract(liveBalance, asset.native.balance.amount));
+    valueDifference = add(valueDifference, subtract(liveBalance, asset.native.balance.amount ?? '0'));
   }
 
   return valueDifference;
