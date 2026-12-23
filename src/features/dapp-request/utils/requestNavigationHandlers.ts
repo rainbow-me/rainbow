@@ -10,7 +10,7 @@ import {
 } from '@coinbase/mobile-wallet-protocol-host';
 import { BigNumber } from '@ethersproject/bignumber';
 import { noop } from 'lodash';
-import { toHex, type Address } from 'viem';
+import { getAddress, toHex, type Address } from 'viem';
 
 import { hideWalletConnectToast } from '@/components/toasts/WalletConnectToast';
 import { enableActionsOnReadOnlyWallet } from '@/config/debug';
@@ -34,6 +34,7 @@ import { getAccountAddress, getIsReadOnlyWallet, getWalletWithAccount } from '@/
 
 import { RequestSource, type RequestData } from '../types';
 import { isSigningMethod, SEND_TRANSACTION } from './requestMethods';
+import { isValidSigningRequest } from './requestPayload';
 
 // Mobile Wallet Protocol
 
@@ -102,6 +103,9 @@ export const handleMobileWalletProtocolRequest = async ({
     return Promise.reject(new Error(MobileWalletProtocolUserErrors.READ_ONLY_WALLET));
   }
 
+  // The network actions of this batch sign on: the request's, or the one an approved handshake or switch moved to.
+  let batchChainId: number = request.account?.networkId ?? ChainId.mainnet;
+
   const handleAction = async (currentIndex: number): Promise<boolean> => {
     const action = request.actions[currentIndex];
     logger.debug(`Handling action: ${action.kind}`);
@@ -142,6 +146,8 @@ export const handleMobileWalletProtocolRequest = async ({
             chainIdToUse = chainId;
 
             if (approved) {
+              // Later actions of this batch sign on the network the user approved.
+              batchChainId = chainId;
               logger.debug(`Handshake approved for ${action.appId}`);
               const success = await approveHandshake(dappMetadata);
               resolve(success);
@@ -175,31 +181,29 @@ export const handleMobileWalletProtocolRequest = async ({
 
       if (!supportedMobileWalletProtocolActions.includes(action.method)) {
         logger.error(new RainbowError(`[handleMobileWalletProtocolRequest]: Unsupported action type ${action.method}`));
-        await rejectAction(action, {
+        return rejectAction(action, {
           message: 'Unsupported action type',
           code: 4001,
         });
-        return false;
       }
 
       if (action.method === 'wallet_switchEthereumChain') {
         const isSupportedChain = getEvmMainnetChainIds().includes(BigNumber.from(action.params.chainId).toNumber());
         if (!isSupportedChain) {
-          await rejectAction(action, {
+          return rejectAction(action, {
             message: 'Unsupported chain',
             code: 4001,
           });
-          return false;
         }
 
+        batchChainId = BigNumber.from(action.params.chainId).toNumber();
         await approveAction(action, { value: 'null' });
         return true;
       }
 
-      const chainId = request.account?.networkId ?? ChainId.mainnet;
-      if (!getEvmSupportedChainIds().includes(chainId)) {
-        await rejectAction(action, { message: 'Unsupported chain', code: 4001 });
-        return false;
+      const signingChainId = batchChainId;
+      if (!getEvmSupportedChainIds().includes(signingChainId)) {
+        return rejectAction(action, { message: 'Unsupported chain', code: 4001 });
       }
 
       const payload = {
@@ -207,39 +211,69 @@ export const handleMobileWalletProtocolRequest = async ({
         params: constructEthereumActionPayload(action),
       };
 
-      const address = ('address' in action.params && action.params.address) || request.account?.address || accountAddress;
+      const requestedAddress =
+        action.method === 'eth_sendTransaction'
+          ? action.params.fromAddress
+          : 'address' in action.params
+            ? action.params.address
+            : undefined;
+      let address: Address;
+      try {
+        // A transaction declares its chain; the sheet signs on the batch's network, so the two must agree.
+        if (action.method === 'eth_sendTransaction' && !isDeclaredChain(action.params.chainId, signingChainId)) {
+          throw new InvalidSigningRequestError();
+        }
+        address = await assertSigningRequest(
+          payload.method,
+          payload.params,
+          requestedAddress ?? request.account?.address ?? accountAddress
+        );
+      } catch (error) {
+        const isInvalidParams = error instanceof InvalidSigningRequestError;
+        if (!isInvalidParams) logger.warn(`[handleMobileWalletProtocolRequest]: no signing wallet for ${action.method}`);
+        // rejectAction decides whether the rest of the batch continues (optional actions).
+        return rejectAction(
+          action,
+          isInvalidParams
+            ? { message: 'Invalid request params', code: -32602 }
+            : { message: 'No signing wallet for this address', code: 4100 }
+        );
+      }
+
       const signingRequest: RequestData = {
         dappName: session?.dappName ?? session?.dappId ?? '',
         dappUrl: session?.dappURL ?? '',
         imageUrl: session?.dappImageURL ?? '',
         address,
-        chainId,
+        chainId: signingChainId,
         payload,
       };
 
-      return new Promise((resolve, reject) => {
-        const onSuccess = async (result: string) => {
-          logger.debug(`Ethereum action approved: [${action.method}]: ${result}`);
-          const success = await approveAction(action, { value: JSON.stringify(result) });
-          resolve(success);
+      return new Promise(resolve => {
+        // A failed response ends the batch instead of leaving it pending.
+        const settle = async (respond: () => Promise<boolean>) => {
+          try {
+            resolve(await respond());
+          } catch (error) {
+            logger.warn(`[handleMobileWalletProtocolRequest]: could not respond to ${action.method}`, { error });
+            resolve(false);
+          }
         };
 
-        const onCancel = async (error?: Error) => {
-          if (error) {
-            logger.debug(`Ethereum action rejected: [${action.method}]: ${error.message}`);
-            await rejectAction(action, {
-              message: error.message,
+        const onSuccess = (result: string) => {
+          logger.debug(`Ethereum action approved: [${action.method}]: ${result}`);
+          return settle(() => approveAction(action, { value: JSON.stringify(result) }));
+        };
+
+        // rejectAction decides whether the rest of the batch continues (optional actions).
+        const onCancel = (error?: Error) => {
+          logger.debug(`Ethereum action rejected: [${action.method}]: ${error?.message ?? 'User rejected request'}`);
+          return settle(() =>
+            rejectAction(action, {
+              message: error ? error.message : MobileWalletProtocolUserErrors.USER_REJECTED_REQUEST,
               code: 4001,
-            });
-            reject(error);
-          } else {
-            logger.debug(`Ethereum action rejected: [${action.method}]: User rejected request`);
-            await rejectAction(action, {
-              message: MobileWalletProtocolUserErrors.USER_REJECTED_REQUEST,
-              code: 4001,
-            });
-            reject(new Error(MobileWalletProtocolUserErrors.USER_REJECTED_REQUEST));
-          }
+            })
+          );
         };
 
         Navigation.handleAction(Routes.CONFIRM_REQUEST, {
@@ -247,7 +281,7 @@ export const handleMobileWalletProtocolRequest = async ({
           onSuccess,
           onCancel,
           onCloseScreen: noop,
-          chainId,
+          chainId: signingChainId,
           address,
           source: RequestSource.MOBILE_WALLET_PROTOCOL,
         });
@@ -349,9 +383,42 @@ const findWalletForAddress = async (address: string) => {
   return selectedWallet;
 };
 
+/**
+ * Whether a declared chain ID (decimal or 0x hex) names the given chain. A missing or empty declaration is accepted.
+ */
+const isDeclaredChain = (declared: string | null | undefined, chainId: number) => {
+  if (declared == null || declared === '') return true;
+  try {
+    return BigNumber.from(declared).eq(chainId);
+  } catch {
+    return false;
+  }
+};
+
+class InvalidSigningRequestError extends Error {
+  constructor() {
+    super('Invalid request params');
+  }
+}
+
+/**
+ * Rejects a request that the signing sheet could not show as it would be signed, then one with no signing wallet.
+ * Params are checked first, so an invalid request gets the same answer whatever accounts the app holds.
+ * Returns the checksummed signing address.
+ */
+const assertSigningRequest = async (method: string, params: unknown, address: string): Promise<Address> => {
+  if (!isValidSigningRequest(method, params, address)) {
+    // Dapp input, not an app failure: kept out of error reporting.
+    logger.warn(`[dappRequest]: rejected invalid params for ${method}`);
+    throw new InvalidSigningRequestError();
+  }
+  await findWalletForAddress(address);
+  return getAddress(address);
+};
+
 export const handleDappBrowserRequest = async (request: RequestData): Promise<string | Error> => {
   if (!isSigningMethod(request.payload.method)) throw new Error(`Unsupported signing method: ${request.payload.method}`);
-  await findWalletForAddress(request.address);
+  await assertSigningRequest(request.payload.method, request.payload.params, request.address);
 
   return new Promise((resolve, reject) => {
     const onSuccess = (result: string) => {
