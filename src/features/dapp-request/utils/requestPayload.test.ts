@@ -190,6 +190,37 @@ it('refuses typed data the signer cannot sign', () => {
   }
 });
 
+it('accepts Permit2 permits, with a nested struct and with an array of structs', () => {
+  const details = { token: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', amount: '1000000', expiration: '1800000000', nonce: '0' };
+  const permit = (primaryType: string, detailsType: string, permitDetails: unknown) => ({
+    domain: { name: 'Permit2', chainId: '1', verifyingContract: '0x000000000022D473030F116dDEE9F6B43aC78BA3' },
+    primaryType,
+    types: {
+      EIP712Domain: [
+        { name: 'name', type: 'string' },
+        { name: 'chainId', type: 'uint256' },
+        { name: 'verifyingContract', type: 'address' },
+      ],
+      [primaryType]: [
+        { name: 'details', type: detailsType },
+        { name: 'spender', type: 'address' },
+        { name: 'sigDeadline', type: 'uint256' },
+      ],
+      PermitDetails: [
+        { name: 'token', type: 'address' },
+        { name: 'amount', type: 'uint160' },
+        { name: 'expiration', type: 'uint48' },
+        { name: 'nonce', type: 'uint48' },
+      ],
+    },
+    message: { details: permitDetails, spender: '0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af', sigDeadline: '1800000000' },
+  });
+
+  for (const request of [permit('PermitSingle', 'PermitDetails', details), permit('PermitBatch', 'PermitDetails[]', [details, details])]) {
+    expect(isValidSigningRequest('eth_signTypedData_v4', [account, JSON.stringify(request)], account)).toBe(true);
+  }
+});
+
 it('accepts a struct with no fields and an empty message', () => {
   const ping = { primaryType: 'Ping', types: { EIP712Domain: [], Ping: [] }, domain: {}, message: {} };
   expect(isValidSigningRequest('eth_signTypedData_v4', [account, JSON.stringify(ping)], account)).toBe(true);
