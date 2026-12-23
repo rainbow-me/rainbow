@@ -73,7 +73,7 @@ it('uses capability flags across both ecosystems while EVM boundaries exclude So
       .map(network => network.id)
   ).toEqual([ChainId.mainnet]);
   expect(state.getChainGasUnits(SOLANA_CHAIN_ID)).toEqual(SOLANA_NETWORK.gasUnits);
-  expect(state.getChainDefaultRpc(SOLANA_CHAIN_ID)).toBe(SOLANA_NETWORK.defaultRPC?.url);
+  expect(state.getChainDefaultRpc(SOLANA_CHAIN_ID)).toBe(SOLANA_NETWORK.defaultRPC.url + 'test-key');
 });
 
 it('preserves EVM RPC proxying, contracts, gas defaults and the Anvil override', () => {
@@ -90,11 +90,11 @@ it('preserves EVM RPC proxying, contracts, gas defaults and the Anvil override',
   expect(state.getChainDefaultRpc(ChainId.mainnet)).toBe(chainAnvil.rpcUrls.default.http[0]);
 });
 
-it('refreshes backend Solana metadata, including capabilities and unmodified RPC URLs', async () => {
+it('refreshes backend Solana metadata, including capabilities and authenticated RPC URLs', async () => {
   const solana = {
     ...SOLANA_NETWORK,
     label: 'Backend Solana',
-    defaultRPC: { url: 'https://example.com/solana', enabledDevices: ['APP'] },
+    defaultRPC: { url: 'https://rpc.rainbow.me/v2/1399811149/', enabledDevices: ['APP'] },
     enabledServices: { ...SOLANA_NETWORK.enabledServices, addys: { ...SOLANA_NETWORK.enabledServices.addys, transactions: true } },
   };
   mocks.fetch.mockResolvedValue({ networks: [ethereum, solana] });
@@ -103,7 +103,7 @@ it('refreshes backend Solana metadata, including capabilities and unmodified RPC
   expect(state.getDefaultChains()[SOLANA_CHAIN_ID].name).toBe('Backend Solana');
   expect(state.getSupportedChainIds().filter(id => id === SOLANA_CHAIN_ID)).toHaveLength(1);
   expect(state.getTransactionsSupportedChainIds()).toContain(SOLANA_CHAIN_ID);
-  expect(state.getChainDefaultRpc(SOLANA_CHAIN_ID)).toBe('https://example.com/solana');
+  expect(state.getChainDefaultRpc(SOLANA_CHAIN_ID)).toBe('https://rpc.rainbow.me/v2/1399811149/test-key');
 });
 
 it.each([

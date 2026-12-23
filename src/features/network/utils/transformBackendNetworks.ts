@@ -2,7 +2,7 @@ import { RPC_PROXY_API_KEY } from '@/env';
 
 import { type BackendNetwork } from '../types/backendNetworks';
 import { type SupportedBackendNetwork } from '../types/supportedBackendNetwork';
-import { isEvmChainId, type SupportedChainId } from '../types/supportedChainId';
+import { type SupportedChainId } from '../types/supportedChainId';
 
 const proxyBackendNetworkRpcEndpoint = (endpoint: string) => {
   return `${endpoint}${RPC_PROXY_API_KEY}`;
@@ -13,11 +13,7 @@ export function transformBackendNetworkToChain(network: BackendNetwork<Supported
     throw new Error('Invalid network data');
   }
   const id = parseInt(network.id, 10) as SupportedChainId;
-  const defaultRpcUrl = network.defaultRPC
-    ? isEvmChainId(id)
-      ? proxyBackendNetworkRpcEndpoint(network.defaultRPC.url)
-      : network.defaultRPC.url
-    : undefined;
+  const defaultRpcUrl = network.defaultRPC ? proxyBackendNetworkRpcEndpoint(network.defaultRPC.url) : undefined;
 
   return {
     id,
