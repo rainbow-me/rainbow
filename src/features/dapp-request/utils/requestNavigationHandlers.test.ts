@@ -83,9 +83,19 @@ beforeEach(() => {
       ? { type: walletTypes.mnemonic }
       : undefined
   );
-  approveAction.mockResolvedValue(true);
-  rejectAction.mockResolvedValue(false);
 });
+
+// Like the SDK: the response is sent, ending the batch, once every action has an answer or a required one is rejected.
+function answerLikeSdk(actions: EthereumRequestAction[]) {
+  const answered = new Set<number>();
+  // Whether the batch still has unanswered actions.
+  const recordAnswer = (action: RequestAction) => {
+    answered.add(action.id);
+    return answered.size < actions.length;
+  };
+  approveAction.mockImplementation(async action => recordAnswer(action));
+  rejectAction.mockImplementation(async action => recordAnswer(action) && action.optional);
+}
 
 function ethereumAction(action: EthereumAction, { optional = false, id = 1 } = {}): EthereumRequestAction {
   return { ...action, id, kind: 'request', optional };
@@ -112,12 +122,17 @@ function sendTransactionAction(params: Partial<Extract<EthereumAction, { method:
 
 // A request on an established session: the handshake happened in an earlier message.
 function handleRequest(...actions: EthereumRequestAction[]) {
+  return handleRequestOnNetwork(ChainId.mainnet, ...actions);
+}
+
+function handleRequestOnNetwork(networkId: ChainId, ...actions: EthereumRequestAction[]) {
+  answerLikeSdk(actions);
   const request: RequestMessage = {
     uuid: 'request-uuid',
     version: '1',
     sender: 'sender',
     callbackUrl: 'https://dapp.example/callback',
-    account: { chain: 'eth', networkId: ChainId.mainnet, address: defaultAccount },
+    account: { chain: 'eth', networkId, address: defaultAccount },
     actions,
   };
   return handleMobileWalletProtocolRequest({
@@ -169,8 +184,8 @@ describe('handleMobileWalletProtocolRequest', () => {
     expect(mockGetWalletWithAccount).toHaveBeenCalledWith(ownedAccount);
 
     await params.onSuccess('0xhash');
-    await expect(result).resolves.toBe(true);
-    expect(approveAction).toHaveBeenCalledWith(action, { value: JSON.stringify('0xhash') });
+    await expect(result).resolves.toBe(false);
+    expect(approveAction).toHaveBeenCalledExactlyOnceWith(action, { value: JSON.stringify('0xhash') });
     expect(rejectAction).not.toHaveBeenCalled();
   });
 
@@ -206,8 +221,21 @@ describe('handleMobileWalletProtocolRequest', () => {
     expect(params.transactionDetails.address).toBe(ownedAccount);
   });
 
+  test('continues with the next action after the user approves one', async () => {
+    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
+    const action = sendTransactionAction();
+    const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
+
+    const result = handleRequest(action, switchChainAction);
+    await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
+    await mockHandleAction.mock.calls[0][1].onSuccess('0xhash');
+    await result;
+
+    expect(approveAction).toHaveBeenNthCalledWith(1, action, { value: JSON.stringify('0xhash') });
+    expect(approveAction).toHaveBeenNthCalledWith(2, switchChainAction, { value: 'null' });
+  });
+
   test('lets the batch continue after the user cancels an optional action', async () => {
-    rejectAction.mockResolvedValue(true);
     (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const optionalAction = { ...sendTransactionAction(), optional: true };
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
@@ -222,20 +250,20 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('ends the batch when the user cancels a required action', async () => {
-    rejectAction.mockResolvedValue(false);
+    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const action = sendTransactionAction();
+    const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
 
-    const result = handleRequest(action);
+    const result = handleRequest(action, switchChainAction);
     await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
     await mockHandleAction.mock.calls[0][1].onCancel(new Error('Request failed'));
 
     await expect(result).resolves.toBe(false);
     expect(rejectAction).toHaveBeenCalledExactlyOnceWith(action, { message: 'Request failed', code: 4001 });
+    expect(approveAction).not.toHaveBeenCalled();
   });
 
   test('does not sign a transaction on another network after an optional chain switch was refused', async () => {
-    // As the SDK answers: the optional rejection continues the batch, the required one ends it.
-    rejectAction.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0xaa36a7' } }, { optional: true });
     const transaction = { ...sendTransactionAction({ chainId: '11155111' }), id: 2 };
@@ -304,7 +332,7 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('ends the batch instead of hanging when the approval cannot be sent', async () => {
-    approveAction.mockRejectedValue(new Error('No session found'));
+    approveAction.mockRejectedValueOnce(new Error('No session found'));
     const action = sendTransactionAction();
 
     const result = handleRequest(action);
@@ -315,7 +343,7 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('ends the batch instead of hanging when the response cannot be sent', async () => {
-    rejectAction.mockRejectedValue(new Error('No session found'));
+    rejectAction.mockRejectedValueOnce(new Error('No session found'));
     const action = sendTransactionAction();
 
     const result = handleRequest(action);
@@ -326,11 +354,11 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('accepts a transaction declaring the request network in decimal or hex', async () => {
-    for (const chainId of ['1', '0x1', '', undefined as unknown as string]) {
+    for (const chainId of [String(ChainId.base), '0x2105', '', undefined as unknown as string]) {
       vi.clearAllMocks();
-      void handleRequest(sendTransactionAction({ chainId }));
+      void handleRequestOnNetwork(ChainId.base, sendTransactionAction({ chainId }));
       await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
-      expect(mockHandleAction.mock.calls[0][1].chainId).toBe(ChainId.mainnet);
+      expect(mockHandleAction.mock.calls[0][1].chainId).toBe(ChainId.base);
     }
   });
 
@@ -345,7 +373,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('continues with the next action when a rejected optional action lets the batch continue', async () => {
-    rejectAction.mockResolvedValue(true);
     (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const optionalAction = { ...sendTransactionAction({ toAddress: 'vitalik.eth' }), optional: true };
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
@@ -356,11 +383,12 @@ describe('handleMobileWalletProtocolRequest', () => {
     expect(approveAction).toHaveBeenCalledWith(switchChainAction, { value: 'null' });
   });
 
-  test('stops the batch when the rejection ends it', async () => {
-    rejectAction.mockResolvedValue(false);
-    const action = { ...sendTransactionAction({ toAddress: 'vitalik.eth' }), optional: true };
+  test('stops the batch when a required action is rejected', async () => {
+    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
+    const action = sendTransactionAction({ toAddress: 'vitalik.eth' });
+    const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
 
-    await expect(handleRequest(action)).resolves.toBe(false);
+    await expect(handleRequest(action, switchChainAction)).resolves.toBe(false);
 
     expect(rejectAction).toHaveBeenCalledOnce();
     expect(approveAction).not.toHaveBeenCalled();
