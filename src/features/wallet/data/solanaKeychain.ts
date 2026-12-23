@@ -28,18 +28,21 @@ export async function readSolanaKey(address: string): Promise<Uint8Array> {
   return decodeSolanaKey(result.value, address);
 }
 
-/** Stores a key once. An existing entry is never replaced, so repeating setup is safe. */
+/**
+ * Saves a key, replacing any entry already stored for the address. Entries outlive wallet removal and can be encrypted
+ * with an Android PIN that no longer exists, so finding one does not mean the key can be read.
+ *
+ * Repeating setup is safe because an address only ever has one key. iOS removes the old entry before writing, so a
+ * failed replacement can leave no entry; setting up again from the recovery phrase restores it.
+ */
 export async function saveSolanaKey(
   address: SolanaAddress,
   privateKey: Uint8Array,
   { androidEncryptionPin }: Pick<keychain.KeychainOptions<SetOptions>, 'androidEncryptionPin'> = {}
 ): Promise<void> {
-  const key = keyForAddress(address);
-  if (await keychain.has(key)) return;
-
   const options = await keychain.getPrivateAccessControlOptions();
   await keychain.setObject(
-    key,
+    keyForAddress(address),
     {
       address,
       privateKey: base58.encode(privateKey),

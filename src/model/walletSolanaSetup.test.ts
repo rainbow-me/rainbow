@@ -11,7 +11,7 @@ import { enableSolanaAccount } from '@/features/wallet/data/enableSolanaAccount'
 import { hasPreviousTransactions } from '@/features/wallet/data/hasPreviousTransactions';
 import { readSolanaKey, SolanaAuthenticationCancelled } from '@/features/wallet/data/solanaKeychain';
 import { getSolanaAccount, useAccountMetadataStore } from '@/features/wallet/data/stores/accountMetadataStore';
-import { getAllWallets, getPrivateKey, getSeedPhrase } from '@/features/wallet/data/walletKeychain';
+import { cleanUpWalletKeys, getAllWallets, getPrivateKey, getSeedPhrase } from '@/features/wallet/data/walletKeychain';
 import { type RainbowWallet } from '@/features/wallet/types';
 import { getAuthTimelock } from '@/handlers/localstorage/globalSettings';
 import { WrappedAlert as Alert } from '@/helpers/alert';
@@ -47,6 +47,7 @@ vi.mock('react-native-keychain', () => ({
   getInternetCredentials: vi.fn(),
   hasInternetCredentials: vi.fn(),
   isPasscodeAuthAvailable: vi.fn(),
+  resetInternetCredentials: vi.fn(),
   setInternetCredentials: vi.fn(),
 }));
 vi.mock('react-native-device-info', () => ({ default: { isEmulator: async () => false } }));
@@ -71,6 +72,7 @@ vi.mock('@/theme/ThemeContext', () => ({ useTheme: vi.fn() }));
 
 const PHRASE = 'test test test test test test test test test test test junk';
 const PIN = '4821';
+const NEW_PIN = '9035';
 const SOLANA_KEY_SUFFIX = '_rainbowSolanaPrivateKey';
 const evmAddress = (index: number, phrase = PHRASE) => Wallet.fromMnemonic(phrase, `m/44'/60'/0'/0/${index}`).address;
 const solanaAddress = (index: number, phrase = PHRASE) => deriveSolanaAccountNode(mnemonicToSeedSync(phrase), index).address;
@@ -89,13 +91,26 @@ async function importWallet(): Promise<RainbowWallet> {
   return wallet;
 }
 
-async function importWithAndroidPin() {
+async function importWithAndroidPin(pin = PIN) {
   native.platform.OS = 'android';
   vi.mocked(nativeKeychain.isPasscodeAuthAvailable).mockResolvedValue(false);
-  await kc.savePIN(PIN);
-  await createWallet({ seed: PHRASE, userPin: PIN });
+  await kc.savePIN(pin);
+  await createWallet({ seed: PHRASE, userPin: pin });
   await loadWallets();
   return { userPin: await kc.getExistingPIN() };
+}
+
+function enterPinWhenAsked(pin: string) {
+  vi.mocked(Navigation.handleAction).mockImplementation((...[, params]) => (params as { onSuccess: (pin: string) => void }).onSuccess(pin));
+}
+
+/** Removing the last wallet deletes the saved PIN and wallet list, but not the private entries encrypted with that PIN. */
+async function removeLastWallet() {
+  await cleanUpWalletKeys();
+  await kc.set('rainbowOldSeedPhraseMigratedKey', 'true');
+  useWalletsStore.setState({ wallets: {}, selected: null });
+  expect(await kc.getExistingPIN()).toBeUndefined();
+  expect(storedSolanaKeys()).toHaveLength(1);
 }
 
 function failSolanaWritesOnce(error: Error, address?: string) {
@@ -124,6 +139,9 @@ beforeEach(async () => {
   vi.mocked(nativeKeychain.setInternetCredentials).mockImplementation(async (server, _username, password) => {
     native.entries.set(server, password);
     return { service: server, storage: 'test' } as never;
+  });
+  vi.mocked(nativeKeychain.resetInternetCredentials).mockImplementation(async options => {
+    native.entries.delete(options.server as string);
   });
   vi.mocked(nativeKeychain.isPasscodeAuthAvailable).mockResolvedValue(true);
   vi.mocked(getAuthTimelock).mockResolvedValue(null);
@@ -237,7 +255,7 @@ describe('automatic Solana setup', () => {
     expect(getSolanaAccount(wallet.id, 1)).toBeUndefined();
   });
 
-  it('neither rewrites nor duplicates a key when the same phrase is imported again', async () => {
+  it('saves the same key again without duplicating it when the same phrase is imported again', async () => {
     const first = await importWallet();
     const accounts = useAccountMetadataStore.getState().accounts;
     const key = native.entries.get(`${solanaAddress(0)}${SOLANA_KEY_SUFFIX}`);
@@ -246,7 +264,40 @@ describe('automatic Solana setup', () => {
     expect(second.id).toBe(first.id);
     expect(useAccountMetadataStore.getState().accounts).toEqual(accounts);
     expect(native.entries.get(`${solanaAddress(0)}${SOLANA_KEY_SUFFIX}`)).toBe(key);
-    expect(solanaWrites()).toHaveLength(1);
+    expect(storedSolanaKeys()).toHaveLength(1);
+    expect(solanaWrites()).toHaveLength(2);
+  });
+
+  it('replaces a key encrypted with a removed Android PIN when the phrase is imported again with a new PIN', async () => {
+    await importWithAndroidPin();
+    await removeLastWallet();
+    await importWithAndroidPin(NEW_PIN);
+
+    const [wallet] = await savedWallets();
+    expect(getSolanaAccount(wallet.id, 0)?.address).toBe(solanaAddress(0));
+    enterPinWhenAsked(NEW_PIN);
+    expect(await readSolanaKey(solanaAddress(0))).toEqual(deriveSolanaAccountNode(mnemonicToSeedSync(PHRASE), 0).privateKey);
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed replacement on import and on retry, then recovers', async () => {
+    await importWithAndroidPin();
+    await removeLastWallet();
+    failSolanaWritesOnce(new Error('Keychain write failed'));
+    await importWithAndroidPin(NEW_PIN);
+
+    const [wallet] = await savedWallets();
+    expect(wallet.addresses.map(({ address }) => address)).toEqual([evmAddress(0)]);
+    expect(getSolanaAccount(wallet.id, 0)).toBeUndefined();
+    expect(Alert.alert).toHaveBeenCalledExactlyOnceWith("Solana isn't set up yet", expect.any(String));
+
+    enterPinWhenAsked(NEW_PIN);
+    failSolanaWritesOnce(new Error('Keychain write failed'));
+    await expect(enableSolanaAccount()).rejects.toThrow('Keychain write failed');
+    expect(getSolanaAccount(wallet.id, 0)).toBeUndefined();
+
+    expect((await enableSolanaAccount()).address).toBe(solanaAddress(0));
+    expect(await readSolanaKey(solanaAddress(0))).toEqual(deriveSolanaAccountNode(mnemonicToSeedSync(PHRASE), 0).privateKey);
   });
 
   it('saves a missing key again when only the account record survived', async () => {
@@ -336,10 +387,7 @@ describe('automatic Solana setup', () => {
 
     it('asks for the Android PIN once', async () => {
       await importWithAndroidPin();
-      native.entries.delete(`${solanaAddress(0)}${SOLANA_KEY_SUFFIX}`);
-      vi.mocked(Navigation.handleAction).mockImplementation((...[, params]) =>
-        (params as { onSuccess: (pin: string) => void }).onSuccess(PIN)
-      );
+      enterPinWhenAsked(PIN);
       await enableSolanaAccount();
       expect(Navigation.handleAction).toHaveBeenCalledTimes(1);
       expect(storedSolanaKeys()).toHaveLength(1);

@@ -11,7 +11,6 @@ vi.mock('@/features/local-auth/keychain', () => ({
   getPrivateAccessControlOptions: vi.fn(),
   getObject: vi.fn(),
   setObject: vi.fn(),
-  has: vi.fn(),
 }));
 
 const node = deriveSolanaAccountNode(new Uint8Array(64).fill(1), 0);
@@ -26,7 +25,6 @@ const options = { accessControl: 'UserPresence', accessible: 'WhenUnlockedThisDe
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(kc.getPrivateAccessControlOptions).mockResolvedValue(options as Awaited<ReturnType<typeof kc.getPrivateAccessControlOptions>>);
-  vi.mocked(kc.has).mockResolvedValue(false);
   vi.mocked(kc.getObject).mockResolvedValue({ value: record, error: undefined });
 });
 
@@ -56,7 +54,6 @@ describe('Solana keychain isolation', () => {
 
   it('writes a protected, network-independent record outside the legacy backup suffix without reading it back', async () => {
     await saveSolanaKey(node.address, node.privateKey);
-    expect(kc.has).toHaveBeenCalledWith(`${record.address}_rainbowSolanaPrivateKey`);
     expect(kc.setObject).toHaveBeenCalledWith(`${record.address}_rainbowSolanaPrivateKey`, record, {
       ...options,
       authenticationPrompt: { title: 'Authenticate to use Solana' },
@@ -67,25 +64,6 @@ describe('Solana keychain isolation', () => {
   it('propagates write failures', async () => {
     vi.mocked(kc.setObject).mockRejectedValue(new Error('Write failed'));
     await expect(saveSolanaKey(node.address, node.privateKey)).rejects.toThrow('Write failed');
-    expect(kc.getObject).not.toHaveBeenCalled();
-  });
-
-  it('preserves an existing entry without reading it or preparing a replacement', async () => {
-    vi.mocked(kc.has).mockResolvedValue(true);
-    vi.mocked(kc.setObject).mockRejectedValue(new Error('Replacement failed'));
-    await expect(saveSolanaKey(node.address, node.privateKey)).resolves.toBeUndefined();
-    expect(kc.has).toHaveBeenCalledWith(`${record.address}_rainbowSolanaPrivateKey`);
-    expect(kc.getPrivateAccessControlOptions).not.toHaveBeenCalled();
-    expect(kc.setObject).not.toHaveBeenCalled();
-    expect(kc.getObject).not.toHaveBeenCalled();
-  });
-
-  it('propagates existence-check failures without attempting a write', async () => {
-    const error = new Error('Keychain unavailable');
-    vi.mocked(kc.has).mockRejectedValue(error);
-    await expect(saveSolanaKey(node.address, node.privateKey)).rejects.toBe(error);
-    expect(kc.getPrivateAccessControlOptions).not.toHaveBeenCalled();
-    expect(kc.setObject).not.toHaveBeenCalled();
     expect(kc.getObject).not.toHaveBeenCalled();
   });
 
