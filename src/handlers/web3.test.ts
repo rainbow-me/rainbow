@@ -66,6 +66,20 @@ describe('estimateGasWithPadding', () => {
     expect(provider.estimateGas).not.toHaveBeenCalled();
   });
 
+  it("treats a dapp's empty '0x' value as zero instead of failing the estimate", async () => {
+    const provider = createProvider();
+
+    await expect(estimate(provider, { from: FROM, to: FRESH_RECIPIENT, value: '0x' })).resolves.toBe('21000');
+    expect(provider.estimateGas).not.toHaveBeenCalled();
+  });
+
+  it('estimates a transaction whose value cannot be parsed rather than assuming it is zero', async () => {
+    const provider = createProvider();
+
+    await expect(estimate(provider, { from: FROM, to: FRESH_RECIPIENT, value: 'not-a-number' })).resolves.toBe('225060');
+    expect(provider.estimateGas).toHaveBeenCalledTimes(1);
+  });
+
   it('estimates a 0-value call to an address with code, such as an EIP-7702 delegated account', async () => {
     const provider = createProvider({ code: DELEGATED_EOA_CODE, estimate: 30_000 });
 

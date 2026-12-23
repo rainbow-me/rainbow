@@ -692,6 +692,25 @@ export function SendSheet() {
     isUniqueAsset,
   ]);
 
+  // Restarting gas polling (on open or on a chain switch) resets the stored gas limit, and the next price update fills in
+  // the 21000 default. If that lands after the estimate, put the estimated limit back instead of leaving Review on Loading.
+  const reappliedGasLimitEstimate = useRef<string | null>(null);
+  useEffect(() => {
+    if (!gasLimitEstimate?.gasLimit || gasLimitEstimate.key !== nativeSendGasLimitEstimateKey) return;
+    if (gasLimit !== null && gasLimit !== undefined && String(gasLimit) === gasLimitEstimate.gasLimit) {
+      reappliedGasLimitEstimate.current = null;
+      return;
+    }
+    const reapplyKey = `${gasLimitEstimate.key}:${gasLimitEstimate.gasLimit}:${gasLimit}`;
+    if (reappliedGasLimitEstimate.current === reapplyKey) return;
+    reappliedGasLimitEstimate.current = reapplyKey;
+    if (useBackendNetworksStore.getState().getNeedsL1SecurityFeeChains().includes(currentChainId)) {
+      updateTxFeeForOptimism(gasLimitEstimate.gasLimit);
+    } else {
+      updateTxFee(gasLimitEstimate.gasLimit, null);
+    }
+  }, [currentChainId, gasLimit, gasLimitEstimate, nativeSendGasLimitEstimateKey, updateTxFee, updateTxFeeForOptimism]);
+
   // A failed native send estimate keeps Review disabled, so retry it until it succeeds or the inputs change
   useEffect(() => {
     if (!gasLimitEstimate || gasLimitEstimate.gasLimit || !amountDetails.isSufficientBalance) return;
