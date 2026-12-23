@@ -73,7 +73,7 @@ export const DiscoverScreenProvider = ({ children }: { children: React.ReactNode
 
   const cancelSearch = useCallback(() => {
     searchInputRef.current?.blur();
-    useDiscoverSearchQueryStore.setState({ searchQuery: '', isSearching: false });
+    useDiscoverSearchQueryStore.setState({ searchQuery: '', isSearching: false, selectedChainId: undefined });
   }, []);
 
   useTrackDiscoverScreenTime();

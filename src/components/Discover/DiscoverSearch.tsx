@@ -12,7 +12,6 @@ import { type EnrichedExchangeAsset } from '@/components/ExchangeAssetList';
 import { IS_TEST } from '@/env';
 import { DISCOVER_HEADER_HEIGHT } from '@/features/discover/components/DiscoverHeader';
 import { useDiscoverSearchQueryStore } from '@/features/discover/stores/discoverSearchQueryStore';
-import { Network } from '@/features/network/types/backendNetworks';
 import { useHardwareBackOnFocus } from '@/framework/ui/hooks/useHardwareBack';
 import { useSearchCurrencyList } from '@/hooks/useSearchCurrencyList';
 import { useTimeoutEffect } from '@/hooks/useTimeout';
@@ -66,13 +65,8 @@ export function DiscoverSearch() {
   });
 
   const handlePress = useCallback((item: EnrichedExchangeAsset) => {
-    const accountAsset = ethereumUtils.getAccountAsset(item.uniqueId);
-    if (item.favorite) {
-      item.network = Network.mainnet;
-    }
-    const asset = accountAsset || item;
     Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, {
-      asset,
+      asset: ethereumUtils.getAccountAsset(item.uniqueId) || item,
       address: item.address,
       chainId: item.chainId,
     });
@@ -112,7 +106,7 @@ export function DiscoverSearch() {
       };
       for (const asset of assets) {
         if (!asset.icon_url) params.no_icon += 1;
-        if (!isNaN(asset.price?.value)) params.no_price += 1;
+        if ('price' in asset && asset.price && typeof asset.price.value === 'number') params.no_price += 1;
       }
       analytics.track(analytics.event.tokenList, params);
     },
