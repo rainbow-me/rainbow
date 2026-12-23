@@ -221,6 +221,51 @@ it('accepts Permit2 permits, with a nested struct and with an array of structs',
   }
 });
 
+it.each([
+  ['valid fields', {}, true],
+  ['string boolean', { urgent: 'false' }, false],
+  ['short domain address', { verifyingContract: '0x1234' }, false],
+  ['non-hex recipient address', { wallet: 'example.eth' }, false],
+  ['numeric boolean in an array', { notifications: [true, 0] }, false],
+] as const)('checks typed message and domain fields: %s', (_, overrides, expected) => {
+  const recipient = { wallet: account, notifications: [true, false], delegate: null };
+  const { urgent, verifyingContract, wallet, notifications } = {
+    urgent: false,
+    verifyingContract: zeroAddress,
+    ...recipient,
+    ...overrides,
+  };
+  const mail = {
+    primaryType: 'Mail',
+    domain: { verifyingContract },
+    types: {
+      EIP712Domain: [{ name: 'verifyingContract', type: 'address' }],
+      Mail: [
+        { name: 'urgent', type: 'bool' },
+        { name: 'recipients', type: 'Recipient[]' },
+      ],
+      Recipient: [
+        { name: 'wallet', type: 'address' },
+        { name: 'notifications', type: 'bool[2]' },
+        { name: 'delegate', type: 'Recipient' },
+      ],
+    },
+    message: { urgent, recipients: [recipient, { wallet, notifications }] },
+  };
+
+  expect(isValidSigningRequest('eth_signTypedData_v4', [account, mail], account)).toBe(expected);
+});
+
+it('accepts a domain-only request without repeating domain fields in the message', () => {
+  const request = {
+    primaryType: 'EIP712Domain',
+    types: { EIP712Domain: [{ name: 'verifyingContract', type: 'address' }] },
+    domain: { verifyingContract: account },
+    message: {},
+  };
+  expect(isValidSigningRequest('eth_signTypedData_v4', [account, request], account)).toBe(true);
+});
+
 it('accepts a struct with no fields and an empty message', () => {
   const ping = { primaryType: 'Ping', types: { EIP712Domain: [], Ping: [] }, domain: {}, message: {} };
   expect(isValidSigningRequest('eth_signTypedData_v4', [account, JSON.stringify(ping)], account)).toBe(true);
