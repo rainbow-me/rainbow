@@ -91,7 +91,7 @@ export function parseGoldskyAsset({ address, asset }: { address: string; asset: 
 export function parseGoldskyAddressAsset({ assetData }: { assetData: { asset: Asset; quantity: string } }): ParsedAddressAsset {
   const asset = assetData?.asset;
   const quantity = assetData?.quantity;
-  const address = assetData?.asset?.assetCode;
+  const address = assetData?.asset?.assetCode ?? '';
 
   const parsedAsset = parseGoldskyAsset({
     address,
