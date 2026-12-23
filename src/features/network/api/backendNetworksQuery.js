@@ -1,6 +1,6 @@
 const BACKEND_NETWORKS_QUERY = `
-  query getNetworks($device: Device!, $includeTestnets: Boolean!) {
-    networks(device: $device, includeTestnets: $includeTestnets) {
+  query getNetworks($device: Device!, $includeTestnets: Boolean!, $includeSolana: Boolean!) {
+    networks(device: $device, includeTestnets: $includeTestnets, includeSolana: $includeSolana) {
       id
       name
       label

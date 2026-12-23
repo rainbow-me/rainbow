@@ -16,7 +16,7 @@ export interface BackendNetworksResponse {
 
 const BACKEND_NETWORKS_QUERY_BODY = JSON.stringify({
   query: BACKEND_NETWORKS_QUERY,
-  variables: { device: 'APP', includeTestnets: true },
+  variables: { device: 'APP', includeTestnets: true, includeSolana: true },
 });
 
 export async function fetchBackendNetworks(): Promise<BackendNetworksResponse> {

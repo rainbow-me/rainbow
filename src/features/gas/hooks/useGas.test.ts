@@ -1,9 +1,10 @@
 import { useQueries } from '@tanstack/react-query';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { SOLANA_NETWORK } from '@/features/network/constants/solanaNetwork';
+import networkFixture from '@/features/network/__fixtures__/networks.json';
 import { useBackendNetworksStore, type BackendNetworksState } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type BackendNetwork } from '@/features/network/types/backendNetworks';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { externalTokenQueryKey } from '@/resources/assets/externalAssetsQuery';
 
 import { useFetchNativePrices } from './useGas';
@@ -31,6 +32,9 @@ vi.mock('react-redux', () => ({ useDispatch: vi.fn(), useSelector: vi.fn() }));
 vi.mock('@/utils/ethereumUtils', () => ({ default: {} }));
 vi.mock('@/navigation/RouteContext', () => ({ useRoute: vi.fn() }));
 
+const SOLANA_NETWORK = networkFixture.networks.find(network => network.id === String(SOLANA_CHAIN_ID)) as BackendNetwork<
+  typeof SOLANA_CHAIN_ID
+>;
 const initialNetworks = useBackendNetworksStore.getState().backendNetworks;
 const ethereum = initialNetworks.find(network => network.id === String(ChainId.mainnet)) as BackendNetwork;
 const polygon: BackendNetwork = {

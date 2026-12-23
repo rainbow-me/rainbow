@@ -12,13 +12,12 @@ import globalColors from '@/styles/colors';
 
 import { fetchBackendNetworks, type BackendNetworksResponse } from '../api/fetchBackendNetworks';
 import buildTimeNetworks from '../constants/networks.json';
-import { SOLANA_NETWORK } from '../constants/solanaNetwork';
 import { chainAnvil, chainAnvilOptimism, ChainId, type BackendNetwork, type BackendNetworkServices } from '../types/backendNetworks';
 import { type SupportedBackendNetwork } from '../types/supportedBackendNetwork';
 import { isEvmChainId, type SupportedChainId } from '../types/supportedChainId';
 import { filterSupportedNetworks, transformBackendNetworksToChains } from '../utils/transformBackendNetworks';
 
-const INITIAL_BACKEND_NETWORKS = prepareBackendNetworks(buildTimeNetworks.networks as BackendNetwork<SupportedChainId>[]);
+const INITIAL_BACKEND_NETWORKS = filterSupportedNetworks(buildTimeNetworks.networks as BackendNetwork<SupportedChainId>[]);
 const DEFAULT_PRIVATE_MEMPOOL_TIMEOUT = time.minutes(2);
 
 const NATIVE_ASSET_ERC20_ADDRESSES = {
@@ -133,7 +132,7 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
     fetcher: fetchBackendNetworks,
     setData: ({ data, set }) => {
       set(state => {
-        const networks = prepareBackendNetworks(data.networks);
+        const networks = filterSupportedNetworks(data.networks);
         if (isEqual(state.backendNetworks, networks)) return state;
         return { backendNetworks: networks };
       });
@@ -402,7 +401,7 @@ export const useBackendNetworksStore = createQueryStore<BackendNetworksResponse,
     merge: (persisted, current) => ({
       ...current,
       ...persisted,
-      backendNetworks: prepareBackendNetworks(persisted?.backendNetworks ?? current.backendNetworks),
+      backendNetworks: filterSupportedNetworks(persisted?.backendNetworks ?? current.backendNetworks),
     }),
     storageKey: 'backendNetworks',
     version: 1,
@@ -455,11 +454,6 @@ function getDefaultPollingInterval(chainId: SupportedChainId): number {
     default:
       return 5_000;
   }
-}
-
-function prepareBackendNetworks(networks: BackendNetwork<SupportedChainId>[]): BackendNetwork<SupportedChainId>[] {
-  const supported = filterSupportedNetworks(networks);
-  return supported.some(network => network.id === SOLANA_NETWORK.id) ? supported : [...supported, SOLANA_NETWORK];
 }
 
 let lastNetworkSource: BackendNetwork<SupportedChainId>[] | undefined;

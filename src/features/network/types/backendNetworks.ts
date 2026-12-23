@@ -209,15 +209,11 @@ export interface BackendNetwork<C extends SupportedChainId = ChainId> {
     transactionURL: string;
     tokenURL: string;
   };
-  defaultRPC: C extends typeof SOLANA_CHAIN_ID
-    ? { enabledDevices: string[]; url: string } | undefined
-    : { enabledDevices: string[]; url: string };
-  gasUnits: C extends typeof SOLANA_CHAIN_ID
-    ? undefined
-    : {
-        basic: { approval: string; swap: string; swapPermit: string; eoaTransfer: string; tokenTransfer: string };
-        wrapped: { wrap: string; unwrap: string };
-      };
+  defaultRPC: { enabledDevices: string[]; url: string };
+  gasUnits: {
+    basic: { approval: string; swap: string; swapPermit: string; eoaTransfer: string; tokenTransfer: string };
+    wrapped: { wrap: string; unwrap: string };
+  };
   nativeAsset: {
     address: C extends typeof SOLANA_CHAIN_ID ? SolanaAddress : AddressOrEth;
     /** ERC-20 contract that accesses the native balance without wrapping. */

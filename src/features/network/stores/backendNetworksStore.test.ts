@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 
-import { SOLANA_NETWORK } from '../constants/solanaNetwork';
+import networkFixture from '../__fixtures__/networks.json';
 import { chainAnvil, ChainId, type BackendNetwork } from '../types/backendNetworks';
 import { isEvmChainId } from '../types/supportedChainId';
 import { getEvmMainnetChainIds, getEvmNetworks, getEvmSupportedChainIds, getViemChain, isEvmNetwork } from '../utils/evmNetwork';
@@ -19,11 +19,15 @@ vi.mock('@/env', () => ({
   IS_PROD: false,
 }));
 vi.mock('../api/fetchBackendNetworks', () => ({ fetchBackendNetworks: mocks.fetch }));
-vi.mock('@/features/solana/constants/networkAssets', () => ({ SOLANA_NETWORK_COLOR: { light: '#000100', dark: '#373737' } }));
+vi.mock('../constants/networks.json', () => import('../__fixtures__/networks.json'));
 vi.mock('@/state/connectedToAnvil', () => ({
   useConnectedToAnvilStore: { getState: () => ({ connectedToAnvil: mocks.connectedToAnvil }) },
 }));
 
+// Ethereum and Solana captured from staging metadata with includeSolana on December 23.
+const SOLANA_NETWORK = networkFixture.networks.find(network => network.id === String(SOLANA_CHAIN_ID)) as BackendNetwork<
+  typeof SOLANA_CHAIN_ID
+>;
 const initial = useBackendNetworksStore.getState().backendNetworks;
 const ethereum = initial.find(network => network.id === '1') as BackendNetwork;
 
@@ -34,7 +38,7 @@ beforeEach(() => {
   useBackendNetworksStore.setState({ backendNetworks: [{ ...ethereum }, SOLANA_NETWORK] });
 });
 
-it('stores initial Solana metadata without storing a second chain representation', () => {
+it('loads the generated backend snapshot without storing a second chain representation', () => {
   expect(initial).toContainEqual(SOLANA_NETWORK);
   expect(initial.every(network => !network.internal)).toBe(true);
   const state = useBackendNetworksStore.getState();
@@ -53,7 +57,7 @@ it('stores initial Solana metadata without storing a second chain representation
 
 it('uses capability flags across both ecosystems while EVM boundaries exclude Solana', () => {
   const state = useBackendNetworksStore.getState();
-  expect(state.getSupportedAssetsChainIds()).toContain(SOLANA_CHAIN_ID);
+  expect(state.getSupportedAssetsChainIds()).not.toContain(SOLANA_CHAIN_ID);
   expect(state.filterChainIdsByService(services => services.tokenSearch.enabled)).not.toContain(SOLANA_CHAIN_ID);
   expect(state.getTokenSearchSupportedChainIds()).not.toContain(SOLANA_CHAIN_ID);
   expect(state.getTransactionsSupportedChainIds()).not.toContain(SOLANA_CHAIN_ID);
@@ -68,8 +72,8 @@ it('uses capability flags across both ecosystems while EVM boundaries exclude So
       .filter(isEvmNetwork)
       .map(network => network.id)
   ).toEqual([ChainId.mainnet]);
-  expect(state.getChainGasUnits(SOLANA_CHAIN_ID)).toBeUndefined();
-  expect(state.getChainDefaultRpc(SOLANA_CHAIN_ID)).toBeUndefined();
+  expect(state.getChainGasUnits(SOLANA_CHAIN_ID)).toEqual(SOLANA_NETWORK.gasUnits);
+  expect(state.getChainDefaultRpc(SOLANA_CHAIN_ID)).toBe(SOLANA_NETWORK.defaultRPC?.url);
 });
 
 it('preserves EVM RPC proxying, contracts, gas defaults and the Anvil override', () => {
@@ -86,7 +90,7 @@ it('preserves EVM RPC proxying, contracts, gas defaults and the Anvil override',
   expect(state.getChainDefaultRpc(ChainId.mainnet)).toBe(chainAnvil.rpcUrls.default.http[0]);
 });
 
-it('replaces bundled Solana details on fetch, including capabilities and unmodified Solana RPC URLs', async () => {
+it('refreshes backend Solana metadata, including capabilities and unmodified RPC URLs', async () => {
   const solana = {
     ...SOLANA_NETWORK,
     label: 'Backend Solana',
@@ -102,31 +106,32 @@ it('replaces bundled Solana details on fetch, including capabilities and unmodif
   expect(state.getChainDefaultRpc(SOLANA_CHAIN_ID)).toBe('https://example.com/solana');
 });
 
-it.each([{ cached: [ethereum] }, { cached: [ethereum, { ...SOLANA_NETWORK, internal: true }] }])(
-  'prepares hydrated networks and retains them after a failed fetch ($cached)',
-  async ({ cached }) => {
-    const persist = useBackendNetworksStore.persist;
-    if (!persist) throw new Error('Missing network persistence');
-    const { name, storage, version } = persist.getOptions();
-    if (!name || !storage) throw new Error('Missing network persistence');
-    await storage.setItem(name, { ...useBackendNetworksStore.getState(), backendNetworks: cached }, version);
-    await persist.rehydrate();
-    expect(useBackendNetworksStore.getState().backendNetworks).toEqual([ethereum, SOLANA_NETWORK]);
-    const before = useBackendNetworksStore.getState().getDefaultChains();
-    mocks.fetch.mockRejectedValue(new Error('Offline'));
-    await useBackendNetworksStore.getState().fetch(undefined, { staleTime: 0 });
-    expect(useBackendNetworksStore.getState().getDefaultChains()).toBe(before);
-    expect(before[SOLANA_CHAIN_ID].name).toBe('Solana');
-  }
-);
+it.each([
+  { cached: [ethereum], expected: [ethereum] },
+  { cached: [ethereum, SOLANA_NETWORK], expected: [ethereum, SOLANA_NETWORK] },
+  { cached: [ethereum, { ...SOLANA_NETWORK, internal: true }], expected: [ethereum] },
+])('prepares hydrated networks and retains them after a failed fetch ($cached)', async ({ cached, expected }) => {
+  const persist = useBackendNetworksStore.persist;
+  if (!persist) throw new Error('Missing network persistence');
+  const { name, storage, version } = persist.getOptions();
+  if (!name || !storage) throw new Error('Missing network persistence');
+  await storage.setItem(name, { ...useBackendNetworksStore.getState(), backendNetworks: cached }, version);
+  await persist.rehydrate();
+  expect(useBackendNetworksStore.getState().backendNetworks).toEqual(expected);
+  const before = useBackendNetworksStore.getState().getDefaultChains();
+  mocks.fetch.mockRejectedValue(new Error('Offline'));
+  await useBackendNetworksStore.getState().fetch(undefined, { staleTime: 0 });
+  expect(useBackendNetworksStore.getState().getDefaultChains()).toBe(before);
+  expect(useBackendNetworksStore.getState().backendNetworks).toEqual(expected);
+});
 
-it('filters fetched networks before restoring bundled Solana when absent or internal', async () => {
+it('does not inject Solana when the backend omits it or marks it internal', async () => {
   for (const networks of [[ethereum], [ethereum, { ...SOLANA_NETWORK, internal: true }]]) {
     mocks.fetch.mockResolvedValue({ networks: [...networks, { ...ethereum, id: '999', internal: true }] });
     await useBackendNetworksStore.getState().fetch(undefined, { staleTime: 0 });
     const state = useBackendNetworksStore.getState();
-    expect(state.backendNetworks).toEqual([ethereum, SOLANA_NETWORK]);
-    expect(state.getSupportedChainIds()).toEqual([ChainId.mainnet, SOLANA_CHAIN_ID]);
+    expect(state.backendNetworks).toEqual([ethereum]);
+    expect(state.getSupportedChainIds()).toEqual([ChainId.mainnet]);
   }
 });
 
@@ -158,17 +163,17 @@ it('keeps EVM list boundaries separate from service capabilities and reads refre
   expect(getEvmNetworks().map(network => network.id)).toEqual([ChainId.sepolia]);
 });
 
-it('refreshes gas units after metadata changes while preserving EVM fallback and Solana absence', () => {
+it('refreshes gas units while preserving EVM fallback and backend Solana values', () => {
   const getGasUnits = useBackendNetworksStore.getState().getChainGasUnits;
   expect(getGasUnits()).toEqual(ethereum.gasUnits);
   expect(getGasUnits(ChainId.polygon)).toEqual(ethereum.gasUnits);
-  expect(getGasUnits(SOLANA_CHAIN_ID)).toBeUndefined();
+  expect(getGasUnits(SOLANA_CHAIN_ID)).toEqual(SOLANA_NETWORK.gasUnits);
 
   const gasUnits = { ...ethereum.gasUnits, basic: { ...ethereum.gasUnits.basic, swap: '300000' } };
   useBackendNetworksStore.setState({ backendNetworks: [{ ...ethereum, gasUnits }, SOLANA_NETWORK] });
   expect(getGasUnits(ChainId.mainnet)).toEqual(gasUnits);
   expect(getGasUnits(ChainId.polygon)).toEqual(gasUnits);
-  expect(getGasUnits(SOLANA_CHAIN_ID)).toBeUndefined();
+  expect(getGasUnits(SOLANA_CHAIN_ID)).toEqual(SOLANA_NETWORK.gasUnits);
 });
 
 it.each([undefined, '0x0000000000000000000000000000000000000001' as const])(
@@ -183,3 +188,10 @@ it.each([undefined, '0x0000000000000000000000000000000000000001' as const])(
     expect(arcNetwork.nativeAsset.erc20Address).toBe(erc20Address);
   }
 );
+
+it('replaces populated metadata with a successful empty response', async () => {
+  mocks.fetch.mockResolvedValue({ networks: [] });
+  await useBackendNetworksStore.getState().fetch(undefined, { staleTime: 0 });
+  expect(useBackendNetworksStore.getState().backendNetworks).toEqual([]);
+  expect(useBackendNetworksStore.getState().getSupportedChainIds()).toEqual([]);
+});
