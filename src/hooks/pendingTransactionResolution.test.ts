@@ -20,6 +20,10 @@ vi.mock('@/resources/transactions/transaction', () => ({
   fetchRawTransaction: (...args: unknown[]) => mockFetchRawTransaction(...args),
 }));
 
+vi.mock('./droppedTransactionDetection', () => ({
+  detectSilentlyDroppedTransaction: () => Promise.resolve(false),
+}));
+
 vi.mock('@/features/delegation/utils/relayService', () => ({
   relayService: {
     getStatus: (...args: unknown[]) => mockGetStatus(...args),
