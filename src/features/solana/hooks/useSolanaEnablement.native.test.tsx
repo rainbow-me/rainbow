@@ -26,6 +26,7 @@ vi.mock('@/features/solana/hooks/useIsSolanaEnabled', () => ({ useIsSolanaEnable
 vi.mock('@/features/solana/data/fetchSolanaBalances', () => ({ fetchSolanaBalances: vi.fn(async () => null) }));
 vi.mock('@/state/assets/userAssetsStoreManager', () => ({ userAssetsStoreManager: createBaseStore(() => ({ currency: 'USD' })) }));
 vi.mock('@/state/assets/userAssets', () => ({ useUserAssetsStore: createBaseStore(() => ({ hiddenAssets: new Set() })) }));
+vi.mock('@/features/local-auth/keychain', () => ({}));
 vi.mock('@/features/wallet/data/walletKeychain', () => ({}));
 vi.mock('@/features/wallet/data/solanaKeychain', () => ({ SolanaAuthenticationCancelled: class extends Error {} }));
 // Eligibility stays real; key derivation and storage are covered by solanaWallet.test.ts.

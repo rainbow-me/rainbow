@@ -46,6 +46,10 @@ type DispatchActionParam = NavigationAction | ((state: NavigationState) => Navig
  * Extended navigation options with custom sheet properties.
  */
 type ExtendedStackNavigationOptions = Partial<StackNavigationOptions> & {
+  /** Whether dragging an iOS sheet down closes it. */
+  allowsDragToDismiss?: boolean;
+  /** Whether dragging an Android sheet down closes it. */
+  enablePanDownToClose?: boolean;
   /** Android screen container height, independent of snap points. */
   screenContainerHeight?: BottomSheetNavigationOptions['screenContainerHeight'];
   limitActiveModals?: boolean;

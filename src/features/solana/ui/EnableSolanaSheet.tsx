@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect } from 'react';
 
 import { PanelSheet } from '@/components/PanelSheet/PanelSheet';
 import { Box, Text } from '@/design-system';
@@ -7,6 +7,7 @@ import { CashActionButton } from '@/features/cash/components/CashActionButton';
 import { ChainImage } from '@/features/network/components/ChainImage';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { useSolanaEnablement } from '@/features/solana/hooks/useSolanaEnablement';
+import { useHardwareBackOnFocus } from '@/framework/ui/hooks/useHardwareBack';
 import * as i18n from '@/languages';
 import { useNavigation } from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
@@ -14,9 +15,16 @@ import Routes from '@/navigation/routesNames';
 const l = i18n.l.enable_solana_sheet;
 
 export const EnableSolanaSheet = memo(function EnableSolanaSheet() {
-  const { goBack, replace } = useNavigation();
+  const { goBack, replace, setOptions } = useNavigation();
   const { address, enable, status } = useSolanaEnablement();
   const isInProgress = status === 'inProgress';
+
+  // Keep the sheet open during setup so its result is always shown.
+  useEffect(() => {
+    setOptions({ allowsDragToDismiss: !isInProgress, enablePanDownToClose: !isInProgress });
+  }, [isInProgress, setOptions]);
+  // Only while focused, so Back still cancels the Android PIN screen that opens above this sheet.
+  useHardwareBackOnFocus(() => true, !isInProgress);
 
   const content = (() => {
     switch (status) {
