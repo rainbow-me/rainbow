@@ -128,6 +128,28 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return isRecordLike(value) && !Array.isArray(value);
 }
 
+// The V4 encoder coerces booleans and addresses, so hashing alone doesn't validate their JSON types.
+function hasValidTypedValues(type: string, value: unknown, types: Record<string, unknown>): boolean {
+  if (type === 'bool') return typeof value === 'boolean';
+  if (type === 'address') return typeof value === 'string' && HEX_ADDRESS.test(value);
+  if (type.endsWith(']')) {
+    const elementType = type.slice(0, type.lastIndexOf('['));
+    return Array.isArray(value) && value.every(item => hasValidTypedValues(elementType, item, types));
+  }
+
+  const fields = types[type];
+  // V4 permits a null or missing struct, including the end of a recursive type.
+  if (!Array.isArray(fields) || value == null) return true;
+  if (!isPlainRecord(value)) return false;
+  return fields.every(
+    field =>
+      isPlainRecord(field) &&
+      typeof field.name === 'string' &&
+      typeof field.type === 'string' &&
+      hasValidTypedValues(field.type, value[field.name], types)
+  );
+}
+
 /**
  * Whether typed data has what the signer reads: a primary type with fields, and a message object
  * the signer can hash once sanitised. A missing or malformed field would only fail after the sheet opens.
@@ -141,6 +163,9 @@ function isSignableTypedData(json: string): boolean {
     const fields = data.types[data.primaryType];
     // A struct with no fields signs only an empty message; anything else in it would be shown but not signed.
     if (!Array.isArray(fields) || (fields.length === 0 && Object.keys(data.message).length > 0)) return false;
+    if (!hasValidTypedValues(data.primaryType, data.message, data.types) || !hasValidTypedValues('EIP712Domain', data.domain, data.types)) {
+      return false;
+    }
     TypedDataUtils.eip712Hash(sanitizeTypedData(data), SignTypedDataVersion.V4);
     return true;
   } catch {
