@@ -10,8 +10,11 @@ import { getAddress } from 'viem';
 import { beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 
 import { RequestSource, type RequestData } from '@/features/dapp-request/types';
+import networkFixture from '@/features/network/__fixtures__/networks.json';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
-import { ChainId } from '@/features/network/types/backendNetworks';
+import { ChainId, type BackendNetwork } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import walletTypes from '@/helpers/walletTypes';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
@@ -26,9 +29,7 @@ vi.mock('@/components/toasts/WalletConnectToast', () => ({
 vi.mock('@/config/debug', () => ({
   enableActionsOnReadOnlyWallet: false,
 }));
-vi.mock('@/features/network/stores/backendNetworksStore', () => ({
-  useBackendNetworksStore: { getState: vi.fn() },
-}));
+vi.mock('@/features/network/constants/networks.json', () => import('@/features/network/__fixtures__/networks.json'));
 vi.mock('@/features/wallet-connect/handlers/handleSessionRequestResponse', () => ({
   handleSessionRequestResponse: vi.fn(),
 }));
@@ -59,6 +60,8 @@ vi.mock('@/state/wallets/walletsStore', () => ({
   getWalletWithAccount: vi.fn(),
 }));
 
+const ethereum = networkFixture.networks[0] as BackendNetwork;
+
 const defaultAccount = getAddress('0x7a250d5630b4cf539739df2c5dacb4c659f2488d');
 const ownedAccount = getAddress('0xd8da6bf26964af9d7eed9e03e53415d37aa96045');
 const otherAccount = getAddress('0xab5801a7d398351b8be11c439e05c5b3259aec9b');
@@ -74,6 +77,14 @@ const rejectAction = vi.fn<(action: RequestAction, error: { message: string; cod
 
 beforeEach(() => {
   vi.resetAllMocks();
+  useBackendNetworksStore.setState({
+    backendNetworks: [
+      ethereum,
+      { ...ethereum, id: String(ChainId.base) },
+      { ...ethereum, id: String(ChainId.sepolia), testnet: true },
+      ...(networkFixture.networks.slice(1) as BackendNetwork<SupportedChainId>[]),
+    ],
+  });
 
   mockGetAccountAddress.mockReturnValue(defaultAccount);
   mockGetIsReadOnlyWallet.mockReturnValue(false);
@@ -125,14 +136,14 @@ function handleRequest(...actions: EthereumRequestAction[]) {
   return handleRequestOnNetwork(ChainId.mainnet, ...actions);
 }
 
-function handleRequestOnNetwork(networkId: ChainId, ...actions: EthereumRequestAction[]) {
+function handleRequestOnNetwork(networkId: number | undefined, ...actions: EthereumRequestAction[]) {
   answerLikeSdk(actions);
   const request: RequestMessage = {
     uuid: 'request-uuid',
     version: '1',
     sender: 'sender',
     callbackUrl: 'https://dapp.example/callback',
-    account: { chain: 'eth', networkId, address: defaultAccount },
+    account: networkId === undefined ? undefined : { chain: 'eth', networkId, address: defaultAccount },
     actions,
   };
   return handleMobileWalletProtocolRequest({
@@ -148,6 +159,69 @@ function handleRequestOnNetwork(networkId: ChainId, ...actions: EthereumRequestA
 }
 
 describe('handleMobileWalletProtocolRequest', () => {
+  test.each<EthereumAction>([
+    { method: 'personal_sign', params: { address: ownedAccount, message: 'Hello' } },
+    {
+      method: 'eth_signTypedData_v4',
+      params: {
+        address: ownedAccount,
+        typedDataJson: JSON.stringify({
+          domain: { name: 'Example' },
+          primaryType: 'Mail',
+          types: { EIP712Domain: [{ name: 'name', type: 'string' }], Mail: [{ name: 'contents', type: 'string' }] },
+          message: { contents: 'hello' },
+        }),
+      },
+    },
+    sendTransactionAction(),
+  ])('rejects $method on Solana before opening the signing sheet', async action => {
+    const requestAction = ethereumAction(action);
+    await expect(handleRequestOnNetwork(SOLANA_CHAIN_ID, requestAction)).resolves.toBe(false);
+    expect(rejectAction).toHaveBeenCalledExactlyOnceWith(requestAction, { message: 'Unsupported chain', code: 4001 });
+    expect(mockHandleAction).not.toHaveBeenCalled();
+    expect(approveAction).not.toHaveBeenCalled();
+  });
+
+  test('rejects an unknown network before opening the signing sheet', async () => {
+    const action = ethereumAction({ method: 'personal_sign', params: { address: ownedAccount, message: 'Hello' } });
+    await expect(handleRequestOnNetwork(999999, action)).resolves.toBe(false);
+    expect(rejectAction).toHaveBeenCalledExactlyOnceWith(action, { message: 'Unsupported chain', code: 4001 });
+    expect(mockHandleAction).not.toHaveBeenCalled();
+  });
+
+  test.each([ChainId.mainnet, ChainId.sepolia, undefined])('preserves EVM signing and the default chain (%s)', async chainId => {
+    const action = ethereumAction({ method: 'personal_sign', params: { address: ownedAccount, message: 'Hello' } });
+    const result = handleRequestOnNetwork(chainId, action);
+    await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
+    const [route, params] = mockHandleAction.mock.calls[0];
+    expect(route).toBe(Routes.CONFIRM_REQUEST);
+    expect(params.chainId).toBe(chainId ?? ChainId.mainnet);
+    expect(params.transactionDetails).toMatchObject({
+      chainId: chainId ?? ChainId.mainnet,
+      payload: { method: 'personal_sign', params: ['Hello', ownedAccount] },
+    });
+    await params.onSuccess('signed');
+    await expect(result).resolves.toBe(false);
+    expect(rejectAction).not.toHaveBeenCalled();
+    expect(approveAction).toHaveBeenCalledOnce();
+  });
+
+  test('continues after an optional unsupported-chain rejection and signs on the approved EVM network', async () => {
+    const optionalAction = ethereumAction(
+      { method: 'personal_sign', params: { address: ownedAccount, message: 'Hello' } },
+      { optional: true }
+    );
+    const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
+    const transaction = { ...sendTransactionAction(), id: 3 };
+    const result = handleRequestOnNetwork(SOLANA_CHAIN_ID, optionalAction, switchChainAction, transaction);
+    await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledOnce());
+    expect(rejectAction).toHaveBeenCalledExactlyOnceWith(optionalAction, { message: 'Unsupported chain', code: 4001 });
+    expect(mockHandleAction.mock.calls[0][1].chainId).toBe(ChainId.mainnet);
+    await mockHandleAction.mock.calls[0][1].onSuccess('0xhash');
+    await expect(result).resolves.toBe(false);
+    expect(approveAction).toHaveBeenCalledWith(transaction, { value: JSON.stringify('0xhash') });
+  });
+
   test('rejects typed data for an account that is not a 0x address without opening the signing sheet', async () => {
     const typedDataJson = JSON.stringify({
       domain: { name: 'Example', chainId: 1 },
@@ -222,7 +296,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('continues with the next action after the user approves one', async () => {
-    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const action = sendTransactionAction();
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
 
@@ -236,7 +309,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('lets the batch continue after the user cancels an optional action', async () => {
-    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const optionalAction = { ...sendTransactionAction(), optional: true };
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
 
@@ -250,7 +322,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('ends the batch when the user cancels a required action', async () => {
-    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const action = sendTransactionAction();
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
 
@@ -264,7 +335,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('does not sign a transaction on another network after an optional chain switch was refused', async () => {
-    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0xaa36a7' } }, { optional: true });
     const transaction = { ...sendTransactionAction({ chainId: '11155111' }), id: 2 };
 
@@ -276,7 +346,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('signs a transaction on the network an approved switch in the same batch moved to', async () => {
-    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet, ChainId.base] });
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x2105' } });
     const transaction = { ...sendTransactionAction({ chainId: String(ChainId.base) }), id: 2 };
 
@@ -289,7 +358,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('refuses a transaction declaring the original network after an approved switch', async () => {
-    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet, ChainId.base] });
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x2105' } });
     const transaction = { ...sendTransactionAction({ chainId: '1' }), id: 2 };
 
@@ -300,7 +368,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('signs a transaction in the handshake batch on the network the user approved', async () => {
-    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet, ChainId.base] });
     const approveHandshake = vi.fn().mockResolvedValue(true);
     const handshake: HandshakeAction = { kind: 'handshake', appId: 'https://dapp.example', callback: 'https://dapp.example/callback' };
     const transaction = { ...sendTransactionAction({ chainId: String(ChainId.base) }), id: 2 };
@@ -373,7 +440,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('continues with the next action when a rejected optional action lets the batch continue', async () => {
-    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const optionalAction = { ...sendTransactionAction({ toAddress: 'vitalik.eth' }), optional: true };
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
 
@@ -384,7 +450,6 @@ describe('handleMobileWalletProtocolRequest', () => {
   });
 
   test('stops the batch when a required action is rejected', async () => {
-    (useBackendNetworksStore.getState as Mock).mockReturnValue({ getSupportedMainnetChainIds: () => [ChainId.mainnet] });
     const action = sendTransactionAction({ toAddress: 'vitalik.eth' });
     const switchChainAction = ethereumAction({ method: 'wallet_switchEthereumChain', params: { chainId: '0x1' } }, { id: 2 });
 

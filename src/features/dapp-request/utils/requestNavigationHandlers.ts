@@ -15,8 +15,8 @@ import { getAddress, toHex, type Address } from 'viem';
 import { hideWalletConnectToast } from '@/components/toasts/WalletConnectToast';
 import { enableActionsOnReadOnlyWallet } from '@/config/debug';
 import { MobileWalletProtocolUserErrors } from '@/features/dapp-request/utils/mobileWalletProtocolErrors';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { getEvmMainnetChainIds, getEvmSupportedChainIds } from '@/features/network/utils/evmNetwork';
 import { handleSessionRequestResponse } from '@/features/wallet-connect/handlers/handleSessionRequestResponse';
 import { removeWalletConnectRequest } from '@/features/wallet-connect/stores/walletConnectRequestsStore';
 import {
@@ -129,7 +129,7 @@ export const handleMobileWalletProtocolRequest = async ({
         const routeParams: WalletconnectApprovalSheetRouteParams = {
           receivedTimestamp,
           meta: {
-            chainIds: useBackendNetworksStore.getState().getSupportedMainnetChainIds(),
+            chainIds: getEvmMainnetChainIds(),
             dappName: dappMetadata?.appName || dappMetadata?.appUrl || action.appName || action.appIconUrl || action.appId || '',
             dappUrl: dappMetadata?.appUrl || action.appId || '',
             imageUrl: maybeSignUri(dappMetadata?.iconUrl || action.appIconUrl),
@@ -188,10 +188,7 @@ export const handleMobileWalletProtocolRequest = async ({
       }
 
       if (action.method === 'wallet_switchEthereumChain') {
-        const isSupportedChain = useBackendNetworksStore
-          .getState()
-          .getSupportedMainnetChainIds()
-          .includes(BigNumber.from(action.params.chainId).toNumber());
+        const isSupportedChain = getEvmMainnetChainIds().includes(BigNumber.from(action.params.chainId).toNumber());
         if (!isSupportedChain) {
           return rejectAction(action, {
             message: 'Unsupported chain',
@@ -202,6 +199,11 @@ export const handleMobileWalletProtocolRequest = async ({
         batchChainId = BigNumber.from(action.params.chainId).toNumber();
         await approveAction(action, { value: 'null' });
         return true;
+      }
+
+      const signingChainId = batchChainId;
+      if (!getEvmSupportedChainIds().includes(signingChainId)) {
+        return rejectAction(action, { message: 'Unsupported chain', code: 4001 });
       }
 
       const payload = {
@@ -215,7 +217,6 @@ export const handleMobileWalletProtocolRequest = async ({
           : 'address' in action.params
             ? action.params.address
             : undefined;
-      const signingChainId = batchChainId;
       let address: Address;
       try {
         // A transaction declares its chain; the sheet signs on the batch's network, so the two must agree.
@@ -329,7 +330,7 @@ export const handleDappBrowserConnectionPrompt = (
     const routeParams: WalletconnectApprovalSheetRouteParams = {
       receivedTimestamp,
       meta: {
-        chainIds: useBackendNetworksStore.getState().getSupportedMainnetChainIds(),
+        chainIds: getEvmMainnetChainIds(),
         dappName: dappData?.dappName || dappData.dappUrl,
         dappUrl: dappData.dappUrl,
         imageUrl: maybeSignUri(dappData.imageUrl),

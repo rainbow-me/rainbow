@@ -4,8 +4,8 @@ import { InteractionManager, Platform } from 'react-native';
 import { parse } from 'eth-url-parser';
 
 import { getUniqueId } from '@/entities/assetId';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { WrappedAlert as Alert } from '@/helpers/alert';
 import { convertRawAmountToDecimalFormat, fromWei, isZero } from '@/helpers/utilities';
 import * as i18n from '@/languages';
@@ -26,15 +26,17 @@ export async function startSendFromEthereumUrl(data: string) {
 
   const functionName = ethUrl.function_name;
   let asset = null;
-  const chainId = (ethUrl.chain_id as ChainId) || ChainId.mainnet;
-  const network = useBackendNetworksStore.getState().getChainsName()[chainId];
+  const chainId = Number(ethUrl.chain_id ?? ChainId.mainnet) as ChainId;
+  if (!isEvmChainId(chainId)) {
+    Alert.alert(i18n.t(i18n.l.wallet.alerts.invalid_ethereum_url));
+    return;
+  }
   let address: any = null;
   let nativeAmount: any = null;
   const { nativeCurrency } = store.getState().settings;
 
   if (!functionName) {
     // Send native asset
-    const chainId = useBackendNetworksStore.getState().getChainsIdByName()[network];
     asset = ethereumUtils.getNetworkNativeAsset({ chainId });
 
     if (!asset || isZero(asset?.balance?.amount ?? '0')) {

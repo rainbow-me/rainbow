@@ -20,6 +20,7 @@ import { palettes } from '@/design-system/color/palettes';
 import { getUniqueId } from '@/entities/assetId';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { equalWorklet } from '@/framework/core/safeMath';
 import * as i18n from '@/languages';
 import { userAssetsActions } from '@/state/assets/userAssets';
@@ -137,7 +138,7 @@ export const TokenToBuyList = () => {
     useBackendNetworksStore
       .getState()
       .getSupportedChainIds()
-      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<ChainId, boolean>)
+      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<SupportedChainId, boolean>)
   );
 
   const handleSelectToken = useCallback(

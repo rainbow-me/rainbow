@@ -15,7 +15,7 @@ async function fetchData() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       query: BACKEND_NETWORKS_QUERY,
-      variables: { device: 'APP', includeTestnets: true },
+      variables: { device: 'APP', includeTestnets: true, includeSolana: true },
     }),
   });
 
