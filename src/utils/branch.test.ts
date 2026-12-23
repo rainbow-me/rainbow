@@ -15,7 +15,6 @@ vi.mock('@/analytics', () => ({ analytics: {} }));
 vi.mock('@/env', () => ({ IS_TEST: false }));
 vi.mock('@/logger', () => ({
   logger: { debug: vi.fn(), warn: vi.fn(), DebugContext: {} },
-  RainbowError: class RainbowError extends Error {},
 }));
 vi.mock('@/storage', () => ({ device: { get: () => true } }));
 
