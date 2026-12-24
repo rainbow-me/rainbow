@@ -18,40 +18,40 @@ import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { filterZeroBalanceAssets } from '@/state/assets/utils';
 import { useAssetUpdatesStore, type AssetUpdateTransaction, type WatchedAssetUpdateTransaction } from '@/state/assetUpdates/assetUpdates';
 import { useClaimablesStore } from '@/state/claimables/claimables';
-import { staleBalancesStore, type StaleBalancesByChainId } from '@/state/staleBalances';
+import { staleBalancesStore } from '@/state/staleBalances';
 
 const ASSET_DETECTION_TIMEOUT = time.seconds(30);
 const EMPTY_ASSETS: Record<string, UserAsset> = {};
 
 export const useWatchAssetUpdates = ({ address }: { address: Address }) => {
   const currency = userAssetsStoreManager(state => state.currency);
-  const staleBalances = staleBalancesStore(state => state.staleBalances[address]);
 
   return useCallback(
-    (watchedTransactions: WatchedAssetUpdateTransaction[]) =>
+    (watchedTransactions: WatchedAssetUpdateTransaction[], abortController: AbortController) =>
       watchAssetUpdates({
+        abortController,
         address,
         currency,
-        staleBalances,
         watchedTransactions,
       }),
-    [address, currency, staleBalances]
+    [address, currency]
   );
 };
 
 /**
  * Checks whether watched transactions changed the balances they touched and
- * updates local assets when they do.
+ * updates local assets when they do. If the run is aborted while its request is
+ * in flight, the result is discarded.
  */
 export async function watchAssetUpdates({
+  abortController,
   address,
   currency,
-  staleBalances,
   watchedTransactions,
 }: {
+  abortController: AbortController;
   address: Address;
   currency: SupportedCurrencyKey;
-  staleBalances?: StaleBalancesByChainId;
   watchedTransactions: WatchedAssetUpdateTransaction[];
 }): Promise<void> {
   if (!address || !watchedTransactions.length) return;
@@ -108,6 +108,7 @@ export async function watchAssetUpdates({
       });
 
       const assetChainIds = Array.from(watchedChainIds);
+      const staleBalances = staleBalancesStore.getState().staleBalances[address];
       const chainIdsWithStaleBalances: number[] = [];
       const staleBalanceTokenIds: string[] = [];
 
@@ -126,32 +127,41 @@ export async function watchAssetUpdates({
       const chainIdsToFetch = Array.from(new Set([...assetChainIds, ...chainIdsWithStaleBalances]));
       const forcedTokens = [...expectedAssetIds, ...staleBalanceTokenIds].map(tokenId => tokenId.split('_').join(':'));
 
-      const assetsResponse = await getPlatformClient().get<GetAssetsResponse>('/assets/GetAssetUpdates', {
-        params: {
-          currency,
-          chainIds: chainIdsToFetch.join(','),
-          address,
-          ...(forcedTokens.length ? { forcedTokens: forcedTokens.join(',') } : undefined),
-        },
-        timeout: time.seconds(20),
-      });
+      const assetsResponse = await getPlatformClient()
+        .get<GetAssetsResponse>('/assets/GetAssetUpdates', {
+          abortController,
+          params: {
+            currency,
+            chainIds: chainIdsToFetch.join(','),
+            address,
+            ...(forcedTokens.length ? { forcedTokens: forcedTokens.join(',') } : undefined),
+          },
+          timeout: time.seconds(20),
+        })
+        .catch(e => {
+          if (!abortController.signal.aborted) logWatchError(e);
+          return null;
+        });
+      if (abortController.signal.aborted) return;
 
-      const newAssets = assetsResponse.data.result ?? EMPTY_ASSETS;
-      completedHashes = activeWatches.flatMap(watch => {
-        let watchSawAnyChange = false;
+      if (assetsResponse) {
+        const newAssets = assetsResponse.data.result ?? EMPTY_ASSETS;
+        completedHashes = activeWatches.flatMap(watch => {
+          let watchSawAnyChange = false;
 
-        const didComplete = Object.entries(watch.baselineQuantitiesByAssetId).every(([assetId, baselineQuantity]) => {
-          const didChange = readFetchedRawQuantity(assetId, newAssets) !== baselineQuantity;
-          if (didChange) watchSawAnyChange = true;
-          return didChange;
+          const didComplete = Object.entries(watch.baselineQuantitiesByAssetId).every(([assetId, baselineQuantity]) => {
+            const didChange = readFetchedRawQuantity(assetId, newAssets) !== baselineQuantity;
+            if (didChange) watchSawAnyChange = true;
+            return didChange;
+          });
+
+          if (watchSawAnyChange) someExpectedChangesSeen = true;
+          return didComplete ? [watch.transaction.hash] : [];
         });
 
-        if (watchSawAnyChange) someExpectedChangesSeen = true;
-        return didComplete ? [watch.transaction.hash] : [];
-      });
-
-      if (someExpectedChangesSeen) {
-        updateUserAssets({ address, newAssets, chainIds: assetChainIds });
+        if (someExpectedChangesSeen) {
+          updateUserAssets({ address, newAssets, chainIds: assetChainIds });
+        }
       }
     }
 
@@ -176,13 +186,17 @@ export async function watchAssetUpdates({
       }
     }
 
-    await Promise.all([
-      ...(timedOutHashes.length ? [useUserAssetsStore.getState(address).fetch(undefined, { force: true })] : []),
-      refetchOtherAssets({ address }),
-    ]);
+    refetchOtherAssets({ address }).catch(logWatchError);
+
+    // The next poll waits for this refresh, which would otherwise overwrite newer balances.
+    if (timedOutHashes.length) await useUserAssetsStore.getState(address).fetch(undefined, { force: true });
   } catch (e) {
-    logger.error(new RainbowError('[watchAssetUpdates]: Polling GetAssetUpdates failed', e));
+    logWatchError(e);
   }
+}
+
+function logWatchError(error: unknown) {
+  logger.error(new RainbowError('[watchAssetUpdates]: Polling GetAssetUpdates failed', error));
 }
 
 async function refetchOtherAssets({ address }: { address: Address }) {
