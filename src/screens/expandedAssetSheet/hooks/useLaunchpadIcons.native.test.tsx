@@ -15,7 +15,7 @@ const useConfigStore = await vi.hoisted(async () => {
 
 vi.mock('@/features/config/stores/remoteConfig', () => ({
   getRemoteConfig: useConfigStore.getState,
-  useRemoteConfig: () => useConfigStore(),
+  useRemoteConfig: (key: 'image_cdn_enabled') => ({ [key]: useConfigStore(state => state[key]) }),
 }));
 vi.mock('react-native-dotenv', () => ({ IMGIX_DOMAIN: 'rainbow.imgix.net', IMGIX_TOKEN: 'test-secure-url-token' }));
 vi.mock('react-native-quick-md5', () => ({ stringMd5: () => 'signature' }));
@@ -23,6 +23,7 @@ vi.mock('@/logger', () => ({ logger: { error: vi.fn() }, RainbowError: Error }))
 
 const renderer = await vi.importActual<ReactNativeType>('react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev');
 
+const BLOCKED_URL = 'https://crypto-exchange-logos-production.s3.us-west-2.amazonaws.com/launchpad/montra.png';
 const LOOKALIKE_URL = 'https://crypto-exchange-logos-production.s3.us-west-2.amazonaws.com.example.com/launchpad/pons.jpg';
 
 const launchpad: Launchpad = {
@@ -30,7 +31,7 @@ const launchpad: Launchpad = {
   platform: 'Pons',
   platformIconURL: LOOKALIKE_URL,
   protocol: 'Montra',
-  protocolIconURL: 'https://crypto-exchange-logos-production.s3.us-west-2.amazonaws.com/launchpad/montra.png',
+  protocolIconURL: BLOCKED_URL,
   socialInterface: '',
   socialInterfaceIconURL: '',
 };
@@ -55,6 +56,6 @@ it('moves a mounted blocked-host icon to the new image host when the flag change
   act(() => useConfigStore.setState({ image_cdn_enabled: true }));
   expect(icons).toEqual({ protocolIconUrl: expect.stringMatching(/^https:\/\/img\.p\.rainbow\.me\//), platformIconUrl: LOOKALIKE_URL });
 
-  render({ ...launchpad, protocolIconURL: '' });
-  expect(icons).toEqual({ protocolIconUrl: undefined, platformIconUrl: LOOKALIKE_URL });
+  render({ ...launchpad, protocolIconURL: '', platformIconURL: BLOCKED_URL });
+  expect(icons).toEqual({ protocolIconUrl: undefined, platformIconUrl: expect.stringMatching(/^https:\/\/img\.p\.rainbow\.me\//) });
 });
