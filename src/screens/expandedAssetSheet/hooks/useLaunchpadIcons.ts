@@ -1,8 +1,6 @@
 import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
+import { type Launchpad } from '@/graphql/__generated__/metadata';
 import { getSizedImageUrl } from '@/handlers/imgix';
-import { type TokenMetadata } from '@/hooks/useAdditionalAssetData';
-
-type Launchpad = NonNullable<TokenMetadata['launchpad']>['launchpad'];
 
 const LAUNCHPAD_ICON_SIZE = 16;
 
