@@ -11,6 +11,7 @@ import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { AssetInfoItem } from '@/screens/expandedAssetSheet/components/sections/marketSection/AssetInfoList';
 import { SheetSeparator } from '@/screens/expandedAssetSheet/components/shared/Separator';
+import { useLaunchpadIcons } from '@/screens/expandedAssetSheet/hooks/useLaunchpadIcons';
 import {
   type AssetClassification,
   type InfoTextPart,
@@ -53,7 +54,7 @@ function renderValueIcon(icon: TokenDetailsRowIcon | undefined) {
 
 type LaunchpadRow = { key: string; title: string; value: string; icon: string; valueIcon: ReactNode };
 
-function launchpadIcon(url: string | null | undefined) {
+function launchpadIcon(url: string | undefined) {
   return url ? <ValueLogo url={url} /> : undefined;
 }
 
@@ -61,6 +62,7 @@ const TokenDetailsContent = memo(function TokenDetailsContent({ classification }
   const { accentColors, assetMetadata, basicAsset } = useExpandedAssetSheetContext();
   const { rows, infoText } = classification;
   const launchpad = assetMetadata?.launchpad?.launchpad;
+  const { protocolIconUrl, platformIconUrl } = useLaunchpadIcons(launchpad);
   const launchpadRows = (
     [
       launchpad?.name
@@ -69,7 +71,7 @@ const TokenDetailsContent = memo(function TokenDetailsContent({ classification }
             title: i18n.t(i18n.l.expanded_state.sections.about.protocol),
             value: launchpad.name,
             icon: '􀐞',
-            valueIcon: launchpadIcon(launchpad.protocolIconURL),
+            valueIcon: launchpadIcon(protocolIconUrl),
           }
         : undefined,
       launchpad?.platform
@@ -78,7 +80,7 @@ const TokenDetailsContent = memo(function TokenDetailsContent({ classification }
             title: i18n.t(i18n.l.expanded_state.sections.about.created_via),
             value: launchpad.platform,
             icon: '􁝸',
-            valueIcon: launchpadIcon(launchpad.platformIconURL),
+            valueIcon: launchpadIcon(platformIconUrl),
           }
         : undefined,
     ] satisfies (LaunchpadRow | undefined)[]
