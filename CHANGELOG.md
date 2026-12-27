@@ -21,6 +21,18 @@ and this project adheres to [Semantic Versioning](http://semver.org/)
 
 ### Testing
 
+## [2.0.52](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.52)
+
+### Changed
+
+- Bump iOS and Android to v2.0.52 (https://github.com/rainbow-me/rainbow/pull/8019)
+- Match the MWP SDK in dapp request tests and cover Permit2 typed data (https://github.com/rainbow-me/rainbow/pull/8022)
+
+### Fixed
+
+- Validate dapp request params before the signing sheet opens (https://github.com/rainbow-me/rainbow/pull/8016)
+- Update `eth-sig-util` and check typed data field formats (https://github.com/rainbow-me/rainbow/pull/8024)
+
 ## [2.0.51](https://github.com/rainbow-me/rainbow/releases/tag/v2.0.51)
 
 ### Added
