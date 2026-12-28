@@ -28,24 +28,18 @@ vi.mock('@/logger', () => ({
 }));
 
 let apnsToken: string | null;
-let apnsError: Error | null;
 
 describe('saveFCMToken', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     legacy.clear();
-    legacy.set(['rainbowFcmToken'], { data: CACHED_FCM_TOKEN });
 
     apnsToken = null;
-    apnsError = null;
     setPermission('granted');
-    sdk.getAPNSToken.mockImplementation(async () => {
-      if (apnsError) throw apnsError;
-      return apnsToken;
-    });
+    sdk.getAPNSToken.mockImplementation(async () => apnsToken);
     sdk.getToken.mockImplementation(async () => {
-      if (Platform.OS === 'ios' && !apnsToken) throw apnsError ?? MISSING_APNS_ERROR;
+      if (Platform.OS === 'ios' && !apnsToken) throw MISSING_APNS_ERROR;
       return NEW_FCM_TOKEN;
     });
   });
@@ -70,10 +64,9 @@ describe('saveFCMToken', () => {
   });
 
   it('waits for device registration', async () => {
-    apnsError = UNREGISTERED_ERROR;
+    sdk.getAPNSToken.mockRejectedValueOnce(UNREGISTERED_ERROR);
     const result = saveFCMToken({ waitForAPNs: true });
     await vi.advanceTimersByTimeAsync(100);
-    apnsError = null;
     apnsToken = 'apns-token';
     await vi.advanceTimersByTimeAsync(150);
 
@@ -81,6 +74,7 @@ describe('saveFCMToken', () => {
   });
 
   it('reports the SDK failure once and keeps the cached token when the APNs token never arrives', async () => {
+    legacy.set(['rainbowFcmToken'], { data: CACHED_FCM_TOKEN });
     const onSettled = vi.fn();
     const result = saveFCMToken({ waitForAPNs: true }).finally(onSettled);
 
@@ -121,7 +115,7 @@ describe('saveFCMToken', () => {
   it('does not fetch when permission is revoked during the wait', async () => {
     const result = saveFCMToken({ waitForAPNs: true });
     await vi.advanceTimersByTimeAsync(100);
-    setPermission('denied');
+    setPermission('blocked');
     apnsToken = 'apns-token';
     await vi.advanceTimersByTimeAsync(150);
 
@@ -130,15 +124,19 @@ describe('saveFCMToken', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it('reports an unexpected APNs error without waiting', async () => {
-    apnsError = new Error('unexpected');
+  it('reports an unexpected APNs error without waiting and recovers on the next call', async () => {
+    const unexpectedError = new Error('unexpected');
+    sdk.getAPNSToken.mockRejectedValueOnce(unexpectedError);
 
     const result = saveFCMToken({ waitForAPNs: true });
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('[notifications]: saveFCMToken failed', { error: apnsError });
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('[notifications]: saveFCMToken failed', { error: unexpectedError });
     await expect(result).resolves.toBeNull();
     expect(sdk.getToken).not.toHaveBeenCalled();
+
+    apnsToken = 'apns-token';
+    await expect(saveFCMToken({ waitForAPNs: true })).resolves.toBe(NEW_FCM_TOKEN);
   });
 
   it.each([
