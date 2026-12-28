@@ -14,7 +14,7 @@ The reviewed snapshot is `d0118d9c2b96f44b14662f3d416fad67b55211fc`, based on de
 | ---------------------------------------- | -------------------------------------------------------- | ---------------------------------- | ---------------------------------- | ------------------------------------------------------------ |
 | 1. Wallet enablement                     | [#7959](https://github.com/rainbow-me/rainbow/pull/7959) | `jin/solana-review-1-wallet`       | `develop`                          | [01-wallet](01-wallet.md), 20–30 min                         |
 | 2. Balances, metadata and network badges | [#7960](https://github.com/rainbow-me/rainbow/pull/7960) | `jin/solana-review-2-balances`     | `develop`                          | [02-balances](02-balances.md), 15–20 min                     |
-| 3. Shared swap presentation              | [#7984](https://github.com/rainbow-me/rainbow/pull/7984) | `jin/solana-review-4-presentation` | `jin/solana-review-2-balances`     | [04-presentation](04-presentation.md), 20–30 min             |
+| 3. Shared swap presentation              | [#7984](https://github.com/rainbow-me/rainbow/pull/7984) | `jin/solana-review-4-presentation` | `jin/solana-review-2-balances`     | [Shared boundaries](shared-production-boundaries.md), 20–30 min             |
 | 4. Shared swap controller                | [#7985](https://github.com/rainbow-me/rainbow/pull/7985) | `jin/shared-swap-controller`       | `jin/solana-review-4-presentation` | [Controller boundaries](controller-boundaries.md), 15–20 min |
 | 5. SDK execution                         | [#7961](https://github.com/rainbow-me/rainbow/pull/7961) | `jin/solana-review-3-execution`    | `jin/shared-swap-controller`       | [03-execution](03-execution.md), 25–35 min                   |
 | 6. Solana swap flow                      | [#7963](https://github.com/rainbow-me/rainbow/pull/7963) | `jin/solana-review-5-swap-flow`    | `jin/solana-review-3-execution`    | [05-swap-flow](05-swap-flow.md), 20–30 min                   |
@@ -163,11 +163,11 @@ Start at [mvpTrades.ts](https://github.com/rainbow-me/rainbow/blob/jin/solana-re
 
 **Checkpoint:** Does uncertain submission retain its execution ID instead of allowing a blind retry?
 
-**Next:** [Shared swap presentation](04-presentation.md), which uses the contracts just reviewed.
+**Next:** [Shared swap presentation](shared-production-boundaries.md), which uses the contracts just reviewed.
 
 ### Phase 4 — Shared swap presentation (20–30 minutes)
 
-Start at [CoinRow.tsx](https://github.com/rainbow-me/rainbow/blob/44b07de05e37a88e189d80d4fe107f30bd7e15f0/src/__swaps__/screens/Swap/components/CoinRow.tsx), then follow the [layer guide](04-presentation.md). The previous layers establish the contracts consumed here.
+Start at [CoinRow.tsx](https://github.com/rainbow-me/rainbow/blob/44b07de05e37a88e189d80d4fe107f30bd7e15f0/src/__swaps__/screens/Swap/components/CoinRow.tsx), then follow the [boundaries guide](shared-production-boundaries.md). The previous layers establish the contracts consumed here.
 
 | Depth  | File / changed hunk                                                                                                                                                                                                          | Check                                                                                                             |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
