@@ -13,7 +13,8 @@ vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   },
 }));
 
-it('preserves transaction token identity, metadata and transferred quantity without deployment metadata', () => {
+it('preserves transaction token identity, metadata and transferred quantity and deployments', () => {
+  const mainnetUsdc = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
   const asset: Asset = {
     assetCode: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
     decimals: 6,
@@ -26,7 +27,10 @@ it('preserves transaction token identity, metadata and transferred quantity with
     type: 'stablecoin',
     interface: 'erc20',
     colors: { primary: '#2775CA', fallback: '', shadow: '' },
-    networks: [],
+    networks: [
+      { chainId: '1', tokenMapping: { address: mainnetUsdc, decimals: 6 } },
+      { chainId: '8453', tokenMapping: { address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', decimals: 6 } },
+    ],
     bridging: undefined,
     trash: false,
     probableSpam: false,
@@ -48,6 +52,10 @@ it('preserves transaction token identity, metadata and transferred quantity with
     colors: asset.colors,
     price: { value: 1 },
     balance: { amount: '2.5' },
+    networks: {
+      [ChainId.mainnet]: { address: mainnetUsdc, decimals: 6 },
+      [ChainId.base]: { address: asset.assetCode, decimals: 6 },
+    },
   });
 });
 

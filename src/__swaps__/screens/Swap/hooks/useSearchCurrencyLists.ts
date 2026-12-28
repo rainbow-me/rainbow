@@ -66,19 +66,7 @@ export function useSearchCurrencyLists() {
   }, [query]);
 
   const unfilteredFavorites = useMemo(() => {
-    const filtered = getFavoriteAssets(favorites, toChainId).map<SearchAsset>(favToken => {
-      const networks = favToken.networks;
-      return {
-        ...favToken,
-        chainId: toChainId,
-        highLiquidity: favToken?.highLiquidity ?? false,
-        isRainbowCurated: favToken.isRainbowCurated ?? false,
-        isVerified: favToken.isVerified ?? false,
-        mainnetAddress: getEvmAssetNetwork(networks, ChainId.mainnet)?.address || favToken.mainnetAddress,
-        networks: networks ?? {},
-        type: favToken.type || undefined,
-      };
-    });
+    const filtered: SearchAsset[] = getFavoriteAssets(favorites, toChainId);
     return filtered.length ? filtered : undefined;
   }, [favorites, toChainId]);
 
