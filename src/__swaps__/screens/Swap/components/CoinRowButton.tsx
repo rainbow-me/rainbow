@@ -48,6 +48,7 @@ export const CoinRowButton = ({
                 : opacity(fillTertiary, 0.04),
           borderColor: outline ? (isDarkMode ? SEPARATOR_COLOR : LIGHT_SEPARATOR_COLOR) : color ? opacity(color, 0.1) : separatorTertiary,
           borderWidth: THICK_BORDER_WIDTH,
+          opacity: disabled ? 0.4 : 1,
         }}
         width={{ custom: 28 }}
       >
