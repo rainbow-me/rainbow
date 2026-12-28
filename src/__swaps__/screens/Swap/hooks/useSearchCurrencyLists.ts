@@ -77,19 +77,7 @@ export function useSearchCurrencyLists() {
   const solanaEnabled = !!useSolanaBalancesAddress();
   const unfilteredFavorites = useMemo(() => {
     if (toChainId === SOLANA_CHAIN_ID && !solanaEnabled) return undefined;
-    const filtered = getFavoriteAssets(favorites, toChainId).map<SwapTokenListAsset>(favToken => {
-      const networks = favToken.networks;
-      return {
-        ...favToken,
-        chainId: toChainId,
-        highLiquidity: favToken?.highLiquidity ?? false,
-        isRainbowCurated: favToken.isRainbowCurated ?? false,
-        isVerified: favToken.isVerified ?? false,
-        mainnetAddress: getEvmAssetNetwork(networks, ChainId.mainnet)?.address || favToken.mainnetAddress,
-        networks: networks ?? {},
-        type: favToken.type || undefined,
-      };
-    });
+    const filtered: SwapTokenListAsset[] = getFavoriteAssets(favorites, toChainId);
     return filtered.length ? filtered : undefined;
   }, [favorites, toChainId, solanaEnabled]);
 

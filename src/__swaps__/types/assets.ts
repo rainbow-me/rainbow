@@ -94,29 +94,6 @@ export interface ZerionAssetPrice {
   changed_at?: number;
 }
 
-export type AssetApiResponse = {
-  asset_code: AddressOrEth;
-  bridging: {
-    bridgeable: boolean;
-    networks: { [id in ChainId]?: { bridgeable: boolean } };
-  };
-  decimals: number;
-  icon_url: string;
-  name: string;
-  chain_id: number;
-  price?: {
-    value: number;
-    changed_at: number;
-    relative_change_24h: number;
-  };
-  symbol: string;
-  colors?: { primary?: string; fallback?: string; shadow?: string };
-  network?: ChainName;
-  networks?: AssetNetworks;
-  type?: AssetType;
-  interface?: 'erc-721' | 'erc-1155';
-};
-
 export type AssetType = ProtocolType | 'nft';
 
 export interface ZerionAsset {
@@ -177,25 +154,6 @@ export type ProtocolType =
   | 'wrappedNative'
   | 'stablecoin'
   | 'rainbow';
-
-export type AssetMetadata = {
-  circulatingSupply: number;
-  colors?: { primary: string; fallback?: string; shadow?: string };
-  decimals: number;
-  description: string;
-  fullyDilutedValuation: number;
-  iconUrl: string;
-  marketCap: number;
-  name: string;
-  networks?: AssetNetworks;
-  price: {
-    value: number;
-    relativeChange24h: number;
-  };
-  symbol: string;
-  totalSupply: number;
-  volume1d: number;
-};
 
 export type SolanaAssetId = `${SolanaAddress}_${typeof SOLANA_CHAIN_ID}`;
 export type UniqueId = `${Address}_${ChainId}` | SolanaAssetId;
