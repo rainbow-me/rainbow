@@ -116,6 +116,8 @@ export interface SwapContextValue extends SwapPresentationContext {
       asset: ParsedSearchAsset | SelectedSwapAsset | null;
       didWalletChange?: boolean;
       insertUserAssetBalance?: boolean;
+      /** Leaves an open review showing while the new pair is quoted. */
+      keepReview?: boolean;
       percentageToSell?: number;
       type: SwapAssetType;
     },
@@ -261,14 +263,17 @@ export function useSwapController() {
     onRetry: () => refreshSdkQuote(),
   });
   const { invalidate: invalidateSdkPreparation, canExecute: canExecuteSdkSwap, submit: submitSdkSwap, quoteAdapter: sdkQuoteAdapter } = sdk;
-  const invalidateSdkQuote = useCallback(() => {
-    invalidateSdkPreparation();
-    if (isSdkRoute) {
-      runtimeQuote.value = null;
-      isQuoteStale.value = 1;
-      configProgress.value = NavigationSteps.INPUT_ELEMENT_FOCUSED;
-    }
-  }, [invalidateSdkPreparation, isSdkRoute, runtimeQuote, isQuoteStale, configProgress]);
+  const invalidateSdkQuote = useCallback(
+    ({ keepReview = false }: { keepReview?: boolean } = {}) => {
+      invalidateSdkPreparation();
+      if (isSdkRoute) {
+        runtimeQuote.value = null;
+        isQuoteStale.value = 1;
+        if (!keepReview) configProgress.value = NavigationSteps.INPUT_ELEMENT_FOCUSED;
+      }
+    },
+    [invalidateSdkPreparation, isSdkRoute, runtimeQuote, isQuoteStale, configProgress]
+  );
   const { getPrice: getSdkQuotePrice, isCurrent: isSdkQuoteCurrent, onError: onSdkQuoteError } = sdkQuoteAdapter;
   const { onError: onEvmQuoteError } = evmQuoteAdapter;
   const quoteAdapter: SwapQuoteAdapter<SelectedSwapAsset, Quote | CrosschainQuote | SdkSwapQuote> = {
@@ -495,8 +500,6 @@ export function useSwapController() {
     }),
     (current, previous) => {
       if (!usesSdk.value || isSwapping.value || !previous) return;
-      if (current.progress === NavigationSteps.SHOW_REVIEW && previous.progress !== NavigationSteps.SHOW_REVIEW)
-        quoteFetchingInterval.stop();
       if (
         current.searching !== previous.searching ||
         (previous.progress === NavigationSteps.SHOW_REVIEW && current.progress !== NavigationSteps.SHOW_REVIEW)
@@ -684,10 +687,10 @@ export function useSwapController() {
   const chainSetTimeoutId = useRef<NodeJS.Timeout | null>(null);
 
   const setAsset = useCallback<SwapContextValue['setAsset']>(
-    ({ asset, didWalletChange = false, insertUserAssetBalance = false, percentageToSell, type }, oppositeAsset) => {
+    ({ asset, didWalletChange = false, insertUserAssetBalance = false, keepReview = false, percentageToSell, type }, oppositeAsset) => {
       if (isSwapping.value) return;
       const extendedAsset = withSwapIconUrls(extendSelectedAsset(asset, insertUserAssetBalance || didWalletChange));
-      invalidateSdkQuote();
+      invalidateSdkQuote({ keepReview });
       const isSettingInputAsset = type === SwapAssetType.inputAsset;
       const isSettingBothAssets = oppositeAsset !== undefined;
       const extendedOppositeAsset = oppositeAsset === undefined ? undefined : withSwapIconUrls(extendSelectedAsset(oppositeAsset, true));
@@ -1048,7 +1051,6 @@ export function useSwapController() {
     isQuoteStale,
     selectedOutputChainId,
     isSwapping,
-    configProgress,
     setAsset,
   });
 
