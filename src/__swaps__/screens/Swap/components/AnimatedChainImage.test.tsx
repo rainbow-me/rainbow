@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({
 vi.mock('react', async original => ({
   ...(await original<typeof import('react')>()),
   useMemo: (fn: () => unknown) => fn(),
-  useState: (initial: unknown) => [initial, state.setChain],
+  useState: (initial: () => unknown) => [initial(), state.setChain],
 }));
 vi.mock('react-native', () => ({ View: 'View', Image: 'Image' }));
 vi.mock('react-native-reanimated', () => ({

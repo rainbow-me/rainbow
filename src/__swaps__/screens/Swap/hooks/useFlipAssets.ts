@@ -11,7 +11,6 @@ import { type SupportedChainId } from '@/features/network/types/supportedChainId
 import { useSwapsStore } from '@/state/swaps/swapsStore';
 
 import { type SwapContextValue } from '../providers/swap-provider';
-import { NavigationSteps } from './useSwapNavigation';
 
 export function useFlipAssets({
   SwapInputController,
@@ -20,7 +19,6 @@ export function useFlipAssets({
   isQuoteStale,
   selectedOutputChainId,
   isSwapping,
-  configProgress,
   setAsset,
 }: Pick<
   SwapContextValue,
@@ -30,7 +28,6 @@ export function useFlipAssets({
   | 'isQuoteStale'
   | 'selectedOutputChainId'
   | 'isSwapping'
-  | 'configProgress'
   | 'setAsset'
 >) {
   const chainSetTimeoutId = useRef<NodeJS.Timeout | null>(null);
@@ -55,7 +52,7 @@ export function useFlipAssets({
       const newInputChainId = outputAsset?.chainId ?? null;
       const shouldUpdateSelectedOutputChainId =
         newInputChainId !== null && useSwapsStore.getState().selectedOutputChainId !== newInputChainId;
-      setAsset({ asset: assetToSet, type: assetTypeToSet });
+      setAsset({ asset: assetToSet, keepReview: true, type: assetTypeToSet });
 
       const shouldUpdateAnimatedSelectedOutputChainId = outputChainId !== assetChainId;
 
@@ -87,7 +84,7 @@ export function useFlipAssets({
 
   const handleFlipAssets = useCallback(() => {
     'worklet';
-    if (isSwapping.value || configProgress.value === NavigationSteps.SHOW_REVIEW) return;
+    if (isSwapping.value) return;
     if (internalSelectedInputAsset.value || internalSelectedOutputAsset.value) {
       isQuoteStale.value = 1;
       const assetTypeToSet = internalSelectedInputAsset.value ? SwapAssetType.outputAsset : SwapAssetType.inputAsset;
@@ -103,7 +100,6 @@ export function useFlipAssets({
     }
   }, [
     isSwapping,
-    configProgress,
     SwapInputController.inputValues,
     flipWithTracking,
     internalSelectedInputAsset,
