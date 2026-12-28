@@ -1,4 +1,5 @@
 import { address } from '@solana/addresses';
+import { zeroAddress } from 'viem';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { type SupportedAssetAddress } from '@/__swaps__/types/assets';
@@ -90,7 +91,7 @@ it('omits output actions for input rows', () => {
 });
 it.each([
   { ...asset, isNativeAsset: true },
-  { ...asset, uniqueId: 'eth_8453', chainId: 8453 as const, isNativeAsset: true },
+  { ...asset, address: zeroAddress, uniqueId: `${zeroAddress}_8453`, chainId: 8453 as const, isNativeAsset: true },
   { ...solanaAsset, address: NATIVE_SOL_ADDRESS, uniqueId: `${NATIVE_SOL_ADDRESS}_${SOLANA_CHAIN_ID}`, isNativeAsset: true },
 ])('disables the token contract action for native asset $uniqueId', nativeAsset => {
   const [info] = actions({ asset: nativeAsset });
@@ -99,7 +100,13 @@ it.each([
 });
 it('passes the selected deployment to the caller without canonicalizing the swap asset', () => {
   const onPress = vi.fn();
-  const base = { ...asset, uniqueId: 'eth_8453', chainId: 8453 as const, mainnetAddress: 'eth' as const };
+  const base = {
+    ...asset,
+    address: zeroAddress,
+    uniqueId: `${zeroAddress}_8453`,
+    chainId: 8453 as const,
+    mainnetAddress: 'eth' as const,
+  };
   const row = CoinRow({ asset: base, onPress });
   const stopPropagation = vi.fn();
   row.props.children.props.children[0].props.children.props.onPress({ stopPropagation });
