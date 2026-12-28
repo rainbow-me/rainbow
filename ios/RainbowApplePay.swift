@@ -19,15 +19,13 @@ private final class RainbowPayButton: UIView {
   @objc var onPress: RCTBubblingEventBlock?
   @objc var enabled = false {
     didSet {
-      button.isEnabled = enabled
-      button.alpha = enabled ? 1 : 0.4
+      applyEnabledState()
     }
   }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
-    button.isEnabled = false
-    button.alpha = 0.4
+    applyEnabledState()
     button.addTarget(self, action: #selector(press), for: .touchUpInside)
     addSubview(button)
   }
@@ -38,6 +36,17 @@ private final class RainbowPayButton: UIView {
     super.layoutSubviews()
     button.frame = bounds
     button.cornerRadius = bounds.height / 2
+  }
+
+  private func applyEnabledState() {
+    button.isEnabled = enabled
+    button.alpha = enabled ? 1 : 0.4
+    // PKPaymentButton sets its own accessibilityTraits without syncing .notEnabled from isEnabled.
+    if enabled {
+      button.accessibilityTraits.remove(.notEnabled)
+    } else {
+      button.accessibilityTraits.insert(.notEnabled)
+    }
   }
 
   @objc private func press() { onPress?([:]) }
