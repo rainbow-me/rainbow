@@ -3,9 +3,11 @@ import { useMemo } from 'react';
 import { isHex, keccak256, stringToHex } from 'viem';
 
 import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
+import { normalizeAssetId } from '@/entities/assetId';
 import type { ParsedAddressAsset } from '@/entities/tokens';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { getAssetColorData } from '@/resources/assets/assetColorData';
+import { getAssetHolding } from '@/resources/assets/assetHolding';
+import { getExternalAssetFromCache } from '@/resources/assets/externalAssetsQuery';
 import { useTheme } from '@/theme/ThemeContext';
 import { getAddressAndChainIdFromUniqueId } from '@/utils/getAddressAndChainIdFromUniqueId';
 import isETH from '@/utils/isETH';
@@ -27,7 +29,7 @@ export default function useColorForAsset(
 ) {
   const { isDarkMode: isDarkModeTheme, colors } = useTheme();
   const identity = asset && getAddressAndChainIdFromUniqueId(asset.uniqueId);
-  const accountAsset = getAssetColorData(asset?.uniqueId);
+  const accountAsset = asset ? (getAssetHolding(asset.uniqueId) ?? getExternalAssetFromCache(normalizeAssetId(asset.uniqueId))) : undefined;
   const mainnetAddress = asset?.mainnetAddress || asset?.mainnet_address;
   const resolvedAddress = mainnetAddress || identity?.address;
   const preserveAddressCase = !mainnetAddress && identity?.chainId === SOLANA_CHAIN_ID;

@@ -94,12 +94,7 @@ export function CoinRow<Asset extends RainbowToken>({
             <Box paddingLeft="12px" paddingRight="20px">
               <Inline space="10px">
                 {address ? (
-                  <InfoButton
-                    address={address}
-                    chainId={chainId}
-                    isSupportedChain={isSupportedChain}
-                    isVerified={asset.isNativeAsset || isVerified}
-                  />
+                  <InfoButton address={address} chainId={chainId} isSupportedChain={isSupportedChain} isVerified={isVerified} />
                 ) : (
                   // Native assets without a token address have no contract action.
                   <CoinRowButton icon="􀅳" outline size="icon 14px" disabled />
