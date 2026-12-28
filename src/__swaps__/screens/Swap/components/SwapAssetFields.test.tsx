@@ -116,7 +116,7 @@ it.each(['ETH', 'SOL'])('shares amount, selection and balance interactions for %
   expect(viewState.focusedInput.value).toBe('inputNativeValue');
 });
 
-it('keeps exact-output restrictions and review locking in shared fields', () => {
+it('keeps exact-output restrictions and submission locking in shared fields', () => {
   const viewState = state('SOL');
   context.value = viewState;
   (viewState.outputQuotesAreDisabled as { value: boolean }).value = true;
