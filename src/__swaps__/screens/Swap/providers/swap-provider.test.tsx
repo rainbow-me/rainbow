@@ -778,6 +778,192 @@ it('submits once and locks shared navigation and flip while signing', async () =
   finish();
   await advance(0);
 });
+it('requotes SDK Max during review without submitting the old quote', async () => {
+  mount();
+  await advance();
+  const old = current.sdk.trade!.prepared.executionId;
+  current.SwapNavigation.handleSwapAction();
+  render();
+  expect(current.configProgress.value).toBe(4);
+  expect(current.inputActionsDisabled.value).toBe(false);
+
+  let finish!: (trade: ReturnType<typeof quote>) => void;
+  mocks.prepare.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  const expectOldQuoteBlocked = async () => {
+    expect(current.confirmButtonProps.value).toMatchObject({ disabled: true, type: 'hold' });
+    current.SwapNavigation.handleSwapAction();
+    await advance(0);
+    expect(mocks.execute).not.toHaveBeenCalled();
+  };
+  current.SwapInputController.setValueToMaxSwappableAmount();
+  render();
+  await expectOldQuoteBlocked();
+  await advance();
+  expect(mocks.prepare).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '10');
+  await expectOldQuoteBlocked();
+
+  const next = quote(undefined, undefined, '10');
+  next.prepared.executionId = 'max-quote';
+  next.prepared.review.output.amount = 30000000n;
+  finish(next);
+  await advance(0);
+  expect(current.configProgress.value).toBe(4);
+  expect(current.sdk.trade).toBe(next);
+  expect(Number(current.SwapInputController.inputValues.value.outputAmount)).toBe(0.03);
+  expect(current.confirmButtonProps.value.disabled).toBe(false);
+
+  await current.sdk.submit(old);
+  expect(mocks.execute).not.toHaveBeenCalled();
+  current.SwapNavigation.handleSwapAction();
+  await advance(0);
+  expect(mocks.execute).toHaveBeenCalledExactlyOnceWith(next);
+});
+it('refreshes an SDK quote during review and stops refreshing once submission starts', async () => {
+  mount();
+  await advance();
+  const old = current.sdk.trade!;
+  current.SwapNavigation.handleSwapAction();
+  render();
+
+  let finish!: (trade: ReturnType<typeof quote>) => void;
+  mocks.prepare.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  await advance(12000);
+  expect(mocks.prepare).toHaveBeenCalledTimes(2);
+  expect(current.configProgress.value).toBe(4);
+  expect(current.sdk.trade).toBe(old);
+  expect(current.confirmButtonProps.value).toMatchObject({ disabled: true, type: 'hold' });
+  current.SwapNavigation.handleSwapAction();
+  await advance(0);
+  expect(mocks.execute).not.toHaveBeenCalled();
+
+  const next = quote();
+  next.prepared.executionId = 'refreshed';
+  next.prepared.review.output.amount = 30000000n;
+  finish(next);
+  await advance(0);
+  expect(current.configProgress.value).toBe(4);
+  expect(current.sdk.trade).toBe(next);
+  expect(Number(current.SwapInputController.inputValues.value.outputAmount)).toBe(0.03);
+  expect(current.confirmButtonProps.value.disabled).toBe(false);
+  await current.sdk.submit(old.prepared.executionId);
+  expect(mocks.execute).not.toHaveBeenCalled();
+
+  let finishSwap!: () => void;
+  mocks.execute.mockImplementation(
+    () =>
+      new Promise<void>(resolve => {
+        finishSwap = resolve;
+      })
+  );
+  current.SwapNavigation.handleSwapAction();
+  await advance(0);
+  expect(mocks.execute).toHaveBeenCalledExactlyOnceWith(next);
+  current.SwapInputController.quoteFetchingInterval.start();
+  await advance(13000);
+  expect(mocks.prepare).toHaveBeenCalledTimes(2);
+  expect(current.sdk.trade).toBe(next);
+  finishSwap();
+  await advance(0);
+});
+it('keeps review open but unconfirmable when an SDK refresh fails, then recovers', async () => {
+  mount();
+  await advance();
+  current.SwapNavigation.handleSwapAction();
+  render();
+  mocks.prepare.mockRejectedValueOnce(new Error('RPC unavailable'));
+  await advance(12000);
+  expect(current.configProgress.value).toBe(4);
+  expect(current.sdk.trade).toBeNull();
+  expect(current.confirmButtonProps.value.disabled).toBe(true);
+  current.SwapNavigation.handleSwapAction();
+  await advance(0);
+  expect(mocks.execute).not.toHaveBeenCalled();
+  await advance(12000);
+  expect(current.configProgress.value).toBe(4);
+  expect(current.sdk.trade).not.toBeNull();
+  expect(current.confirmButtonProps.value.disabled).toBe(false);
+});
+it('flips an SDK pair during review and requires a new quote', async () => {
+  mocks.holdings[TEST_SWAP_ASSETS['base-eth'].uniqueId].nativePrice = 2000;
+  mocks.holdings[TEST_SWAP_ASSETS.sol.uniqueId].nativePrice = 100;
+  mount();
+  await advance();
+  changeAmount('0.002');
+  await advance();
+  const old = current.sdk.trade!.prepared.executionId;
+  current.SwapNavigation.handleSwapAction();
+  render();
+  let finish!: (trade: ReturnType<typeof quote>) => void;
+  mocks.prepare.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  current.handleFlipAssets();
+  render();
+  await advance();
+  expect(current.internalSelectedInputAsset.value?.uniqueId).toBe(TEST_SWAP_ASSETS.sol.uniqueId);
+  expect(mocks.prepare).toHaveBeenLastCalledWith(
+    expect.objectContaining(TEST_SWAP_ASSETS.sol),
+    expect.objectContaining(TEST_SWAP_ASSETS['base-eth']),
+    '0.040000000'
+  );
+  expect(current.configProgress.value).toBe(4);
+  expect(current.sdk.trade).toBeNull();
+  expect(current.confirmButtonProps.value).toMatchObject({ disabled: true, type: 'hold' });
+  current.SwapNavigation.handleSwapAction();
+  await current.sdk.submit(old);
+  await advance(0);
+  expect(mocks.execute).not.toHaveBeenCalled();
+
+  const next = quote(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS['base-eth'], '0.04');
+  next.prepared.executionId = 'flipped';
+  finish(next);
+  await advance(0);
+  expect(current.sdk.trade).toBe(next);
+  expect(current.confirmButtonProps.value.disabled).toBe(false);
+  current.SwapNavigation.handleSwapAction();
+  await advance(0);
+  expect(mocks.execute).toHaveBeenCalledExactlyOnceWith(next);
+});
+it('keeps EVM review open and requotes after a flip', async () => {
+  selection.outputAsset = TEST_SWAP_ASSETS['base-usdc'];
+  mount();
+  await advance();
+  current.hasEnoughFundsForGas.value = true;
+  current.SwapNavigation.handleSwapAction();
+  render();
+  const quotes = mocks.evmQuote.mock.calls.length;
+  current.handleFlipAssets();
+  render();
+  expect(current.confirmButtonProps.value.disabled).toBe(true);
+  await advance();
+  expect(current.internalSelectedInputAsset.value?.uniqueId).toBe(TEST_SWAP_ASSETS['base-usdc'].uniqueId);
+  expect(current.configProgress.value).toBe(4);
+  expect(mocks.evmQuote.mock.calls.length).toBeGreaterThan(quotes);
+});
+it.each(['wallet', 'Solana address'] as const)('closes SDK review when the %s changes', async change => {
+  mount();
+  await advance();
+  current.SwapNavigation.handleSwapAction();
+  render();
+  if (change === 'wallet') mocks.walletId = 'wallet-b';
+  else mocks.address = null;
+  render();
+  expect(current.configProgress.value).toBe(0);
+  expect(current.sdk.trade).toBeNull();
+});
 it('keeps SDK review locked when its quote expires during submission', async () => {
   const expiring = quote();
   expiring.prepared.review.expiresAt = BigInt(Math.floor(Date.now() / 1000)) + 2n;

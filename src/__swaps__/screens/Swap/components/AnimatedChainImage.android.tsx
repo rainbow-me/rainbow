@@ -23,7 +23,7 @@ export function AnimatedChainImage({
 }) {
   const { internalSelectedInputAsset, internalSelectedOutputAsset } = useSwapContext();
   const asset = assetType === 'input' ? internalSelectedInputAsset : internalSelectedOutputAsset;
-  const [chainIdState, setChainIdState] = useState(asset.value?.chainId);
+  const [chainIdState, setChainIdState] = useState(() => asset.value?.chainId);
   useAnimatedReaction(
     () => asset.value?.chainId,
     (chainId, previous) => {
