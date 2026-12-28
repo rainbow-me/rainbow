@@ -5,8 +5,6 @@ import { rankings } from 'match-sorter';
 
 import { useDiscoverSearchStore } from '@/__swaps__/screens/Swap/resources/search/searchV2';
 import { type SearchAsset, type TokenSearchAssetKey, type TokenSearchThreshold } from '@/__swaps__/types/search';
-import { getUniqueId } from '@/entities/assetId';
-import { getEvmAssetNetwork } from '@/entities/assetNetworks';
 import { useDiscoverSearchQueryStore } from '@/features/discover/stores/discoverSearchQueryStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { addHexPrefix } from '@/handlers/web3';
@@ -32,20 +30,7 @@ export const useSearchCurrencyList = () => {
   const searching = useMemo(() => searchQuery !== '', [searchQuery]);
 
   const { favoritesMetadata: favoriteMap } = useFavorites();
-  const unfilteredFavorites = useMemo(() => {
-    return getFavoriteAssets(favoriteMap, ChainId.mainnet).map<SearchAsset>(favToken => {
-      const networks = favToken.networks;
-      return {
-        ...favToken,
-        highLiquidity: favToken.highLiquidity ?? false,
-        isRainbowCurated: favToken.isRainbowCurated ?? false,
-        isVerified: favToken.isVerified ?? false,
-        networks: networks ?? {},
-        mainnetAddress: getEvmAssetNetwork(networks, ChainId.mainnet)?.address || favToken.mainnetAddress,
-        uniqueId: getUniqueId(favToken.address, ChainId.mainnet),
-      };
-    });
-  }, [favoriteMap]);
+  const unfilteredFavorites = useMemo<SearchAsset[]>(() => getFavoriteAssets(favoriteMap, ChainId.mainnet), [favoriteMap]);
 
   const memoizedData = useMemo(() => {
     const queryIsAddress = isAddress(searchQuery);

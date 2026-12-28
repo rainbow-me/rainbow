@@ -1,5 +1,6 @@
 import { address } from '@solana/addresses';
 import { type BaseStoreOptions, type createBaseStore, type StateCreator } from '@storesjs/stores';
+import { zeroAddress } from 'viem';
 import { beforeEach, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { type AddressOrEth } from '@/__swaps__/types/assets';
@@ -9,7 +10,7 @@ import { type SolanaAddress } from '@/features/solana/core/address';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { DAI_ADDRESS, ETH_ADDRESS, SOCKS_ADDRESS, USDC_ADDRESS, WBTC_ADDRESS, WETH_ADDRESS } from '@/references/constants';
 
-import { determineFavoriteAddressAndChain, getFavoriteAssets, getFavorites, toggleFavorite } from './favorites';
+import { determineFavoriteAddressAndChain, getFavoriteAssets, getFavorites, getSavedFavoriteId, toggleFavorite } from './favorites';
 
 type State = { favorites: Record<string, RainbowToken> | undefined };
 const mocks = vi.hoisted(() => ({
@@ -46,7 +47,11 @@ vi.mock('./assets/externalAssetsQuery', () => ({ externalTokenQueryKey: () => ['
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
     getState: () => ({
-      getChainsNativeAsset: () => ({ 1: { address: 'eth' }, 56: { address: 'bnb' }, 8453: { address: 'eth' } }),
+      getChainsNativeAsset: () => ({
+        1: { address: 'eth' },
+        56: { address: 'bnb' },
+        8453: { address: '0x0000000000000000000000000000000000000000' },
+      }),
       getChainsName: () => ({ 1: 'mainnet', 8453: 'base', [SOLANA_CHAIN_ID]: 'solana' }),
       getChainsIdByName: () => ({ mainnet: 1, base: 8453 }),
     }),
@@ -208,7 +213,7 @@ it('round-trips mixed favorites through the existing persistence and retains leg
 });
 
 it('preserves canonical EVM favorites and chain-local tokens without a mainnet mapping', () => {
-  expect(determineFavoriteAddressAndChain({ address: 'eth', mainnetAddress: 'eth', chainId: 8453 })).toEqual({
+  expect(determineFavoriteAddressAndChain({ address: zeroAddress, mainnetAddress: 'eth', chainId: 8453 })).toEqual({
     addressToFetch: 'eth',
     chainToFetchOn: 1,
   });
@@ -256,7 +261,6 @@ it('uses backend deployment mappings under the shared EVM identity across refres
   expect(Object.keys(records)).toEqual([evmKey]);
   expect(getFavoriteAssets(records, 8453)).toMatchObject([{ address: '0x1234', chainId: 8453, decimals: 18, uniqueId: '0x1234_8453' }]);
   expect(getFavoriteAssets(records, 1)).toMatchObject([{ address: evm.address, chainId: 1, decimals: 6 }]);
-  expect(getFavoriteAssets(records)).toHaveLength(2);
 });
 it('does not resurrect an EVM favorite removed during metadata refresh', async () => {
   mocks.store.setState({ favorites: { [evmKey]: evm } });
@@ -291,23 +295,24 @@ it('shares favorite and unfavorite status across Base ETH and Ethereum ETH', asy
     symbol: 'ETH',
     decimals: 18,
     isNativeAsset: true,
-    networks: { 1: { address: 'eth', decimals: 18 }, 8453: { address: 'eth', decimals: 18 } },
+    networks: { 1: { address: 'eth', decimals: 18 }, 8453: { address: zeroAddress, decimals: 18 } },
   };
+  const baseEth: RainbowToken = { ...eth, address: zeroAddress, chainId: 8453, uniqueId: `${zeroAddress}_8453`, mainnetAddress: 'eth' };
   mocks.fetch.mockResolvedValue(eth);
-  await toggleFavorite({ ...eth, chainId: 8453, mainnetAddress: 'eth' });
+  await toggleFavorite(baseEth);
   const records = mocks.store.getState().favorites ?? {};
   expect(Object.keys(records)).toEqual(['eth_1']);
-  expect(getFavoriteAssets(records).map(token => token.uniqueId)).toEqual(['eth_1', 'eth_8453']);
-  expect(getFavoriteAssets(records, 8453)[0]).toMatchObject({ address: 'eth', chainId: 8453, isNativeAsset: true });
+  expect(getFavoriteAssets(records, 1)).toMatchObject([{ address: 'eth', uniqueId: 'eth_1', isNativeAsset: true }]);
+  expect(getFavoriteAssets(records, 8453)).toMatchObject([{ address: zeroAddress, uniqueId: baseEth.uniqueId, isNativeAsset: true }]);
   expect(getFavoriteAssets(records, SOLANA_CHAIN_ID)).toEqual([]);
 
-  await toggleFavorite({ ...eth, chainId: 8453, mainnetAddress: 'eth' });
+  await toggleFavorite(baseEth);
   expect(mocks.store.getState().favorites).toEqual({});
-  expect(getFavoriteAssets(mocks.store.getState().favorites ?? {})).toEqual([]);
 });
 
 it('only expands network mappings present on a shared RainbowToken', () => {
-  expect(getFavoriteAssets({ [evmKey]: { ...evm, networks: undefined } })).toEqual([]);
+  expect(getFavoriteAssets({ [evmKey]: { ...evm, networks: undefined } }, 1)).toEqual([]);
+  expect(getFavoriteAssets({ [evmKey]: evm }, 8453)).toEqual([]);
 });
 
 it('refreshes EVM metadata by chain ID when the token has no legacy network name', async () => {
@@ -322,11 +327,11 @@ it('projects and removes a legacy canonical favorite without migrating its saved
     address: 'eth',
     uniqueId: 'eth_1',
     mainnet_address: 'eth',
-    networks: { 1: { address: 'eth', decimals: 18 }, 8453: { address: 'eth', decimals: 18 } },
+    networks: { 1: { address: 'eth', decimals: 18 }, 8453: { address: zeroAddress, decimals: 18 } },
   };
   mocks.store.setState({ favorites: { eth_1: legacy } });
   const [base] = getFavoriteAssets(mocks.store.getState().favorites ?? {}, 8453);
-  expect(base).toMatchObject({ address: 'eth', chainId: 8453, uniqueId: 'eth_8453', mainnetAddress: 'eth' });
+  expect(base).toMatchObject({ address: zeroAddress, chainId: 8453, uniqueId: `${zeroAddress}_8453`, mainnetAddress: 'eth' });
   await toggleFavorite(base);
   expect(mocks.store.getState().favorites).toEqual({});
   expect(mocks.fetch).not.toHaveBeenCalled();
@@ -356,20 +361,19 @@ it('recomputes native identity for each favorite deployment without changing the
     networks: {
       1: { address: ETH_ADDRESS, decimals: 18 },
       56: { address: bscEth, decimals: 18 },
-      8453: { address: ETH_ADDRESS, decimals: 18 },
+      8453: { address: zeroAddress, decimals: 18 },
     },
   };
   const original = structuredClone(eth);
-  expect(getFavoriteAssets({ [eth.uniqueId]: eth })).toMatchObject([
-    { address: ETH_ADDRESS, chainId: 1, isNativeAsset: true },
-    { address: bscEth, chainId: 56, isNativeAsset: false },
-    { address: ETH_ADDRESS, chainId: 8453, isNativeAsset: true },
-  ]);
+  const favorites = { [eth.uniqueId]: eth };
+  expect(getFavoriteAssets(favorites, 1)).toMatchObject([{ address: ETH_ADDRESS, chainId: 1, isNativeAsset: true }]);
+  expect(getFavoriteAssets(favorites, 56)).toMatchObject([{ address: bscEth, chainId: 56, isNativeAsset: false }]);
+  expect(getFavoriteAssets(favorites, 8453)).toMatchObject([{ address: zeroAddress, chainId: 8453, isNativeAsset: true }]);
   expect(eth).toEqual(original);
 
   const tokenizedEth: RainbowToken = { ...eth, address: bscEth, chainId: 56, uniqueId: `${bscEth}_56`, isNativeAsset: false };
   expect(getFavoriteAssets({ [tokenizedEth.uniqueId]: tokenizedEth }, 8453)).toMatchObject([
-    { address: ETH_ADDRESS, chainId: 8453, isNativeAsset: true },
+    { address: zeroAddress, chainId: 8453, isNativeAsset: true },
   ]);
 });
 
@@ -399,4 +403,51 @@ it('selects a chain-specific address while preserving cross-chain deployment met
   expect(solanaFavorite.address).toBe(mint);
   expect(evmFavorite.networks).toBe(mixed.networks);
   expect(solanaFavorite.networks).toBe(mixed.networks);
+});
+
+it('names the network of the deployment it returns, not the one the favorite was saved on', () => {
+  const baseUsdc = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+  const networks = { ...evm.networks, 8453: { address: baseUsdc, decimals: 6 } } as const;
+  const saved: RainbowToken = { ...evm, address: baseUsdc, chainId: 8453, network: 'base', uniqueId: `${baseUsdc}_8453`, networks };
+  const favorites = { [saved.uniqueId]: saved };
+  expect(getFavoriteAssets(favorites, 1)).toMatchObject([{ address: evm.address, chainId: 1, network: 'mainnet' }]);
+  expect(getFavoriteAssets(favorites, 8453)).toMatchObject([{ address: baseUsdc, chainId: 8453, network: 'base' }]);
+});
+
+const bridgedNetworks = {
+  10: { address: '0x7f5c764cbc14f9669b88837ca1490cca17c31607', decimals: 6 },
+  42161: { address: '0xff970a61a04b1ca14834a43f5de4533ebddb5cc8', decimals: 6 },
+} as const;
+const ethereumAndBase = { ...evm.networks, 8453: { address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', decimals: 6 } } as const;
+function deployment(networks: NonNullable<RainbowToken['networks']>, chainId: 1 | 10 | 8453 | 42161): RainbowToken {
+  const address = networks[chainId]?.address;
+  if (!address) throw new Error('Missing deployment');
+  return { ...evm, address, chainId, uniqueId: `${address}_${chainId}`, networks };
+}
+
+it.each([
+  ['Optimism and Arbitrum', deployment(bridgedNetworks, 10), deployment(bridgedNetworks, 42161)],
+  ['Ethereum and Base', deployment(ethereumAndBase, 1), deployment(ethereumAndBase, 8453)],
+])('removes every saved record of a token starred separately on %s', async (_networks, first, second) => {
+  for (const tapped of [first, second]) {
+    mocks.store.setState({ favorites: { [first.uniqueId]: first, [second.uniqueId]: second, [solKey]: sol } });
+    expect(await toggleFavorite(tapped)).toBe(false);
+    expect(mocks.store.getState().favorites).toEqual({ [solKey]: sol });
+  }
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it('saves one favorite when linked deployments are starred before the first save finishes', async () => {
+  // Search results can carry only their own deployment; the metadata lists every linked one.
+  const [optimism, arbitrum] = ([10, 42161] as const).map(chainId => ({
+    ...deployment(bridgedNetworks, chainId),
+    networks: { [chainId]: bridgedNetworks[chainId] },
+  }));
+  mocks.fetch.mockResolvedValue({ ...evm, networks: bridgedNetworks });
+
+  expect(await Promise.all([toggleFavorite(optimism), toggleFavorite(arbitrum)])).toEqual([true, true]);
+  const favorites = mocks.store.getState().favorites ?? {};
+  expect(Object.keys(favorites)).toHaveLength(1);
+  expect(getSavedFavoriteId(optimism, favorites)).toBeDefined();
+  expect(getSavedFavoriteId(arbitrum, favorites)).toBeDefined();
 });

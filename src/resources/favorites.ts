@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { omit } from 'lodash';
 import isEqual from 'react-fast-compare';
 
-import { type AddressOrEth, type SupportedAssetAddress, type UniqueId } from '@/__swaps__/types/assets';
+import { type AddressOrEth, type AssetAddress, type SupportedAssetAddress, type UniqueId } from '@/__swaps__/types/assets';
 import { analytics } from '@/analytics';
 import { getUniqueId } from '@/entities/assetId';
 import { getEvmAssetNetwork } from '@/entities/assetNetworks';
@@ -189,9 +189,13 @@ export function getSavedFavoriteId(asset: FavoriteIdentity, favorites: Favorites
 /** Returns the new membership after updating the store, or undefined if adding fails. */
 export async function toggleFavorite(asset: RainbowToken) {
   const favorites = useFavoritesStore.getState().favorites || queryClient.getQueryData<Favorites>(favoritesQueryKey) || {};
-  const savedId = getSavedFavoriteId(asset, favorites);
-  if (savedId !== undefined) {
-    useFavoritesStore.setState({ favorites: omit(favorites, savedId) });
+  // Earlier builds could save linked deployments as separate favorites, so remove every match.
+  let remaining = favorites;
+  for (let id = getSavedFavoriteId(asset, remaining); id !== undefined; id = getSavedFavoriteId(asset, remaining)) {
+    remaining = omit(remaining, id);
+  }
+  if (remaining !== favorites) {
+    useFavoritesStore.setState({ favorites: remaining });
     return false;
   }
   const { addressToFetch: address, chainToFetchOn: chainId } = determineFavoriteAddressAndChain(asset);
@@ -199,39 +203,47 @@ export async function toggleFavorite(asset: RainbowToken) {
   try {
     const metadata = await fetchMetadata([address], chainId);
     const favorite = metadata[uniqueId];
+    const current = useFavoritesStore.getState().favorites ?? favorites;
+    // A linked deployment may have been saved while this metadata was loading.
+    if (getSavedFavoriteId(favorite, current) !== undefined) return true;
     analytics.track(analytics.event.addFavoriteToken, {
       address,
       chainId,
       name: favorite.name,
       symbol: favorite.symbol,
     });
-    useFavoritesStore.setState({ favorites: { ...(useFavoritesStore.getState().favorites ?? favorites), ...metadata } });
+    useFavoritesStore.setState({ favorites: { ...current, ...metadata } });
     return true;
   } catch (error) {
     logger.error(new RainbowError('Failed to add favorite:', error));
   }
 }
 
-/** A stored favorite can have multiple selectable deployments; never replace its canonical record. */
-export function getFavoriteAssets<C extends SupportedChainId>(favorites: Favorites, chainId: C): RainbowToken<C>[];
-export function getFavoriteAssets(favorites: Favorites, chainId?: SupportedChainId): RainbowToken[];
-export function getFavoriteAssets(favorites: Favorites, chainId?: SupportedChainId): RainbowToken[] {
-  const assets: RainbowToken[] = [];
+type FavoriteAsset<C extends SupportedChainId> = RainbowToken<C> &
+  Required<Pick<RainbowToken, 'highLiquidity' | 'isRainbowCurated' | 'isVerified' | 'networks'>>;
+
+/** Projects saved favorites onto their deployment on `chainId`; never replace the canonical saved record with the result. */
+export function getFavoriteAssets<C extends SupportedChainId>(favorites: Favorites, chainId: C): FavoriteAsset<C>[] {
+  const network = useBackendNetworksStore.getState().getChainsName()[chainId];
+  const assets: FavoriteAsset<C>[] = [];
   for (const token of Object.values(favorites)) {
-    for (const [networkId, deployment] of Object.entries(token.networks ?? {})) {
-      const deploymentChainId = Number(networkId) as SupportedChainId;
-      if (!deployment || (chainId !== undefined && deploymentChainId !== chainId)) continue;
-      const address = deploymentChainId === SOLANA_CHAIN_ID ? deployment.address : (deployment.address.toLowerCase() as AddressOrEth);
-      assets.push({
-        ...token,
-        mainnetAddress: token.mainnetAddress ?? token.mainnet_address,
-        address,
-        chainId: deploymentChainId,
-        decimals: deployment.decimals,
-        isNativeAsset: isNativeAsset(address, deploymentChainId),
-        uniqueId: getUniqueId(address, deploymentChainId),
-      });
-    }
+    const deployment = token.networks?.[chainId];
+    if (!token.networks || !deployment) continue;
+    const address = (chainId === SOLANA_CHAIN_ID ? deployment.address : deployment.address.toLowerCase()) as AssetAddress<C>;
+    assets.push({
+      ...token,
+      address,
+      chainId,
+      decimals: deployment.decimals,
+      highLiquidity: token.highLiquidity ?? false,
+      isNativeAsset: isNativeAsset(address, chainId),
+      isRainbowCurated: token.isRainbowCurated ?? false,
+      isVerified: token.isVerified ?? false,
+      mainnetAddress: getEvmAssetNetwork(token.networks, ChainId.mainnet)?.address || token.mainnetAddress || token.mainnet_address,
+      network,
+      networks: token.networks,
+      uniqueId: getUniqueId(address, chainId),
+    });
   }
   return assets;
 }
