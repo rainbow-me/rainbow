@@ -5,7 +5,6 @@ import { rankings } from 'match-sorter';
 
 import { useDiscoverSearchStore } from '@/__swaps__/screens/Swap/resources/search/searchV2';
 import { type SwapTokenListAsset, type TokenSearchAssetKey, type TokenSearchThreshold } from '@/__swaps__/types/search';
-import { getEvmAssetNetwork } from '@/entities/assetNetworks';
 import {
   useDiscoverSearchChainId,
   useDiscoverSearchChainIds,
@@ -40,19 +39,10 @@ export const useSearchCurrencyList = () => {
   const searching = useMemo(() => searchQuery !== '', [searchQuery]);
 
   const { favoritesMetadata: favoriteMap } = useFavorites();
-  const unfilteredFavorites = useMemo(() => {
-    return getFavoriteAssets(favoriteMap, selectedChainId ?? ChainId.mainnet).map<SwapTokenListAsset>(favToken => {
-      const networks = favToken.networks;
-      return {
-        ...favToken,
-        highLiquidity: favToken.highLiquidity ?? false,
-        isRainbowCurated: favToken.isRainbowCurated ?? false,
-        isVerified: favToken.isVerified ?? false,
-        networks: networks ?? {},
-        mainnetAddress: getEvmAssetNetwork(networks, ChainId.mainnet)?.address || favToken.mainnetAddress,
-      };
-    });
-  }, [favoriteMap, selectedChainId]);
+  const unfilteredFavorites = useMemo<SwapTokenListAsset[]>(
+    () => getFavoriteAssets(favoriteMap, selectedChainId ?? ChainId.mainnet),
+    [favoriteMap, selectedChainId]
+  );
 
   // EVM addresses match in any letter case; Solana addresses only in their own
   const evmAddressQuery = isAddress(searchQuery.toLowerCase()) ? addHexPrefix(searchQuery).toLowerCase() : undefined;
