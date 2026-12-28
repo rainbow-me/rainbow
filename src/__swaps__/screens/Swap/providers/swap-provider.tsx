@@ -1002,7 +1002,6 @@ export function useSwapController() {
     };
   });
 
-  const inputActionsDisabled = useDerivedValue(() => isSwapping.value || configProgress.value === NavigationSteps.SHOW_REVIEW);
   const numberPad = useSwapNumberPad({
     nativeCurrency: currentCurrency,
     SwapInputController,
@@ -1105,7 +1104,7 @@ export function useSwapController() {
 
     hasEnoughFundsForGas,
     gasPanelHeight,
-    inputActionsDisabled,
+    inputActionsDisabled: isSwapping,
     numberPad,
     onOutputInputDisabled: explainDisabledSwapOutput,
   } satisfies SwapContextValue;

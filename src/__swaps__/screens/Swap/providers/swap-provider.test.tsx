@@ -778,6 +778,51 @@ it('submits once and locks shared navigation and flip while signing', async () =
   finish();
   await advance(0);
 });
+it('requotes SDK Max during review without submitting the old quote', async () => {
+  mount();
+  await advance();
+  const old = current.sdk.trade!.prepared.executionId;
+  current.SwapNavigation.handleSwapAction();
+  render();
+  expect(current.configProgress.value).toBe(4);
+  expect(current.inputActionsDisabled.value).toBe(false);
+
+  let finish!: (trade: ReturnType<typeof quote>) => void;
+  mocks.prepare.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      })
+  );
+  const expectOldQuoteBlocked = async () => {
+    expect(current.confirmButtonProps.value).toMatchObject({ disabled: true, type: 'hold' });
+    current.SwapNavigation.handleSwapAction();
+    await advance(0);
+    expect(mocks.execute).not.toHaveBeenCalled();
+  };
+  current.SwapInputController.setValueToMaxSwappableAmount();
+  render();
+  await expectOldQuoteBlocked();
+  await advance();
+  expect(mocks.prepare).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '10');
+  await expectOldQuoteBlocked();
+
+  const next = quote(undefined, undefined, '10');
+  next.prepared.executionId = 'max-quote';
+  next.prepared.review.output.amount = 30000000n;
+  finish(next);
+  await advance(0);
+  expect(current.configProgress.value).toBe(4);
+  expect(current.sdk.trade).toBe(next);
+  expect(Number(current.SwapInputController.inputValues.value.outputAmount)).toBe(0.03);
+  expect(current.confirmButtonProps.value.disabled).toBe(false);
+
+  await current.sdk.submit(old);
+  expect(mocks.execute).not.toHaveBeenCalled();
+  current.SwapNavigation.handleSwapAction();
+  await advance(0);
+  expect(mocks.execute).toHaveBeenCalledExactlyOnceWith(next);
+});
 it('keeps SDK review locked when its quote expires during submission', async () => {
   const expiring = quote();
   expiring.prepared.review.expiresAt = BigInt(Math.floor(Date.now() / 1000)) + 2n;
