@@ -14,7 +14,7 @@ Jin explicitly authorized updating existing production code to remove artificial
 
 ## Shared asset types
 
-`RainbowToken` is the input to favorites and CoinRow; `FavoriteAsset` is removed. `Asset`, `Token`, `ParsedAddressAsset` and transaction `ParsedAsset` carry `SupportedAssetAddress` / `SupportedChainId`, so `SwappableAsset` inherits those fields instead of redeclaring them. SDK descriptors convert to `RainbowToken` with the existing address-and-chain `uniqueId`.
+`RainbowToken` is the input to favorites and CoinRow; `FavoriteAsset` is removed. `Asset`, `Token` and `ParsedAddressAsset` carry `SupportedAssetAddress` / `SupportedChainId`. `SwappableAsset` extends `ParsedAddressAsset`, so it inherits those fields instead of redeclaring them. The separate transaction `ParsedAsset` inherits them from `RainbowToken`. SDK descriptors convert to `RainbowToken` with the existing address-and-chain `uniqueId`.
 
 `chainId` identifies the network; the legacy string `network` is optional on token metadata. Favorites refresh groups by chain ID. New consumers use `mainnetAddress`; existing persisted `mainnet_address` records still resolve to the same canonical favorite without a migration.
 
