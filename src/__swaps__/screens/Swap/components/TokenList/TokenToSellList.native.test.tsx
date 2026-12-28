@@ -29,7 +29,7 @@ vi.mock('@/__swaps__/screens/Swap/components/CoinRow', () => ({ COIN_ROW_WITH_PA
 vi.mock('@/__swaps__/screens/Swap/components/TokenList/ChainSelection', () => ({ ChainSelection: () => null }));
 vi.mock('@/__swaps__/screens/Swap/components/TokenList/ListEmpty', () => ({ ListEmpty: () => null }));
 vi.mock('@/__swaps__/screens/Swap/constants', () => ({ EXPANDED_INPUT_HEIGHT: 100 }));
-vi.mock('@/__swaps__/screens/Swap/providers/swap-provider', () => ({ useSwapContext: () => ({}) }));
+vi.mock('@/__swaps__/screens/Swap/providers/evm-swap-provider', () => ({ useEvmSwapContext: () => ({}) }));
 vi.mock('@/analytics', () => ({ analytics: {} }));
 vi.mock('@/components/navbar/constants', () => ({ NAVBAR_HEIGHT_WITH_PADDING: 50 }));
 vi.mock('@/components/token-search/constants', () => ({ TOKEN_SEARCH_FOCUSED_INPUT_HEIGHT: 50 }));
