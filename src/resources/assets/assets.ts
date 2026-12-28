@@ -1,15 +1,27 @@
 import { type AddressOrEth } from '@/__swaps__/types/assets';
 import { getUniqueId } from '@/entities/assetId';
-import { type AssetNetworks } from '@/entities/assetNetworks';
+import { type AssetNetwork, type AssetNetworks } from '@/entities/assetNetworks';
 import type { ParsedAddressAsset } from '@/entities/tokens';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { type Asset } from '@/features/positions/types/generated/transaction/transaction';
+import { type Asset, type NetworkMapping } from '@/features/positions/types/generated/transaction/transaction';
 import { isNativeAsset } from '@/handlers/assets';
 import { convertRawAmountToBalance } from '@/helpers/utilities';
 import * as i18n from '@/languages';
 
 import { type AddysAsset, type ParsedAsset } from './types';
+
+function parseNetworks(networks: NetworkMapping[] | undefined): AssetNetworks {
+  if (!networks) return {};
+  const parsedNetworks: Record<string, AssetNetwork> = {};
+  for (const network of networks) {
+    parsedNetworks[network.chainId] = {
+      address: (network.tokenMapping?.address || '') as AddressOrEth,
+      decimals: network.tokenMapping?.decimals || 0,
+    };
+  }
+  return parsedNetworks;
+}
 
 // We are still using the Addys version for claimable
 export function parseAsset({
@@ -69,6 +81,7 @@ export function parseGoldskyAsset({ address, asset }: { address: string; asset: 
     mainnet_address: mainnetAddress as AddressOrEth | undefined,
     mainnetAddress: mainnetAddress as AddressOrEth | undefined,
     network,
+    networks: parseNetworks(asset?.networks),
     price: {
       value: parseFloat(asset?.price?.value || '0'),
       changed_at: asset?.price?.changedAt ? new Date(asset.price.changedAt).getTime() : undefined,
