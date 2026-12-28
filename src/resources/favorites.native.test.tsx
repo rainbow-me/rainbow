@@ -205,7 +205,7 @@ it.each([base, solana])('shares favorite membership across deployments when adde
   const favorites = mocks.store.getState().favorites;
   assert(favorites);
   expect(Object.keys(favorites)).toEqual([mainnet.uniqueId]);
-  const projected = getFavoriteAssets(favorites);
+  const projected = deployments.flatMap(token => getFavoriteAssets(favorites, token.chainId));
   expect(projected.map(token => token.uniqueId)).toEqual(deployments.map(token => token.uniqueId));
   expect(projected[2].address).toBe(mint);
 
@@ -245,7 +245,9 @@ it.each([8453, SOLANA_CHAIN_ID])('finds a mapped favorite without an Ethereum de
   const favorites = mocks.store.getState().favorites;
   assert(favorites);
   expect(Object.keys(favorites)).toEqual([selected.uniqueId]);
-  expect(getFavoriteAssets(favorites).map(token => token.uniqueId)).toEqual(tokens.map(token => token.uniqueId));
+  expect(tokens.flatMap(token => getFavoriteAssets(favorites, token.chainId)).map(token => token.uniqueId)).toEqual(
+    tokens.map(token => token.uniqueId)
+  );
 
   mocks.fetch.mockClear();
   await act(async () => toggleFavorite(other));

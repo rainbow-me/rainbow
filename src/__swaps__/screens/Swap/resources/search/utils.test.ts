@@ -1,4 +1,5 @@
 import { address } from '@solana/addresses';
+import { zeroAddress } from 'viem';
 import { expect, it, vi } from 'vitest';
 
 import { type SearchAsset } from '@/__swaps__/types/search';
@@ -8,7 +9,11 @@ import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { parseTokenSearchAcrossNetworks, parseTokenSearchResults } from './utils';
 
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
-  useBackendNetworksStore: { getState: () => ({ getChainsNativeAsset: () => ({ 1: { address: 'eth' }, 8453: { address: 'eth' } }) }) },
+  useBackendNetworksStore: {
+    getState: () => ({
+      getChainsNativeAsset: () => ({ 1: { address: 'eth' }, 8453: { address: '0x0000000000000000000000000000000000000000' } }),
+    }),
+  },
 }));
 
 const mint = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
@@ -50,8 +55,17 @@ it('does not turn a Solana deployment into an EVM selection when no EVM deployme
 });
 
 it('preserves native ETH deployments on Base and the empty-map fallback', () => {
-  const native: SearchAsset = { ...asset, address: 'eth', decimals: 18, networks: { [ChainId.base]: { address: 'eth', decimals: 18 } } };
-  expect(parseTokenSearchResults([native], ChainId.base)[0]).toMatchObject({ address: 'eth', chainId: ChainId.base, isNativeAsset: true });
+  const native: SearchAsset = {
+    ...asset,
+    address: zeroAddress,
+    decimals: 18,
+    networks: { [ChainId.mainnet]: { address: 'eth', decimals: 18 }, [ChainId.base]: { address: zeroAddress, decimals: 18 } },
+  };
+  expect(parseTokenSearchResults([native], ChainId.base)[0]).toMatchObject({
+    address: zeroAddress,
+    chainId: ChainId.base,
+    isNativeAsset: true,
+  });
   expect(parseTokenSearchAcrossNetworks([{ ...asset, networks: {} }])[0]).toMatchObject({ address: asset.address, chainId: asset.chainId });
 });
 
