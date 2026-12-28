@@ -758,7 +758,6 @@ export const EvmSwapProvider = ({ children }: EvmSwapProviderProps) => {
     };
   });
 
-  const inputActionsDisabled = useDerivedValue(() => isSwapping.value || configProgress.value === NavigationSteps.SHOW_REVIEW);
   const numberPad = useSwapNumberPad({
     nativeCurrency: currentCurrency,
     SwapInputController,
@@ -823,7 +822,7 @@ export const EvmSwapProvider = ({ children }: EvmSwapProviderProps) => {
 
     hasEnoughFundsForGas,
     gasPanelHeight,
-    inputActionsDisabled,
+    inputActionsDisabled: isSwapping,
     numberPad,
     onOutputInputDisabled: explainDisabledSwapOutput,
   } satisfies EvmSwapContextValue;
