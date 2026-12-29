@@ -451,3 +451,46 @@ it('saves one favorite when linked deployments are starred before the first save
   expect(getSavedFavoriteId(optimism, favorites)).toBeDefined();
   expect(getSavedFavoriteId(arbitrum, favorites)).toBeDefined();
 });
+
+const ethNetworks = { 1: { address: ETH_ADDRESS, decimals: 18 }, 8453: { address: zeroAddress, decimals: 18 } } as const;
+const savedEth: RainbowToken = { ...evm, address: ETH_ADDRESS, uniqueId: `${ETH_ADDRESS}_1`, networks: ethNetworks };
+
+it('keeps every ETH deployment when ETH and WETH are refreshed together', async () => {
+  const savedWeth: RainbowToken = {
+    ...evm,
+    address: WETH_ADDRESS,
+    uniqueId: `${WETH_ADDRESS}_1`,
+    networks: { 1: { address: WETH_ADDRESS, decimals: 18 } },
+  };
+  mocks.store.setState({ favorites: { [savedEth.uniqueId]: savedEth, [savedWeth.uniqueId]: savedWeth } });
+  mocks.fetch.mockImplementation(async ({ address }: { address: AddressOrEth }) => (address === ETH_ADDRESS ? savedEth : savedWeth));
+
+  const favorites = await getFavorites();
+  expect(favorites[savedEth.uniqueId]).toMatchObject({ address: ETH_ADDRESS, name: 'Ethereum', networks: ethNetworks });
+  expect(favorites[savedWeth.uniqueId].networks).toEqual(savedWeth.networks);
+});
+
+it('adds the starred deployment to a linked record that does not list it', async () => {
+  const incomplete: RainbowToken = { ...savedEth, networks: { 1: ethNetworks[1] } };
+  mocks.store.setState({ favorites: { [incomplete.uniqueId]: incomplete, [solKey]: sol } });
+  mocks.fetch.mockResolvedValue(savedEth);
+  const baseEth: RainbowToken = {
+    ...evm,
+    address: zeroAddress,
+    chainId: 8453,
+    uniqueId: `${zeroAddress}_8453`,
+    networks: { 8453: ethNetworks[8453] },
+  };
+
+  expect(await toggleFavorite(baseEth)).toBe(true);
+  const favorites = mocks.store.getState().favorites;
+  expect(favorites).toEqual({ [incomplete.uniqueId]: { ...incomplete, networks: ethNetworks }, [solKey]: sol });
+  expect(getSavedFavoriteId(baseEth, favorites)).toBe(incomplete.uniqueId);
+});
+
+it('shows one row for linked deployments that were saved separately', () => {
+  const [ethereum, base] = ([1, 8453] as const).map(chainId => deployment(ethereumAndBase, chainId));
+  const favorites = { [ethereum.uniqueId]: ethereum, [base.uniqueId]: base };
+  expect(getFavoriteAssets(favorites, 1).map(({ uniqueId }) => uniqueId)).toEqual([ethereum.uniqueId]);
+  expect(getFavoriteAssets(favorites, 8453).map(({ uniqueId }) => uniqueId)).toEqual([base.uniqueId]);
+});
