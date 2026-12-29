@@ -17,7 +17,7 @@ import { getProvider } from '@/handlers/web3';
 import { pendingTransactionsActions, usePendingTransactionsStore } from '@/state/pendingTransactions';
 import { ManagedExecutionFailedError, type RelayService } from '@rainbow-me/solana-sdk';
 
-import { checkMvpExecution, executeMvpTrade, getSwapBalances, prepareSwapTrade } from './mvpTrades';
+import { checkMvpExecution, executeMvpTrade, prepareSwapTrade } from './mvpTrades';
 import { getRelayV2Transaction } from './pendingTransactions';
 
 // Install the clock before the store captures performance.now for persistence throttling.
@@ -39,12 +39,19 @@ const mocks = vi.hoisted(() => ({
   gasless: true,
   relayExecute: vi.fn(),
   relay: undefined as RelayService | undefined,
+  smartWallet: true,
+  previewSmartWallet: true,
 }));
 vi.mock('@rainbow-me/solana-sdk', async original => {
   const sdk = await original<typeof import('@rainbow-me/solana-sdk')>();
   return {
     ...sdk,
     execute: { prepare: { route: mocks.prepare }, route: mocks.execute, status: mocks.status },
+    delegation: {
+      enable: () => (mocks.previewSmartWallet = true),
+      disable: () => (mocks.previewSmartWallet = false),
+      isEnabled: () => mocks.previewSmartWallet,
+    },
     configure: vi.fn(options => {
       mocks.relay = options.relayService;
     }),
@@ -80,6 +87,8 @@ vi.mock('react-native-dotenv', () => ({
 vi.mock('@/resources/platform/client', () => ({ getPlatformClient: () => ({}) }));
 vi.mock('@/state/wallets/walletsStore', () => ({ useWalletsStore: {} }));
 vi.mock('@/logger', () => ({ logger: { DebugContext: { sdk: 'sdk' }, createServiceLogger: () => ({}) } }));
+vi.mock('@/resources/assets/assets', () => ({ parseGoldskyAddressAsset: vi.fn(), parseGoldskyAsset: vi.fn() }));
+vi.mock('@/features/delegation/utils/willDelegate', () => ({ canUseDelegatedExecution: () => mocks.smartWallet }));
 vi.mock('@/features/delegation/utils/calls', () => ({ createDelegationPublicClient: vi.fn() }));
 vi.mock('@/features/wallet/data/enableSolanaAccount', () => ({
   assertSolanaSource: vi.fn(),
@@ -101,7 +110,7 @@ vi.mock('@ethersproject/contracts', () => ({
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: {
     getState: () => ({
-      getChainsLabel: () => ({ 1: 'Ethereum', 8453: 'Base', [SOLANA_CHAIN_ID]: 'Solana' }),
+      getChainsName: () => ({ 1: 'mainnet', 8453: 'base', [SOLANA_CHAIN_ID]: 'solana' }),
       getDefaultChains: () => (mocks.rpcUrl ? { [SOLANA_CHAIN_ID]: { rpcUrls: { default: { http: [mocks.rpcUrl] } } } } : {}),
     }),
   },
@@ -132,6 +141,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.rpcUrl = 'https://rpc.rainbow.me/v1/1399811149/test-key';
   mocks.gasless = true;
+  mocks.smartWallet = true;
+  mocks.previewSmartWallet = true;
   pendingTransactionsActions.clearPendingTransactions();
   vi.mocked(getEnabledSolanaAccount).mockReturnValue(account);
   vi.mocked(getSolanaAccount).mockReturnValue(account);
@@ -188,7 +199,7 @@ beforeEach(() => {
       },
     },
   }));
-  mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
+  mocks.status.mockRejectedValue(new Error('Status unavailable'));
 });
 
 afterEach(async () => {
@@ -255,6 +266,7 @@ describe('expired unsubmitted execution recovery', () => {
     mocks.status.mockResolvedValueOnce({ executionId, status: 'PENDING' });
     await checkMvpExecution(account.sourceEvmAddress, executionId);
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
+    mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
     await checkMvpExecution(account.sourceEvmAddress, executionId);
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
   });
@@ -269,6 +281,7 @@ describe('swap execution lifecycle', () => {
     expect(getAttempt()?.status).toBe('SUBMISSION_UNCERTAIN');
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
     await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
+    mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
     await checkMvpExecution(account.sourceEvmAddress, executionId);
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
     expect(mocks.execute).toHaveBeenCalledTimes(1);
@@ -284,6 +297,7 @@ describe('swap execution lifecycle', () => {
     expect(getAttempt()?.status).toBe('PENDING');
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
     await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
+    mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
     await checkMvpExecution(account.sourceEvmAddress, executionId);
     expect(rainbowToastsActions.handleTransaction).toHaveBeenLastCalledWith(
       expect.objectContaining({ relayExecutionId: executionId, status: 'confirmed' })
@@ -318,6 +332,7 @@ describe('swap execution lifecycle', () => {
 
   it('preserves confirmation across an SDK relay retry and completion', async () => {
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
+    mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
     mocks.execute.mockImplementationOnce(async () => {
       await submitToRelay();
       await checkMvpExecution(account.sourceEvmAddress, executionId);
@@ -614,8 +629,6 @@ it('buys an arbitrary token descriptor using its mint and precision, then sells 
   mocks.send.mockResolvedValue({
     value: [{ account: { data: { parsed: { info: { owner: account.address, mint, tokenAmount: { amount: '1234567' } } } } } }],
   });
-  const balances = await getSwapBalances(account, [asset, asset]);
-  expect(balances).toEqual({ [asset.uniqueId]: 1234567n });
   const sell = await prepareSwapTrade(asset, TEST_SWAP_ASSETS.sol, '1.234567');
   expect(mocks.prepare.mock.lastCall?.[0].source).toEqual({
     asset: solanaToken(address(mint)),
@@ -795,15 +808,81 @@ it('retains the original selected tokens and their metadata through preparation 
   });
 });
 
+it('records the swap through the shared transaction converter with raw input and quoted output amounts', async () => {
+  const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS['base-usdc'], '0.001');
+  await executeMvpTrade(trade);
+  const transaction = getRelayV2Transaction(account.sourceEvmAddress, executionId);
+  expect(transaction).toMatchObject({
+    description: TEST_SWAP_ASSETS.sol.name,
+    network: 'solana',
+    asset: { uniqueId: TEST_SWAP_ASSETS.sol.uniqueId },
+    changes: [{ value: '1000000' }, { value: trade.prepared.review.output.amount.toString() }],
+  });
+  expect(transaction?.nonce).toBeUndefined();
+});
+
+describe('Smart Wallet setting', () => {
+  it.each([true, false])('gives the preview SDK the saved setting before each EVM quote: %s', async enabled => {
+    mocks.smartWallet = enabled;
+    mocks.previewSmartWallet = !enabled;
+    const prepare = mocks.prepare.getMockImplementation();
+    mocks.prepare.mockImplementationOnce(params => {
+      expect(mocks.previewSmartWallet).toBe(enabled);
+      return prepare?.(params);
+    });
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
+    await expect(executeMvpTrade(trade)).resolves.toBeUndefined();
+    expect(mocks.prepare).toHaveBeenCalledOnce();
+  });
+
+  it('requires a new quote when the setting changes before signing', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
+    mocks.smartWallet = false;
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Smart Wallet setting changed');
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(getAttempt()).toBeNull();
+  });
+});
+
+describe('failed submission', () => {
+  const notFound = Object.assign(new Error('Execution not found'), { code: 'EXECUTION_NOT_FOUND' });
+
+  it('marks an expired swap the relay no longer knows as failed, so the screen can report the error', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.usdc, '0.001');
+    mocks.relayExecute.mockImplementationOnce(async () => {
+      vi.setSystemTime(Number(trade.prepared.review.expiresAt) * 1000);
+      throw new Error('Quote expired');
+    });
+    mocks.status.mockRejectedValueOnce(notFound);
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Quote expired');
+    expect(getAttempt()).toBeNull();
+    expect(rainbowToastsActions.handleTransaction).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+  });
+
+  it('keeps a swap pending when the relay accepted it but its response was lost', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.usdc, '0.001');
+    mocks.relayExecute.mockRejectedValueOnce(new Error('Response lost'));
+    mocks.status.mockResolvedValueOnce({ status: 'PENDING', updatedAtMs: Date.now() });
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Response lost');
+    expect(getAttempt()?.status).toBe('PENDING');
+  });
+
+  it('keeps an unexpired unknown swap uncertain', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.usdc, '0.001');
+    mocks.relayExecute.mockRejectedValueOnce(new Error('Response lost'));
+    mocks.status.mockRejectedValueOnce(notFound);
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Response lost');
+    expect(getAttempt()?.status).toBe('SUBMISSION_UNCERTAIN');
+  });
+});
+
 describe('backend Solana RPC', () => {
   it('uses the current backend URL for reads after metadata refreshes', async () => {
-    await expect(getSwapBalances(account, [TEST_SWAP_ASSETS.sol])).resolves.toEqual({
-      [TEST_SWAP_ASSETS.sol.uniqueId]: 13_686_013n,
-    });
+    await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001');
     expect(createSolanaRpc).toHaveBeenLastCalledWith(mocks.rpcUrl);
 
     mocks.rpcUrl = 'https://rpc.rainbow.me/v2/1399811149/test-key';
-    await getSwapBalances(account, [TEST_SWAP_ASSETS.sol]);
+    await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001');
     expect(createSolanaRpc).toHaveBeenLastCalledWith(mocks.rpcUrl);
     expect(withSolanaSigner).not.toHaveBeenCalled();
   });
