@@ -18,7 +18,7 @@ import RowWithMargins from '@/components/layout/RowWithMargins';
 import { Bleed, Box, Columns, Cover, Row, Rows, Separator, Stack, Text, type TextProps } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { type ParsedAddressAsset } from '@/entities/tokens';
-import { TransactionStatus, type RainbowTransaction } from '@/entities/transactions';
+import { type RainbowTransaction } from '@/entities/transactions';
 import { formatAddressForDisplay } from '@/features/address/core/formatAddress';
 import { convertAmountAndPriceToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { getDelegationContractAddress, isRainbowDelegated } from '@/features/delegation/utils/status';
@@ -319,11 +319,6 @@ export function TransactionMasthead({ transaction }: { transaction: RainbowTrans
       };
     }
 
-    // shortcut: v2 status has no actual fills; show unavailable amounts until Solana history is supported.
-    if (transaction.relayV2 && change.asset.balance?.amount === undefined) {
-      return { ...change.asset, valueDisplay: `— ${change.asset.symbol}`, nativeDisplay: '-' };
-    }
-
     const totalBalance = safeSum(inChanges, change => change?.asset.balance?.amount).toString();
 
     return {
@@ -333,7 +328,7 @@ export function TransactionMasthead({ transaction }: { transaction: RainbowTrans
         : '-',
       ...change.asset,
     };
-  }, [isPendingSwap, nativeCurrency, transaction?.changes, transaction.relayV2]);
+  }, [isPendingSwap, nativeCurrency, transaction?.changes]);
 
   const outputAsset = useMemo(() => {
     const outChanges = transaction?.changes?.filter(a => a?.direction === 'out') ?? [];
@@ -341,11 +336,9 @@ export function TransactionMasthead({ transaction }: { transaction: RainbowTrans
 
     if (!change?.asset) return undefined;
 
-    // The exact input is known for confirmed v2 swaps even without indexed balance changes.
-    if (
-      isPendingSwap ||
-      (transaction.relayV2 && transaction.status === TransactionStatus.confirmed && change.asset.balance?.amount === undefined)
-    ) {
+    // NOTE: For pending transactions let's use the change value
+    // since the balance hasn't been updated yet.
+    if (isPendingSwap) {
       const decimals = typeof change?.asset.decimals === 'number' ? change?.asset.decimals : 18;
       const totalValue = safeSum(outChanges, change => change?.value);
       const outAssetValueDisplay = `${handleSignificantDecimals(convertRawAmountToDecimalFormat(totalValue.toString(), decimals), decimals)} ${change.asset.symbol}`;
@@ -362,10 +355,6 @@ export function TransactionMasthead({ transaction }: { transaction: RainbowTrans
       };
     }
 
-    if (transaction.relayV2 && change.asset.balance?.amount === undefined) {
-      return { ...change.asset, valueDisplay: `— ${change.asset.symbol}`, nativeDisplay: '-' };
-    }
-
     const totalBalance = safeSum(outChanges, change => change?.asset.balance?.amount).toString();
 
     return {
@@ -376,7 +365,7 @@ export function TransactionMasthead({ transaction }: { transaction: RainbowTrans
         : '-',
       ...change.asset,
     };
-  }, [isPendingSwap, nativeCurrency, transaction?.changes, transaction.relayV2, transaction.status]);
+  }, [isPendingSwap, nativeCurrency, transaction?.changes]);
 
   const accountAddress = useAccountAddress();
   const delegations = useDelegations(accountAddress as Address);
