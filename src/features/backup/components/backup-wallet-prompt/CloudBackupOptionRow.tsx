@@ -12,7 +12,7 @@ import { cloudPlatform } from '@/utils/platform';
 
 import { executeFnIfCloudBackupAvailable } from '../../backup';
 import { useCreateBackup } from '../../hooks/useCreateBackup';
-import { backupsStore, CloudBackupState } from '../../stores/backupsStore';
+import { backupsStore, canStartCloudBackup, CloudBackupState } from '../../stores/backupsStore';
 import { BackupOptionRow } from './BackupOptionRow';
 
 export function CloudBackupOptionRow() {
@@ -40,7 +40,7 @@ export function CloudBackupOptionRow() {
     });
   }, [createBackup, goBack, navigate, selectedWallet]);
 
-  const disabled = status !== CloudBackupState.Ready && status !== CloudBackupState.NotAvailable;
+  const disabled = !canStartCloudBackup(status);
 
   const { color, text } = useMemo<{ text: string; color: TextColor | CustomColor }>(() => {
     if (status === CloudBackupState.FailedToInitialize || status === CloudBackupState.NotAvailable || status === CloudBackupState.Ready) {

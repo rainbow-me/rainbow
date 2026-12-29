@@ -16,7 +16,7 @@ import { IS_DEV } from '@/env';
 import { abbreviateAddress, abbreviateName } from '@/features/address/core/formatAddress';
 import { executeFnIfCloudBackupAvailable } from '@/features/backup/backup';
 import { useCreateBackup } from '@/features/backup/hooks/useCreateBackup';
-import { backupsStore, CloudBackupState } from '@/features/backup/stores/backupsStore';
+import { backupsStore, canStartCloudBackup, CloudBackupState } from '@/features/backup/stores/backupsStore';
 import { useEnsImageStore } from '@/features/ens/data/stores/imageStore';
 import { type RainbowAccount } from '@/features/wallet/types';
 import { removeFirstEmojiFromString } from '@/helpers/emojiHandler';
@@ -281,9 +281,7 @@ export const WalletsAndBackup = () => {
     };
   }, [backupProvider, status, allBackedUp]);
 
-  const isCloudBackupDisabled = useMemo(() => {
-    return status !== CloudBackupState.Ready && status !== CloudBackupState.NotAvailable;
-  }, [status]);
+  const isCloudBackupDisabled = !canStartCloudBackup(status);
 
   const renderView = useCallback(() => {
     switch (backupProvider) {
@@ -685,7 +683,7 @@ export const WalletsAndBackup = () => {
                     title={i18n.t(i18n.l.back_up.cloud.enable_cloud_backups)}
                     backupState={status}
                     onPress={backupAllNonBackedUpWalletsTocloud}
-                    disabled={status !== CloudBackupState.Ready}
+                    disabled={isCloudBackupDisabled || status === CloudBackupState.NotAvailable}
                   />
                 </Menu>
               </Box>

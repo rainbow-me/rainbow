@@ -31,6 +31,12 @@ export const oneWeekInMs = 7 * 24 * 60 * 60 * 1000;
 
 export const LoadingStates = [CloudBackupState.Initializing, CloudBackupState.Syncing, CloudBackupState.Fetching];
 
+/** A failed listing doesn't block a new backup on Android, where starting one signs in to Google first if needed. */
+export const canStartCloudBackup = (status: CloudBackupState) =>
+  status === CloudBackupState.Ready ||
+  status === CloudBackupState.NotAvailable ||
+  (Platform.OS === 'android' && status === CloudBackupState.FailedToInitialize);
+
 interface BackupsStore {
   timesPromptedForBackup: number;
   setTimesPromptedForBackup: (timesPromptedForBackup: number) => void;
