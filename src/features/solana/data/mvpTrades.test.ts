@@ -1,6 +1,5 @@
 import { Wallet } from '@ethersproject/wallet';
 import { address } from '@solana/addresses';
-import { createSolanaRpc } from '@solana/rpc';
 import { type BaseStoreOptions, type StateCreator } from '@storesjs/stores';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,6 +18,7 @@ import { ManagedExecutionFailedError, type RelayService } from '@rainbow-me/sola
 
 import { checkMvpExecution, executeMvpTrade, prepareSwapTrade } from './mvpTrades';
 import { getRelayV2Transaction } from './pendingTransactions';
+import { createSolanaRpcWithTimeout } from './solanaRpc';
 
 // Install the clock before the store captures performance.now for persistence throttling.
 vi.hoisted(() => vi.useFakeTimers());
@@ -69,8 +69,8 @@ vi.mock('@storesjs/stores', async original => {
   };
 });
 vi.mock('@/components/rainbow-toast/useRainbowToastsStore', () => ({ rainbowToastsActions: { handleTransaction: vi.fn() } }));
-vi.mock('@solana/rpc', () => ({
-  createSolanaRpc: vi.fn(() => ({
+vi.mock('./solanaRpc', () => ({
+  createSolanaRpcWithTimeout: vi.fn(() => ({
     getTokenAccountsByOwner: () => ({ send: mocks.send }),
     getBalance: () => ({ send: mocks.balance }),
     getFeeForMessage: mocks.feeRequest,
@@ -823,6 +823,15 @@ it('records the swap through the shared transaction converter with raw input and
   expect(transaction?.nonce).toBeUndefined();
 });
 
+it('keeps a confirmed swap in Activity when the relay reports no source hash', async () => {
+  await executeMvpTrade(await prepareSwapTrade(TEST_SWAP_ASSETS['base-usdc'], TEST_SWAP_ASSETS.sol, '0.001'));
+  mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
+  await checkMvpExecution(account.sourceEvmAddress, executionId);
+  expect(usePendingTransactionsStore.getState().getTransactionsInReverseOrder(account.sourceEvmAddress)).toMatchObject([
+    { hash: executionId, status: 'confirmed' },
+  ]);
+});
+
 describe('Smart Wallet setting', () => {
   it.each([true, false])('gives the preview SDK the saved setting before each EVM quote: %s', async enabled => {
     mocks.smartWallet = enabled;
@@ -881,11 +890,11 @@ describe('failed submission', () => {
 describe('backend Solana RPC', () => {
   it('uses the current backend URL for reads after metadata refreshes', async () => {
     await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001');
-    expect(createSolanaRpc).toHaveBeenLastCalledWith(mocks.rpcUrl);
+    expect(createSolanaRpcWithTimeout).toHaveBeenLastCalledWith(mocks.rpcUrl);
 
     mocks.rpcUrl = 'https://rpc.rainbow.me/v2/1399811149/test-key';
     await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001');
-    expect(createSolanaRpc).toHaveBeenLastCalledWith(mocks.rpcUrl);
+    expect(createSolanaRpcWithTimeout).toHaveBeenLastCalledWith(mocks.rpcUrl);
     expect(withSolanaSigner).not.toHaveBeenCalled();
   });
 
@@ -893,14 +902,14 @@ describe('backend Solana RPC', () => {
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001');
     mocks.rpcUrl = 'https://rpc.rainbow.me/v2/1399811149/test-key';
     await executeMvpTrade(trade);
-    expect(createSolanaRpc).toHaveBeenLastCalledWith(mocks.rpcUrl);
-    expect(mocks.execute.mock.lastCall?.[1].rpc).toBe(vi.mocked(createSolanaRpc).mock.results.at(-1)?.value);
+    expect(createSolanaRpcWithTimeout).toHaveBeenLastCalledWith(mocks.rpcUrl);
+    expect(mocks.execute.mock.lastCall?.[1].rpc).toBe(vi.mocked(createSolanaRpcWithTimeout).mock.results.at(-1)?.value);
   });
 
   it('rejects unavailable backend RPC before reading balances or unlocking a signer', async () => {
     mocks.rpcUrl = undefined;
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001')).rejects.toThrow('Solana RPC is unavailable');
-    expect(createSolanaRpc).not.toHaveBeenCalled();
+    expect(createSolanaRpcWithTimeout).not.toHaveBeenCalled();
     expect(mocks.balance).not.toHaveBeenCalled();
     expect(withSolanaSigner).not.toHaveBeenCalled();
   });
