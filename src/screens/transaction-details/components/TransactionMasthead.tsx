@@ -319,6 +319,11 @@ export function TransactionMasthead({ transaction }: { transaction: RainbowTrans
       };
     }
 
+    // shortcut: v2 status has no actual fills; show unavailable amounts until Solana history is supported.
+    if (transaction.relayV2 && change.asset.balance?.amount === undefined) {
+      return { ...change.asset, valueDisplay: `— ${change.asset.symbol}`, nativeDisplay: '-' };
+    }
+
     const totalBalance = safeSum(inChanges, change => change?.asset.balance?.amount).toString();
 
     return {
@@ -328,7 +333,7 @@ export function TransactionMasthead({ transaction }: { transaction: RainbowTrans
         : '-',
       ...change.asset,
     };
-  }, [isPendingSwap, nativeCurrency, transaction?.changes]);
+  }, [isPendingSwap, nativeCurrency, transaction?.changes, transaction.relayV2]);
 
   const outputAsset = useMemo(() => {
     const outChanges = transaction?.changes?.filter(a => a?.direction === 'out') ?? [];

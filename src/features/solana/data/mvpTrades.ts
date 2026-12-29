@@ -1,7 +1,6 @@
 import { Contract } from '@ethersproject/contracts';
 import { Wallet } from '@ethersproject/wallet';
 import { getBase64Decoder } from '@solana/codecs-strings';
-import { createSolanaRpc } from '@solana/rpc';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
 import { getAddress, parseUnits } from 'viem';
 
@@ -20,6 +19,7 @@ import {
 } from '@/features/solana/data/mvpSdk';
 import { getRelayV2Transaction, trackRelayV2Swap, updateRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
 import { readRelayV2Status } from '@/features/solana/data/relayTransaction';
+import { createSolanaRpcWithTimeout } from '@/features/solana/data/solanaRpc';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
 import { assertSolanaSource, getEnabledSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
 import { withSolanaSigner } from '@/features/wallet/data/loadSolanaSigner';
@@ -39,7 +39,7 @@ import {
 function getSolanaRpc() {
   const rpcUrl = useBackendNetworksStore.getState().getDefaultChains()[SOLANA_CHAIN_ID]?.rpcUrls?.default.http[0];
   if (!rpcUrl) throw new Error('Solana RPC is unavailable.');
-  return createSolanaRpc(rpcUrl);
+  return createSolanaRpcWithTimeout(rpcUrl);
 }
 
 function assertAccount(account: EnabledSolanaAccount): void {
@@ -120,7 +120,7 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
         });
       });
     }
-    // SDK resolution means submission was accepted; confirmation is checked separately.
+    // The SDK can also finish without learning whether the relay accepted the submission; the watcher resolves the outcome.
     setSubmissionStatus(RelayExecutionStatus.Pending);
   } catch (error) {
     if (error instanceof ManagedExecutionFailedError && error.executionId === trade.prepared.executionId) {

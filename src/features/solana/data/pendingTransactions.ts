@@ -38,7 +38,6 @@ export function trackRelayV2Swap(trade: PreparedSwap): void {
       direction: TransactionDirection.OUT,
       changes: [
         { asset: input, direction: TransactionDirection.OUT, value: trade.input.toString() },
-        // Relay status reports no actual fill, so finished swaps keep the quoted output until Solana history is supported.
         { asset: output, direction: TransactionDirection.IN, value: trade.prepared.review.output.amount.toString() },
       ],
     }),
