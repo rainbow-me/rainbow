@@ -220,16 +220,6 @@ const ExchangeAssetList: ForwardRefRenderFunction<SectionList, ExchangeAssetList
           showFavoriteButton: itemProps.showFavoriteButton,
           testID,
           theme,
-          toggleFavorite: async (onNewEmoji: () => void) => {
-            const isFavorite = await toggleFavorite(rowData);
-            if (isFavorite === undefined) return;
-            if (isFavorite) {
-              Platform.OS === 'ios' && onNewEmoji();
-              triggerHaptics('notificationSuccess');
-            } else {
-              triggerHaptics('selection');
-            }
-          },
         })),
       })),
     [handleUnverifiedTokenPress, itemProps, items, nativeCurrency, nativeCurrencySymbol, onCopySwapDetailsText, testID, theme]
@@ -239,10 +229,20 @@ const ExchangeAssetList: ForwardRefRenderFunction<SectionList, ExchangeAssetList
     () =>
       enrichedItems.map(({ data, ...item }) => ({
         ...item,
-        data: data.map(rowData => ({
-          ...rowData,
-          favorite: getSavedFavoriteId(rowData, favoritesMetadata) !== undefined,
-        })),
+        data: data.map(rowData => {
+          const favorite = getSavedFavoriteId(rowData, favoritesMetadata) !== undefined;
+          return {
+            ...rowData,
+            favorite,
+            toggleFavorite: async (onNewEmoji: () => void) => {
+              // Saving moves the row to Favorites and unmounts its star, so animate before the save finishes.
+              if (!favorite && Platform.OS === 'ios') onNewEmoji();
+              const isFavorite = await toggleFavorite(rowData);
+              if (isFavorite === undefined) return;
+              triggerHaptics(isFavorite ? 'notificationSuccess' : 'selection');
+            },
+          };
+        }),
       })),
     [enrichedItems, favoritesMetadata]
   );

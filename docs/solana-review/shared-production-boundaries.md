@@ -21,8 +21,8 @@ EVM-only search and worklet models, claimables, positions and EVM parsers keep n
 
 ## Favorites
 
-- A favorite is saved once, under its Ethereum deployment when it has one, and otherwise under the chain it was starred on. Backend `networks` mappings link its other deployments, so a star follows a token across chains.
-- Earlier builds could save linked deployments separately. Removing a favorite removes every saved record for that token.
+- A favorite is saved once, under its Ethereum deployment when the starred asset lists one, and otherwise under the chain it was starred on. Search results for a single network list only that network. Backend `networks` mappings link its other deployments, so a star follows a token across chains.
+- Earlier builds could save linked deployments separately. Lists show one row for them, and removing a favorite removes every saved record for that token.
 - EVM addresses are normalized to lowercase. Solana addresses are case-sensitive and are never changed.
 - A successful refresh replaces the saved metadata. A failed fetch keeps it, and a favorite removed during a refresh stays removed.
 
