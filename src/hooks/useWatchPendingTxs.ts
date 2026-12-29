@@ -100,7 +100,8 @@ export async function watchPendingTransaction({
               logger.error(new RainbowError('[watchPendingTransaction]: Failed to refresh Solana balances', error));
             });
         }
-        const evmChanges = settledTransaction.changes?.filter(change => change?.asset.chainId !== SOLANA_CHAIN_ID);
+        // Settled changes carry swap amounts for display; the watcher needs the pre-swap wallet balances.
+        const evmChanges = transaction.changes?.filter(change => change?.asset.chainId !== SOLANA_CHAIN_ID);
         const evmAsset = evmChanges?.[0]?.asset;
         if (evmAsset) {
           useAssetUpdatesStore.getState().addWatchedTransactions({
