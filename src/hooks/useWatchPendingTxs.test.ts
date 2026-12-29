@@ -12,11 +12,13 @@ import {
 } from '@/entities/transactions';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
+import { applyRelayV2Status, isRelayV2Transaction } from '@/features/solana/data/relayTransaction';
 import { queryClient } from '@/react-query';
 import { fetchRawTransaction } from '@/resources/transactions/transaction';
 import { useAssetUpdatesStore } from '@/state/assetUpdates/assetUpdates';
 import { pendingTransactionsActions, usePendingTransactionsStore } from '@/state/pendingTransactions';
 import { RelayExecutionStatus } from '@rainbow-me/sdk';
+import { RelayExecutionStatus as RelayV2ExecutionStatus } from '@rainbow-me/solana-sdk';
 import { SwapType } from '@rainbow-me/swaps';
 
 import { resolveTrackedTransaction } from './pendingTransactionResolution';
@@ -641,6 +643,42 @@ describe('watchPendingTransaction', () => {
     expect(mockFetchRawTransaction).not.toHaveBeenCalled();
     expect(refetchQueriesSpy).not.toHaveBeenCalled();
     expect(useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? []).toHaveLength(chainId === 1399811149 ? 0 : 1);
+  });
+
+  it('watches a partial v2 sell against the pre-swap wallet balance', async () => {
+    const pendingTransaction: PendingTransaction = {
+      ...buildManagedPendingTransaction({ hash: 'v2-execution', relayExecutionId: 'v2-execution' }),
+      to: 'solana-owner',
+      changes: [
+        {
+          asset: {
+            ...buildChangedAsset({ address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', chainId: 8453, name: 'Token', symbol: 'TKN' }),
+            balance: { amount: '1', display: '1 TKN' },
+          },
+          direction: TransactionDirection.OUT,
+          value: '250000000000000000',
+        },
+      ],
+      relayV2: { status: 'SUBMISSION_UNCERTAIN', expiresAtMs: Date.now() + 60000 },
+    };
+    if (!isRelayV2Transaction(pendingTransaction)) throw new Error('Expected a v2 transaction');
+    const confirmedTransaction: SettledTransaction = {
+      ...applyRelayV2Status(pendingTransaction, { status: RelayV2ExecutionStatus.Confirmed }),
+      status: TransactionStatus.confirmed,
+    };
+    pendingTransactionsActions.addPendingTransaction({ address: TEST_ADDRESS, pendingTransaction });
+    mockResolveTrackedTransaction.mockResolvedValue({ kind: 'settled', transaction: confirmedTransaction });
+    await watchPendingTransaction({
+      abortController: new AbortController(),
+      address: TEST_ADDRESS,
+      currency: TEST_CURRENCY,
+      transaction: pendingTransaction,
+    });
+
+    const [watched] = useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS];
+    expect(Object.values(watched.baselineQuantitiesByAssetId)).toEqual(['1000000000000000000']);
+    const stored = usePendingTransactionsStore.getState().pendingTransactions[TEST_ADDRESS]?.[0];
+    expect(stored?.changes?.[0]?.asset.balance?.amount).toBe('0.25');
   });
 
   it('refreshes both sides of a Solana-to-EVM settlement without querying Solana through the EVM endpoint', async () => {
