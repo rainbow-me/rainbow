@@ -16,6 +16,7 @@ import { type EthereumAddress } from '@/entities/wallet';
 import { type GasFee, type LegacySelectedGasFee, type SelectedGasFee } from '@/features/gas/types/gas';
 import { backendNetworksActions, useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId, type Network } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import {
   getBlockExplorer,
   openAddressInBlockExplorer,
@@ -215,7 +216,7 @@ function openNftInBlockExplorer({ contractAddress, tokenId, chainId }: { contrac
   openInBrowser(`${explorer}/token/${contractAddress}?a=${tokenId}`);
 }
 
-function getTransactionBlockExplorerUrl({ hash, chainId }: { hash: string; chainId: ChainId }): string | undefined {
+function getTransactionBlockExplorerUrl({ hash, chainId }: { hash: string; chainId: SupportedChainId }): string | undefined {
   if (!isString(hash)) return undefined;
   const explorer = useBackendNetworksStore.getState().getDefaultChains()[chainId]?.blockExplorers?.default?.url;
   if (!explorer) return undefined;

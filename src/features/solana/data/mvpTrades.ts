@@ -11,7 +11,13 @@ import { useBackendNetworksStore } from '@/features/network/stores/backendNetwor
 import { type SolanaAddress } from '@/features/solana/core/address';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { isSameRouteAsset, toRouteAsset, validateSwapReview } from '@/features/solana/core/swap';
-import { configureSolanaMvpSdk, onSolanaMvpSubmission, takeSolanaRouteMessage } from '@/features/solana/data/mvpSdk';
+import {
+  configureSolanaMvpSdk,
+  isSmartWalletSettingCurrent,
+  onSolanaMvpSubmission,
+  syncSmartWalletSetting,
+  takeSolanaRouteMessage,
+} from '@/features/solana/data/mvpSdk';
 import { getRelayV2Transaction, trackRelayV2Swap, updateRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
 import { readRelayV2Status } from '@/features/solana/data/relayTransaction';
 import { type PreparedSwap } from '@/features/solana/data/swapTypes';
@@ -81,6 +87,8 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
         throw new Error('Unable to unlock the selected EVM account.');
       }
       await assertSwapFunds(trade.account, trade.inputAsset, trade.input);
+      if (!isSmartWalletSettingCurrent(getAddress(trade.account.sourceEvmAddress)))
+        throw new Error('Your Smart Wallet setting changed. Review a new quote before signing.');
       begin();
       await execute.route(trade.prepared, { signer, provider, chainId });
     } else {
@@ -117,6 +125,9 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
   } catch (error) {
     if (error instanceof ManagedExecutionFailedError && error.executionId === trade.prepared.executionId) {
       setSubmissionStatus(RelayExecutionStatus.Failed);
+    } else if (getRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId)) {
+      // The relay may have rejected the submission or only its response was lost. If this check also fails, the watcher retries.
+      await checkMvpExecution(trade.account.sourceEvmAddress, trade.prepared.executionId).catch(() => undefined);
     }
     throw error;
   } finally {
@@ -133,22 +144,6 @@ export async function checkMvpExecution(address: string, executionId: RelayExecu
   const status = await readRelayV2Status(transaction);
   updateRelayV2Transaction(address, executionId, status);
   return status;
-}
-
-export async function getSwapBalances(
-  account: EnabledSolanaAccount,
-  assets: readonly SwapTokenListAsset[]
-): Promise<Record<string, bigint>> {
-  assertAccount(account);
-  const uniqueAssets = [...new Map(assets.map(asset => [asset.uniqueId, asset])).values()];
-  const balances = await Promise.all(
-    uniqueAssets.map(async asset => {
-      const balance = await swapAssetBalance(account, asset);
-      return [asset.uniqueId, balance] as const;
-    })
-  );
-  assertAccount(account);
-  return Object.fromEntries(balances);
 }
 
 async function swapAssetBalance(account: EnabledSolanaAccount, asset: SwapTokenListAsset): Promise<bigint> {
@@ -190,6 +185,7 @@ export async function prepareSwapTrade(
       : { asset: destinationAsset, recipient: account.address };
   let trade: PreparedSwap;
   if (sourceAsset.location === 'evm') {
+    await syncSmartWalletSetting(getAddress(account.sourceEvmAddress));
     const prepared = await execute.prepare.route({
       account: getAddress(account.sourceEvmAddress),
       publicClient: createDelegationPublicClient(sourceAsset.chainId),
