@@ -18,6 +18,7 @@ vi.mock('@/features/config/stores/remoteConfig', () => ({
 }));
 vi.mock('@/features/wallet/data/enableSolanaAccount', () => ({ getSolanaSource: vi.fn() }));
 vi.mock('@/resources/platform/client', () => ({ getPlatformClient: () => ({}) }));
+vi.mock('@/features/delegation/utils/willDelegate', () => ({ canUseDelegatedExecution: vi.fn() }));
 vi.mock('@/state/wallets/walletsStore', () => ({ useWalletsStore: {} }));
 vi.mock('@/logger', () => ({ logger: { DebugContext: { sdk: 'sdk' }, createServiceLogger: () => ({}) } }));
 
