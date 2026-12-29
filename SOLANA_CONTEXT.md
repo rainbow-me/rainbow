@@ -6,7 +6,7 @@ Start here when continuing the Solana project. This is the entry point to the cu
 
 Jin explicitly loosened the earlier additive-only production-code constraint. Prefer one shared function/component and update EVM callers when needed; handle actual chain differences inside narrow data/domain functions. Preserve production data and EVM behavior, but do not keep duplicate components or overloads just to avoid production changes. This supersedes older isolation guidance below.
 
-The current stack is #7960 → #7984 → #7985 → #7961 → #7963; wallet #7959 is merged. Shared favorites use one asset-object API and existing persistence. One CoinRow renders EVM and Solana; wallet balance rows share data selection and rendering. Token-search filtering is shared. SDK signing, EVM RAP execution, and provider/worklet adapters remain separate where their contracts differ. See [the boundary audit](docs/solana-review/shared-production-boundaries.md) for what changed and why retained boundaries exist.
+The current stack is #7960 → #7984 → #7985 → #7961 → #7963; wallet #7959 is merged. Shared favorites use one asset-object API and existing persistence. One CoinRow renders EVM and Solana; wallet balance rows share data selection and rendering. Token-search filtering is shared. SDK signing, EVM RAP execution, and provider/worklet adapters remain separate where their contracts differ.
 
 Older notes about SOL/USDC/BONK defaults, CoinRowView, SolanaSwapTokenRow and separate favorite overloads are superseded. Default placeholders and the native SOL custom image branch were removed. The shared Notion transaction matrix still records funded cases as Not run; refactor/unit checks do not establish release readiness.
 
@@ -19,10 +19,9 @@ The older `solana-derivation-simulator` checkout is not the current full-stack r
 ## Read in order
 
 1. [Global working preferences](/Users/jin/.codex/AGENTS.md) and this checkout's [AGENTS.md](AGENTS.md). The global instructions cover established-pattern reuse, backend contracts, authoritative state, narrow subscriptions, exact arithmetic, meaningful verification and isolated task setup.
-2. [Review stack index](docs/solana-review/README.md), followed by its four guides: [wallet](docs/solana-review/01-wallet.md), [balances](docs/solana-review/02-balances.md), [shared boundaries](docs/solana-review/shared-production-boundaries.md), and [swap flow](docs/solana-review/05-swap-flow.md). SDK execution is described in [PR #8012](https://github.com/rainbow-me/rainbow/pull/8012).
-3. [Manual test plan](docs/solana-swap-test-plan.md) and [recorded results](docs/solana-swap-test-results.csv). Separate automated tests, simulator checks, device authentication and actual funded settlement; do not present old results as verification of new revisions.
-4. [Historical findings](/Users/jin/rainbow_studio/chats/solana-wallet-abstraction/findings.html) and [Markdown findings](/Users/jin/rainbow_studio/chats/solana-wallet-abstraction/findings.md), including the external resources listed there. These contain superseded proposals. The adjacent `types.proposed.ts` and `types.ts.patch` are historical artifacts, not patches to apply automatically.
-5. Current GitHub PR descriptions, diffs and review discussions. Some review-index links pin older commits; use current code to resolve discrepancies and distinguish implemented decisions from proposals.
+2. [Manual test plan](docs/solana-swap-test-plan.md) and [recorded results](docs/solana-swap-test-results.csv). Separate automated tests, simulator checks, device authentication and actual funded settlement; do not present old results as verification of new revisions.
+3. [Historical findings](/Users/jin/rainbow_studio/chats/solana-wallet-abstraction/findings.html) and [Markdown findings](/Users/jin/rainbow_studio/chats/solana-wallet-abstraction/findings.md), including the external resources listed there. These contain superseded proposals. The adjacent `types.proposed.ts` and `types.ts.patch` are historical artifacts, not patches to apply automatically.
+4. Current GitHub PR descriptions, diffs and review discussions. Use current code to resolve discrepancies and distinguish implemented decisions from proposals.
 
 ## Review stack
 
@@ -42,7 +41,7 @@ Check current merge/base status rather than assuming these PRs remain open. Put 
 - Keep existing production wallet/keychain paths intact where possible. Solana uses separate key records to avoid existing EVM backup assumptions. Current records encode a 32-byte Ed25519 signing seed as Base58, not the older Base64 proposal. Derivation is `m/44'/501'/<accountIndex>'/0'`; the mnemonic remains the recovery source.
 - General wallet addresses and the keychain contract use raw addresses, not CAIP-10. Solana mint/address casing must be preserved. Current balance IDs use `address_chainId`, with Solana chain ID `1399811149`; CAIP identifiers remain appropriate at API boundaries.
 - Reuse EVM presentation and behavior, including loading, missing prices, caching, persistence, editing and numeric helpers. Keep Solana behind its feature flag. Avoid new UI, speculative fallback layers, duplicate state or compatibility code for superseded unshipped Solana data without a concrete requirement. Preserve production-data compatibility and security boundaries.
-- Minimize rerenders with indexed assets and narrow selectors. Follow the current balance guide/code rather than earlier separate-row or list-rebuilding proposals. Broader wallet-descriptor/discriminated-union designs in findings are not all implemented or required for this MVP.
+- Minimize rerenders with indexed assets and narrow selectors. Follow the current balance code rather than earlier separate-row or list-rebuilding proposals. Broader wallet-descriptor/discriminated-union designs in findings are not all implemented or required for this MVP.
 
 ## Recent integration context
 
