@@ -89,7 +89,7 @@ const approvalTypeValues = (transaction: RainbowTransaction) => {
   return [transaction.protocol || '', getApprovalLabel(transaction)];
 };
 
-const swapTypeValues = (changes: RainbowTransaction['changes'], status: RainbowTransaction['status']) => {
+const swapTypeValues = ({ changes, relayV2, status }: RainbowTransaction) => {
   const inChanges = changes?.filter(c => c?.direction === 'in') ?? [];
   const outChanges = changes?.filter(c => c?.direction === 'out') ?? [];
 
@@ -111,20 +111,25 @@ const swapTypeValues = (changes: RainbowTransaction['changes'], status: RainbowT
     return [valueOut, valueIn];
   }
 
-  if (!tokenIn?.asset.balance?.amount || !tokenOut?.asset.balance?.amount) return;
+  if (!tokenOut?.asset.balance?.amount) return;
+  // V2 relay status reports no received amount, so show it as unavailable next to the exact spent amount.
+  const isReceivedUnavailable = !!relayV2 && !!tokenIn && !tokenIn.asset.balance?.amount;
+  if (!isReceivedUnavailable && !tokenIn?.asset.balance?.amount) return;
 
   const totalBalanceOut = safeSum(outChanges, change => change?.asset.balance?.amount);
   const totalBalanceIn = safeSum(inChanges, change => change?.asset.balance?.amount);
 
   const valueOut = `${convertAmountToBalanceDisplay(totalBalanceOut.toString(), { ...tokenOut?.asset })}`;
-  const valueIn = `+${convertAmountToBalanceDisplay(totalBalanceIn.toString(), { ...tokenIn?.asset })}`;
+  const valueIn = isReceivedUnavailable
+    ? `— ${tokenIn.asset.symbol}`
+    : `+${convertAmountToBalanceDisplay(totalBalanceIn.toString(), { ...tokenIn?.asset })}`;
 
   return [valueOut, valueIn];
 };
 
 export const activityValues = (transaction: RainbowTransaction, nativeCurrency: NativeCurrencyKey) => {
-  const { changes, direction, type, status } = transaction;
-  if (checkForSwap(transaction)) return swapTypeValues(changes, status);
+  const { changes, direction, type } = transaction;
+  if (checkForSwap(transaction)) return swapTypeValues(transaction);
   if (checkForPendingSend(transaction)) return pendingSendTypeValues(transaction, nativeCurrency);
   if (['approve', 'revoke'].includes(type)) return approvalTypeValues(transaction);
 

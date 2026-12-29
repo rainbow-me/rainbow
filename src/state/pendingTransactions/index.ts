@@ -1,7 +1,13 @@
 import { createBaseStore, createStoreActions } from '@storesjs/stores';
 
 import { rainbowToastsActions } from '@/components/rainbow-toast/useRainbowToastsStore';
-import { hasConfirmedOnchainHash, isPendingTransaction, type PendingTransaction, type RainbowTransaction } from '@/entities/transactions';
+import {
+  hasConfirmedOnchainHash,
+  isPendingTransaction,
+  TransactionStatus,
+  type PendingTransaction,
+  type RainbowTransaction,
+} from '@/entities/transactions';
 import { shallowEqual } from '@/worklets/comparisons';
 
 export type PendingTransactionsState = {
@@ -63,7 +69,11 @@ export const usePendingTransactionsStore = createBaseStore<PendingTransactionsSt
         if (index === -1 || shallowEqual(transactions[index], resolvedTransaction)) return state;
 
         const nextTransactions = [...transactions];
-        const shouldRetain = isPendingTransaction(resolvedTransaction) || hasConfirmedOnchainHash(resolvedTransaction);
+        // Backend history cannot restore a confirmed v2 relay swap, so keep it even if the relay reported no source hash.
+        const shouldRetain =
+          isPendingTransaction(resolvedTransaction) ||
+          hasConfirmedOnchainHash(resolvedTransaction) ||
+          (!!resolvedTransaction.relayV2 && resolvedTransaction.status === TransactionStatus.confirmed);
 
         if (shouldRetain) nextTransactions[index] = resolvedTransaction;
         else nextTransactions.splice(index, 1);
