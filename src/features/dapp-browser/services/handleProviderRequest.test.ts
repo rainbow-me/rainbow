@@ -176,8 +176,9 @@ describe('repeated requests on an unsupported chain', () => {
     void request('eth_requestAccounts', params);
     void request('eth_requestAccounts', params);
     await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledTimes(2));
-    await request(method, params);
+    const { error } = await request(method, params);
 
+    expect(error?.message).toBe('Chain Id not supported');
     expect((logger.warn as Mock).mock.calls.map(([, details]) => details)).toEqual([
       { chainId: UNSUPPORTED_CHAIN_ID, method: 'eth_requestAccounts' },
       { chainId: UNSUPPORTED_CHAIN_ID, method },
