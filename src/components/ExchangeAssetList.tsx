@@ -4,6 +4,7 @@ import React, {
   useCallback,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
   type ForwardRefRenderFunction,
   type MutableRefObject,
@@ -193,6 +194,8 @@ const ExchangeAssetList: ForwardRefRenderFunction<SectionList, ExchangeAssetList
 
   const theme = useTheme();
   const { favoritesMetadata } = useFavorites();
+  const favoritesRef = useRef(favoritesMetadata);
+  favoritesRef.current = favoritesMetadata;
   const { nativeCurrency, nativeCurrencySymbol } = useAccountSettings();
 
   const enrichedItems = useMemo(
@@ -220,29 +223,27 @@ const ExchangeAssetList: ForwardRefRenderFunction<SectionList, ExchangeAssetList
           showFavoriteButton: itemProps.showFavoriteButton,
           testID,
           theme,
+          toggleFavorite: async (onNewEmoji: () => void) => {
+            // Saving moves the row to Favorites and unmounts its star, so animate before the save finishes.
+            if (Platform.OS === 'ios' && getSavedFavoriteId(rowData, favoritesRef.current) === undefined) onNewEmoji();
+            const isFavorite = await toggleFavorite(rowData);
+            if (isFavorite === undefined) return;
+            triggerHaptics(isFavorite ? 'notificationSuccess' : 'selection');
+          },
         })),
       })),
     [handleUnverifiedTokenPress, itemProps, items, nativeCurrency, nativeCurrencySymbol, onCopySwapDetailsText, testID, theme]
   );
 
+  // Keep row callbacks out of this memo: a new callback rerenders every row whenever any favorite changes.
   const itemsWithFavorite = useMemo(
     () =>
       enrichedItems.map(({ data, ...item }) => ({
         ...item,
-        data: data.map(rowData => {
-          const favorite = getSavedFavoriteId(rowData, favoritesMetadata) !== undefined;
-          return {
-            ...rowData,
-            favorite,
-            toggleFavorite: async (onNewEmoji: () => void) => {
-              // Saving moves the row to Favorites and unmounts its star, so animate before the save finishes.
-              if (!favorite && Platform.OS === 'ios') onNewEmoji();
-              const isFavorite = await toggleFavorite(rowData);
-              if (isFavorite === undefined) return;
-              triggerHaptics(isFavorite ? 'notificationSuccess' : 'selection');
-            },
-          };
-        }),
+        data: data.map(rowData => ({
+          ...rowData,
+          favorite: getSavedFavoriteId(rowData, favoritesMetadata) !== undefined,
+        })),
       })),
     [enrichedItems, favoritesMetadata]
   );
