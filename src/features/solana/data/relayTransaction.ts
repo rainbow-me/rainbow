@@ -1,5 +1,13 @@
-import { buildTransactionTitle, TransactionStatus, type RainbowTransaction } from '@/entities/transactions/transaction';
+import isEqual from 'react-fast-compare';
+
+import {
+  buildTransactionTitle,
+  TransactionDirection,
+  TransactionStatus,
+  type RainbowTransaction,
+} from '@/entities/transactions/transaction';
 import { getRelayV2Service } from '@/features/solana/data/relayService';
+import { convertRawAmountToBalance } from '@/helpers/utilities';
 import { RelayExecutionStatus, type ExecutionStatus, type RelayExecutionId } from '@rainbow-me/solana-sdk';
 
 export type RelayV2Transaction = RainbowTransaction & {
@@ -43,11 +51,29 @@ export function applyRelayV2Status(
   const onchain = result.onchain ?? transaction.relayV2.onchain;
   const source = onchain?.source;
   const hash = (source?.kind === 'evm' ? source.hashes[0] : source?.signatures[0]) ?? transaction.hash;
-  return {
+  const updated = {
     ...transaction,
     status,
     title: buildTransactionTitle(transaction.type, status),
     hash,
+    changes: status === TransactionStatus.confirmed ? getConfirmedChanges(transaction.changes) : transaction.changes,
     relayV2: { ...transaction.relayV2, status: result.status, onchain },
   };
+  // Polling usually finds no change; keep the same record so the queue is not rewritten.
+  return isEqual(updated, transaction) ? transaction : updated;
+}
+
+/**
+ * Confirmed displays read amounts from the asset balance. The spent amount is exact, but relay status
+ * does not report the received amount, so it stays unavailable until Solana history is supported.
+ */
+function getConfirmedChanges(changes: RainbowTransaction['changes']): RainbowTransaction['changes'] {
+  return changes?.map(change => {
+    if (!change) return change;
+    const isSpent = change.direction === TransactionDirection.OUT && change.value != null;
+    return {
+      ...change,
+      asset: { ...change.asset, balance: isSpent ? convertRawAmountToBalance(change.value ?? 0, change.asset) : undefined },
+    };
+  });
 }
