@@ -166,7 +166,7 @@ it('Discover displays saved favorites and follows changes made elsewhere', async
   expect(mocks.rows[0].favorite).toBe(false);
 });
 
-it.each([true, false])('Discover waits for a successful save before filling and celebrating (success=%s)', async success => {
+it.each([true, false])('Discover animates the star on tap, then fills it and plays the haptic after saving (success=%s)', async success => {
   mountDiscover();
   let resolve!: (token: RainbowToken) => void;
   let reject!: (error: Error) => void;
@@ -184,7 +184,7 @@ it.each([true, false])('Discover waits for a successful save before filling and 
   });
   expect(mocks.rows[0].favorite).toBe(false);
   expect(mocks.haptics).not.toHaveBeenCalled();
-  expect(onNewEmoji).not.toHaveBeenCalled();
+  expect(onNewEmoji).toHaveBeenCalledOnce();
 
   await act(async () => {
     if (success) resolve(mainnet);
@@ -192,7 +192,7 @@ it.each([true, false])('Discover waits for a successful save before filling and 
     await toggle;
   });
   expect(mocks.rows[0].favorite).toBe(success);
-  expect(onNewEmoji).toHaveBeenCalledTimes(success ? 1 : 0);
+  expect(onNewEmoji).toHaveBeenCalledOnce();
   expect(mocks.haptics.mock.calls).toEqual(success ? [['notificationSuccess']] : []);
 });
 

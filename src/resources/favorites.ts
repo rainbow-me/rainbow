@@ -98,7 +98,7 @@ async function fetchMetadata(addresses: SupportedAssetAddress[], chainId: Suppor
         mainnetAddress: ETH_ADDRESS,
         isNativeAsset: true,
         icon_url: 'https://rainbowme-res.cloudinary.com/image/upload/v1668565116/assets/ethereum/eth.png',
-        networks: {
+        networks: newFavoritesMeta[uniqueId]?.networks ?? {
           [ChainId.mainnet]: {
             address: ETH_ADDRESS,
             decimals: 18,
@@ -204,8 +204,15 @@ export async function toggleFavorite(asset: RainbowToken) {
     const metadata = await fetchMetadata([address], chainId);
     const favorite = metadata[uniqueId];
     const current = useFavoritesStore.getState().favorites ?? favorites;
-    // A linked deployment may have been saved while this metadata was loading.
-    if (getSavedFavoriteId(favorite, current) !== undefined) return true;
+    // A linked record may not list the tapped deployment, or may have been saved while this metadata was loading.
+    const linkedId = getSavedFavoriteId(favorite, current);
+    if (linkedId !== undefined) {
+      const linked = current[linkedId];
+      useFavoritesStore.setState({
+        favorites: { ...current, [linkedId]: { ...linked, networks: { ...linked.networks, ...favorite.networks } } },
+      });
+      return true;
+    }
     analytics.track(analytics.event.addFavoriteToken, {
       address,
       chainId,
@@ -225,12 +232,14 @@ type FavoriteAsset<C extends SupportedChainId> = RainbowToken<C> &
 /** Projects saved favorites onto their deployment on `chainId`; never replace the canonical saved record with the result. */
 export function getFavoriteAssets<C extends SupportedChainId>(favorites: Favorites, chainId: C): FavoriteAsset<C>[] {
   const network = useBackendNetworksStore.getState().getChainsName()[chainId];
-  const assets: FavoriteAsset<C>[] = [];
+  const assets = new Map<UniqueId, FavoriteAsset<C>>();
   for (const token of Object.values(favorites)) {
     const deployment = token.networks?.[chainId];
     if (!token.networks || !deployment) continue;
     const address = (chainId === SOLANA_CHAIN_ID ? deployment.address : deployment.address.toLowerCase()) as AssetAddress<C>;
-    assets.push({
+    const uniqueId = getUniqueId(address, chainId);
+    if (assets.has(uniqueId)) continue;
+    assets.set(uniqueId, {
       ...token,
       address,
       chainId,
@@ -242,10 +251,10 @@ export function getFavoriteAssets<C extends SupportedChainId>(favorites: Favorit
       mainnetAddress: getEvmAssetNetwork(token.networks, ChainId.mainnet)?.address || token.mainnetAddress || token.mainnet_address,
       network,
       networks: token.networks,
-      uniqueId: getUniqueId(address, chainId),
+      uniqueId,
     });
   }
-  return assets;
+  return [...assets.values()];
 }
 
 /**
