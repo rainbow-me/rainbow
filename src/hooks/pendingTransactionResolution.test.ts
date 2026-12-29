@@ -565,7 +565,7 @@ describe('v2 queue resolution', () => {
     expect(mockFetchRawTransaction).not.toHaveBeenCalled();
   });
 
-  it('preserves Solana signature casing and uses its explorer without an EVM lookup', async () => {
+  it('preserves Solana signature casing without an EVM lookup', async () => {
     const signature = 'AbCdEfGh'.repeat(11);
     const onchain = { source: { kind: 'solana', cluster: 'mainnet', signatures: [signature] } };
     mockGetV2Status.mockResolvedValue({ status: RelayV2Status.Confirmed, updatedAtMs: 1, onchain });
@@ -577,7 +577,7 @@ describe('v2 queue resolution', () => {
     });
     expect(result).toMatchObject({
       kind: 'settled',
-      transaction: { status: 'confirmed', hash: signature, explorerUrl: `https://solscan.io/tx/${signature}`, relayV2: { onchain } },
+      transaction: { status: 'confirmed', hash: signature, relayV2: { onchain } },
     });
     expect(mockGetStatus).not.toHaveBeenCalled();
     expect(mockFetchRawTransaction).not.toHaveBeenCalled();

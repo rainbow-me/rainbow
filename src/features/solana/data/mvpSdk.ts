@@ -1,12 +1,14 @@
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
+import { type Address } from 'viem';
 
+import { canUseDelegatedExecution } from '@/features/delegation/utils/willDelegate';
 import { getRelayV2Service } from '@/features/solana/data/relayService';
 import { getSolanaSource } from '@/features/wallet/data/enableSolanaAccount';
 import { logger } from '@/logger';
 import { getPlatformClient } from '@/resources/platform/client';
 import { useWalletsStore } from '@/state/wallets/walletsStore';
-import { configure, type RelayExecutionId, type RelayServiceClient } from '@rainbow-me/solana-sdk';
+import { configure, delegation, type RelayExecutionId, type RelayServiceClient } from '@rainbow-me/solana-sdk';
 
 let configuredRelay: RelayServiceClient | undefined;
 const SUBMISSION_CALLBACKS = new Map<RelayExecutionId, () => void>();
@@ -24,6 +26,19 @@ export function takeRouteReviewDetails(executionId: RelayExecutionId) {
   routeReviewDetails.delete(executionId);
   if (!details) throw new Error('Unable to complete the swap.');
   return details;
+}
+
+/** The preview SDK keeps its own Smart Wallet setting in memory, so copy the user's setting before preparing an EVM route. */
+export async function syncSmartWalletSetting(address: Address): Promise<void> {
+  if (canUseDelegatedExecution(address)) delegation.enable(address);
+  else delegation.disable(address);
+  // On first use the SDK store applies this change only after its async storage loads, one microtask later.
+  await Promise.resolve();
+}
+
+/** Returns false when the user's Smart Wallet setting changed after the last EVM route was prepared. */
+export function isSmartWalletSettingCurrent(address: Address): boolean {
+  return delegation.isEnabled(address) === canUseDelegatedExecution(address);
 }
 
 export function configureSolanaMvpSdk(): RelayServiceClient {
