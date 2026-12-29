@@ -1,6 +1,6 @@
 # Prepare and execute Solana swaps
 
-[PR #7961](https://github.com/rainbow-me/rainbow/pull/7961) follows [shared controller extraction #7985](https://github.com/rainbow-me/rainbow/pull/7985) and precedes [SDK UI integration #7963](https://github.com/rainbow-me/rainbow/pull/7963).
+[PR #8012](https://github.com/rainbow-me/rainbow/pull/8012) follows [shared controller extraction #8011](https://github.com/rainbow-me/rainbow/pull/8011) and precedes [SDK UI integration #8013](https://github.com/rainbow-me/rainbow/pull/8013).
 
 Start at `src/features/solana/data/mvpTrades.ts` (2 minutes): trace `prepareSwapTrade` to `executeMvpTrade` and its entry in the shared pending-transactions queue.
 
@@ -33,6 +33,9 @@ Native bundle verification, device authentication, service availability and fund
 - `src/features/solana/data/mvpSdk.ts`
 - `src/features/solana/data/mvpTrades.test.ts`
 - `src/features/solana/data/mvpTrades.ts`
+- `src/features/solana/data/relayTransaction.test.ts`
+- `src/features/solana/data/solanaRpc.test.ts`
+- `src/features/solana/data/solanaRpc.ts`
 - `src/features/solana/data/swapTypes.ts`
 - `src/features/wallet/data/loadSolanaSigner.ts`
 - `src/features/wallet/data/solanaWallet.test.ts`
@@ -48,7 +51,7 @@ V2 executions use the existing per-account pending queue and round-robin watcher
 
 `SUBMISSION_UNCERTAIN` remains pending metadata, with no global lock on new swaps. Duplicate submission of the same prepared execution remains blocked. The queue keeps its existing persistence delay, by Jin's choice; this supersedes the earlier immediate-persistence single-slot store. Force-closing before the delayed write can lose the newest record. No migration is added for superseded, unshipped Solana state.
 
-The backend does not yet support Solana transaction-by-hash or transaction-history endpoints. V2 status resolution therefore makes no history requests, including for EVM-to-Solana and Solana-to-EVM routes. Confirmed local swaps with onchain evidence remain visible even if EVM history indexes only their source hash. Actual received amounts are unavailable from relay status, so finished swaps keep showing the submitted exact input and the quoted output until Solana history is supported. Records go through the same `convertNewTransactionToRainbowTransaction` as EVM transactions; the amounts on finished swaps depend on [#7938](https://github.com/rainbow-me/rainbow/pull/7938), which makes that converter store transaction amounts instead of wallet balances. Solana balances refresh on confirmation for the selected paired account on either side of the route; EVM source and destination assets use the existing EVM asset-update flow. EVM providers, balances, contracts and queued metadata follow the selected chain; output recipients use the paired address for the destination chain.
+The backend does not yet support Solana transaction-by-hash or transaction-history endpoints. V2 status resolution therefore makes no history requests, including for EVM-to-Solana and Solana-to-EVM routes. Confirmed local swaps with onchain evidence remain visible even if EVM history indexes only their source hash. Actual received amounts are unavailable from relay status, so finished swaps show the submitted exact input and an unavailable (—) received amount until Solana history is supported ([APP-4247](https://linear.app/rainbow/issue/APP-4247)). Records go through the same `convertNewTransactionToRainbowTransaction` as EVM transactions; `applyRelayV2Status` sets the confirmed amounts. A confirmed swap stays in Activity even if the relay reported no source hash. Solana balances refresh on confirmation for the selected paired account on either side of the route; EVM source and destination assets use the existing EVM asset-update flow. EVM providers, balances, contracts and queued metadata follow the selected chain; output recipients use the paired address for the destination chain.
 
 Tests cover multiple executions, account isolation, delayed persistence/recovery, stale responses, v1/v2 routing, shared toasts, endpoint exclusion and source-only history. Simulator restart recovery and funded settlement require manual verification.
 
