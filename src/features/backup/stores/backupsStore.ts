@@ -65,6 +65,11 @@ interface BackupsStore {
   }>;
 }
 
+// On Android, a rejected native call carries the Java exception class as the error's `name`.
+const NETWORK_ERROR_NAME = /^(java\.io|java\.net|javax\.net\.ssl)\./;
+
+const isNetworkError = (error: unknown) => error instanceof Error && NETWORK_ERROR_NAME.test(error.name);
+
 const returnEarlyIfLockedStates = [CloudBackupState.Syncing, CloudBackupState.Fetching];
 
 const hasManuallyBackedUpWallet = () => {
@@ -124,6 +129,7 @@ export const backupsStore = createBaseStore<BackupsStore>(
 
     syncAndFetchBackups: async (retryOnFailure = true, retryCount = 0) => {
       const { status } = get();
+      let failedOnNetwork = false;
 
       const timeoutPromise = new Promise<{ success: boolean; retry?: boolean }>(resolve => {
         setTimeout(() => {
@@ -190,9 +196,15 @@ export const backupsStore = createBaseStore<BackupsStore>(
             retry: false,
           };
         } catch (e) {
-          logger.error(new RainbowError('[backupsStore]: Failed to fetch all backups'), {
-            error: e,
-          });
+          failedOnNetwork = isNetworkError(e);
+          if (failedOnNetwork) {
+            // Being offline is expected, so leave a breadcrumb instead of reporting an error
+            logger.info('[backupsStore]: Failed to fetch all backups because of a network error');
+          } else {
+            logger.error(new RainbowError('[backupsStore]: Failed to fetch all backups'), {
+              error: e,
+            });
+          }
           set({ status: CloudBackupState.FailedToInitialize });
 
           // See https://developers.google.com/android/reference/com/google/android/gms/auth/api/signin/GoogleSignInStatusCodes#public-static-final-int-sign_in_cancelled
@@ -232,7 +244,7 @@ export const backupsStore = createBaseStore<BackupsStore>(
         return get().syncAndFetchBackups(retryOnFailure, retryCount + 1);
       }
 
-      if (retry && retryCount >= MAX_RETRIES) {
+      if (retry && retryCount >= MAX_RETRIES && !failedOnNetwork) {
         logger.error(new RainbowError('[backupsStore]: Max retry attempts reached. Sync failed.'));
       }
 
