@@ -1,5 +1,4 @@
 import { buildTransactionTitle, TransactionStatus, type RainbowTransaction } from '@/entities/transactions/transaction';
-import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { getRelayV2Service } from '@/features/solana/data/relayService';
 import { RelayExecutionStatus, type ExecutionStatus, type RelayExecutionId } from '@rainbow-me/solana-sdk';
 
@@ -49,10 +48,6 @@ export function applyRelayV2Status(
     status,
     title: buildTransactionTitle(transaction.type, status),
     hash,
-    explorerUrl:
-      transaction.chainId === SOLANA_CHAIN_ID && hash !== transaction.relayExecutionId
-        ? `https://solscan.io/tx/${hash}`
-        : transaction.explorerUrl,
     relayV2: { ...transaction.relayV2, status: result.status, onchain },
   };
 }

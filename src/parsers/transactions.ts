@@ -140,7 +140,10 @@ export const parseTransaction = (transaction: Transaction, nativeCurrency: Nativ
   } satisfies RainbowTransaction;
 };
 
-export const convertNewTransactionToRainbowTransaction = (tx: NewTransaction): RainbowTransaction => {
+/** Relay executions have no wallet nonce, so only transactions sent by the wallet must supply one. */
+type ConvertibleTransaction = Omit<NewTransaction, 'nonce'> & Pick<RainbowTransaction, 'nonce'>;
+
+export const convertNewTransactionToRainbowTransaction = (tx: ConvertibleTransaction): RainbowTransaction => {
   const asset = tx?.changes?.[0]?.asset || tx.asset;
   const status = TransactionStatus.pending;
 
