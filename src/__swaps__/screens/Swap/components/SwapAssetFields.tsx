@@ -66,7 +66,10 @@ export function SwapAssetFields({ output = false }: { output?: boolean }) {
                   SwapInputController.inputMethod.value = amountKey;
                   SwapInputController.inputValues.modify(values => {
                     'worklet';
-                    return { ...values, [amountKey]: numericValue };
+                    // Reanimated does not capture a variable used only as a computed key in an object literal.
+                    const next = { ...values };
+                    next[amountKey] = numericValue;
+                    return next;
                   });
                 }
               : undefined
