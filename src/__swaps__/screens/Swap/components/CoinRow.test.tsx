@@ -89,6 +89,14 @@ it.each([asset, solanaAsset])('renders favorite state and forwards the exact $sy
 it('omits output actions for input rows', () => {
   expect(actions({ output: false })).toBeUndefined();
 });
+it('shows the token amount under the name and the cash value in the balance pill', () => {
+  const row = CoinRow({ asset, subtitle: '1.5 ETH', balance: '$4,500.00', onPress: vi.fn() });
+  const content = row.props.children.props.children[0].props.children.props.children.props.children;
+  const [details, pill] = content.props.children;
+  const [, text] = details.props.children;
+  expect(text.props.children[1].props.children.props.children).toBe('1.5 ETH');
+  expect(pill.props.balance).toBe('$4,500.00');
+});
 it.each([
   { ...asset, isNativeAsset: true },
   { ...asset, address: zeroAddress, uniqueId: `${zeroAddress}_8453`, chainId: 8453 as const, isNativeAsset: true },

@@ -1,5 +1,8 @@
+import { runInNewContext } from 'node:vm';
+
 import { type ReactElement } from 'react';
 
+import { transformFileSync } from '@babel/core';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { expect, it, vi } from 'vitest';
 
@@ -147,4 +150,15 @@ it('shares empty selection, zero balance and selected-symbol updates', () => {
   selected.value = null;
   expect(find(tree, 'Action').props.label.value).toBe('Select');
   expect(find(tree, 'BalanceBadge').props.label.value).toBe('Token to swap');
+});
+
+it.each(['inputAmount', 'outputAmount'])('pastes into %s with the compiled worklet', amountKey => {
+  const result = transformFileSync('src/__swaps__/screens/Swap/components/SwapAssetFields.tsx', { compact: false, envName: 'production' });
+  // The UI thread runs this generated source with only the variables Reanimated captured, unlike the closure tested above.
+  const worklets = [...(result?.code ?? '').matchAll(/code: ("function .*?")\s*[,}]/g)].map(match => JSON.parse(match[1]) as string);
+  const source = worklets.find(worklet => worklet.includes('numericValue'));
+  expect(source).toBeDefined();
+  const paste = runInNewContext(`(${source})`);
+  const values = { inputAmount: 1, outputAmount: 2 };
+  expect({ ...paste.call({ __closure: { amountKey, numericValue: 25 } }, values) }).toEqual({ ...values, [amountKey]: 25 });
 });
