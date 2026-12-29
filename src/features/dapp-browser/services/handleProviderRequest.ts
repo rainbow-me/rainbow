@@ -102,9 +102,10 @@ export function createTransport<TPayload, TResponse>({ messenger, topic }: { mes
 /**
  * Uses extensionMessenger to send messages to popup for the user to approve or reject
  * @param {PendingRequest} request
+ * @param dappMethod The method the dapp called. The provider turns a chain switch into a connection when there is no session.
  * @returns {boolean}
  */
-const messengerProviderRequestFn = async (messenger: Messenger, request: ProviderRequestPayload) => {
+const messengerProviderRequestFn = async (messenger: Messenger, request: ProviderRequestPayload, dappMethod: string) => {
   const hostSessions = useAppSessionsStore.getState().getActiveSession({ host: getDappHost(request.meta?.sender.url) || '' });
   const appSession =
     hostSessions && hostSessions.sessions?.[hostSessions.activeSessionAddress]
@@ -115,10 +116,19 @@ const messengerProviderRequestFn = async (messenger: Messenger, request: Provide
       : null;
 
   if (request.method === 'eth_requestAccounts') {
-    const dappData = await getDappMetadata({ url: getDappHost(request.meta?.sender.url) });
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore - chainId is not defined in the type
-    const chainId = request.params?.[0]?.chainId ? BigNumber.from(request.params?.[0]?.chainId).toNumber() : undefined;
+    let chainId = request.params?.[0]?.chainId ? BigNumber.from(request.params?.[0]?.chainId).toNumber() : undefined;
+    if (chainId !== undefined && !isSupportedChainId(chainId)) {
+      // Connecting on another chain would report a switch that did not happen.
+      if (dappMethod === 'wallet_switchEthereumChain') rejectUnsupportedChain(chainId, dappMethod);
+
+      // When connecting, the chain is only a suggestion: fall back to the default one.
+      logger.warn('[dappBrowser]: ignored unsupported chain suggested by dapp', { chainId, method: dappMethod });
+      chainId = undefined;
+    }
+
+    const dappData = await getDappMetadata({ url: getDappHost(request.meta?.sender.url) });
     const response = await handleDappBrowserConnectionPrompt({
       dappName: dappData?.appName || request.meta?.sender.title || '',
       dappUrl: request.meta?.sender.url || '',
@@ -138,6 +148,10 @@ const messengerProviderRequestFn = async (messenger: Messenger, request: Provide
     });
     return response;
   } else {
+    // Sessions can hold a chain we no longer support, or one saved before connecting checked it.
+    const chainId = appSession?.chainId || ChainId.mainnet;
+    if (!isSupportedChainId(chainId)) rejectUnsupportedChain(chainId, request.method);
+
     const origin = request.meta?.sender.url || '';
     const cached = getCachedDappMetadata(getDappHost(origin));
 
@@ -147,7 +161,7 @@ const messengerProviderRequestFn = async (messenger: Messenger, request: Provide
       address: appSession?.address || '',
       dappUrl: origin,
       payload: request,
-      chainId: appSession?.chainId ? appSession?.chainId : ChainId.mainnet,
+      chainId,
     });
 
     return response as object;
@@ -258,6 +272,14 @@ const debouncedUnsupportedChainAlert = debounce(
   { leading: true, trailing: false }
 );
 
+/** Tells the user, and the dapp through the thrown error. */
+const rejectUnsupportedChain = (chainId: number, method: string): never => {
+  // Never log the params: they hold the message or transaction.
+  logger.warn('[dappBrowser]: rejected request on unsupported chain', { chainId, method });
+  debouncedUnsupportedChainAlert();
+  throw new Error('Chain Id not supported');
+};
+
 const debouncedNoActiveSessionAlert = debounce(
   () => {
     const isDappBrowserFocused = useNavigationStore.getState().activeRoute === Routes.DAPP_BROWSER_SCREEN;
@@ -273,7 +295,7 @@ export const handleProviderRequestApp = ({ messenger, data, meta }: { messenger:
   const providerRequestTransport = createTransport<ProviderRequestPayload, ProviderResponse>({ messenger, topic: 'providerRequest' });
   const isSupportedChain = (chainId: number) => isSupportedChainId(chainId);
   const getFeatureFlags = () => ({ custom_rpc: false });
-  const messengerProviderRequest = (request: ProviderRequestPayload) => messengerProviderRequestFn(messenger, request);
+  const messengerProviderRequest = (request: ProviderRequestPayload) => messengerProviderRequestFn(messenger, request, data.payload.method);
   const onAddEthereumChain = ({
     proposedChain,
     callbackOptions,
