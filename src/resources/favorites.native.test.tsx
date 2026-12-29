@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   haptics: vi.fn(),
   rows: [] as DiscoverRow[],
+  navigation: {},
+  theme: {},
 }));
 vi.mock('react-native', async original => ({
   ...(await original<typeof import('react-native')>()),
@@ -39,9 +41,9 @@ vi.mock('@/components/easing-gradient/EasingGradient', () => ({ EasingGradient: 
 vi.mock('@/design-system', () => ({ Box: ({ children }: React.PropsWithChildren) => children }));
 vi.mock('@/hooks/useAccountSettings', () => ({ default: () => ({ nativeCurrency: 'USD', nativeCurrencySymbol: '$' }) }));
 vi.mock('@/hooks/useAndroidScrollViewGestureHandler', () => ({ default: () => ({}) }));
-vi.mock('@/navigation/Navigation', () => ({ useNavigation: () => ({}) }));
+vi.mock('@/navigation/Navigation', () => ({ useNavigation: () => mocks.navigation }));
 vi.mock('@/styles', () => ({ colors: {} }));
-vi.mock('@/theme/ThemeContext', () => ({ useTheme: () => ({}) }));
+vi.mock('@/theme/ThemeContext', () => ({ useTheme: () => mocks.theme }));
 vi.mock('@storesjs/stores', async original => {
   const stores = await original<typeof import('@storesjs/stores')>();
   return {
@@ -147,6 +149,7 @@ it('Discover displays saved favorites and follows changes made elsewhere', async
   mocks.store.setState({ favorites: { [mainnet.uniqueId]: mainnet } });
   mountDiscover();
   expect(mocks.rows[0].favorite).toBe(true);
+  const initialRow = mocks.rows[0];
 
   const onNewEmoji = vi.fn();
   let toggle!: Promise<void>;
@@ -164,6 +167,8 @@ it('Discover displays saved favorites and follows changes made elsewhere', async
   expect(mocks.rows[0].favorite).toBe(true);
   await act(async () => toggleFavorite(solana));
   expect(mocks.rows[0].favorite).toBe(false);
+  // Only `favorite` may change, or every row rerenders.
+  expect({ ...mocks.rows[0], favorite: true }).toEqual(initialRow);
 });
 
 it.each([true, false])('Discover animates the star on tap, then fills it and plays the haptic after saving (success=%s)', async success => {
