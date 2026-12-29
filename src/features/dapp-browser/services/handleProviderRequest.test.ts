@@ -67,7 +67,7 @@ afterAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Moves past the alert's debounce, so each test can show it again.
+  // Moves past the alert and warning debounces, so each test starts fresh.
   vi.advanceTimersByTime(time.seconds(1));
   useAppSessionsStore.setState({ appSessions: {} });
   useNavigationStore.setState({ activeRoute: Routes.DAPP_BROWSER_SCREEN });
@@ -141,6 +141,47 @@ describe('connecting', () => {
     expect(mockHandleAction).not.toHaveBeenCalled();
     expect(savedChainId()).toBeUndefined();
     expect(Alert.alert).toHaveBeenCalledOnce();
+  });
+
+  test('connects on the supported chain a dapp switches to when not connected', async () => {
+    const response = request('wallet_switchEthereumChain', [{ chainId: toHex(ChainId.base) }]);
+
+    await approveConnection();
+
+    expect(await response).toMatchObject({ result: null });
+    expect(savedChainId()).toBe(ChainId.base);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('repeated requests on an unsupported chain', () => {
+  const method = 'wallet_switchEthereumChain';
+  const params = [{ chainId: toHex(UNSUPPORTED_CHAIN_ID) }];
+
+  test('answers every rejected request but logs once, even when the browser is not focused', async () => {
+    useNavigationStore.setState({ activeRoute: Routes.WALLET_SCREEN });
+
+    const responses = await Promise.all(Array.from({ length: 20 }, () => request(method, params)));
+
+    expect(responses.map(({ error }) => error?.message)).toEqual(Array(20).fill('Chain Id not supported'));
+    expect((logger.warn as Mock).mock.calls).toEqual([[expect.any(String), { chainId: UNSUPPORTED_CHAIN_ID, method }]]);
+    expect(Alert.alert).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(time.seconds(1));
+    await request(method, params);
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  test('logs an ignored suggestion once, without hiding a rejection that follows', async () => {
+    void request('eth_requestAccounts', params);
+    void request('eth_requestAccounts', params);
+    await vi.waitFor(() => expect(mockHandleAction).toHaveBeenCalledTimes(2));
+    await request(method, params);
+
+    expect((logger.warn as Mock).mock.calls.map(([, details]) => details)).toEqual([
+      { chainId: UNSUPPORTED_CHAIN_ID, method: 'eth_requestAccounts' },
+      { chainId: UNSUPPORTED_CHAIN_ID, method },
+    ]);
   });
 });
 

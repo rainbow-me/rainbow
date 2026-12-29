@@ -124,7 +124,7 @@ const messengerProviderRequestFn = async (messenger: Messenger, request: Provide
       if (dappMethod === 'wallet_switchEthereumChain') rejectUnsupportedChain(chainId, dappMethod);
 
       // When connecting, the chain is only a suggestion: fall back to the default one.
-      logger.warn('[dappBrowser]: ignored unsupported chain suggested by dapp', { chainId, method: dappMethod });
+      warnIgnoredUnsupportedChain({ chainId, method: dappMethod });
       chainId = undefined;
     }
 
@@ -272,10 +272,20 @@ const debouncedUnsupportedChainAlert = debounce(
   { leading: true, trailing: false }
 );
 
+// Warnings go to Sentry, and a dapp can repeat these requests without the user.
+// Never log the params: they hold the message or transaction.
+const debouncedUnsupportedChainWarning = (message: string) =>
+  debounce((details: { chainId: number; method: string }) => logger.warn(message, details), time.seconds(1), {
+    leading: true,
+    trailing: false,
+  });
+
+const warnIgnoredUnsupportedChain = debouncedUnsupportedChainWarning('[dappBrowser]: ignored unsupported chain suggested by dapp');
+const warnRejectedUnsupportedChain = debouncedUnsupportedChainWarning('[dappBrowser]: rejected request on unsupported chain');
+
 /** Tells the user, and the dapp through the thrown error. */
 const rejectUnsupportedChain = (chainId: number, method: string): never => {
-  // Never log the params: they hold the message or transaction.
-  logger.warn('[dappBrowser]: rejected request on unsupported chain', { chainId, method });
+  warnRejectedUnsupportedChain({ chainId, method });
   debouncedUnsupportedChainAlert();
   throw new Error('Chain Id not supported');
 };
