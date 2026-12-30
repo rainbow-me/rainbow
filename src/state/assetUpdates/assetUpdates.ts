@@ -9,7 +9,10 @@ import { useUserAssetsStore } from '@/state/assets/userAssets';
 
 // ============ Types ========================================================== //
 
-export type AssetUpdateTransaction = Pick<RainbowTransaction, 'asset' | 'chainId' | 'changes' | 'hash' | 'minedAt' | 'type'>;
+export type AssetUpdateTransaction = Pick<
+  RainbowTransaction,
+  'asset' | 'chainId' | 'changes' | 'hash' | 'minedAt' | 'preTransactionBalances' | 'type'
+>;
 
 export type WatchedAssetUpdateTransaction = {
   baselineQuantitiesByAssetId: Readonly<Record<string, string>>;
@@ -26,7 +29,6 @@ type AssetUpdatesStore = {
 
 type TrackedAsset = {
   address: string;
-  balance?: { amount?: string } | null;
   chainId: number;
   decimals: number;
   uniqueId?: string;
@@ -122,12 +124,13 @@ function buildBaselineQuantitiesByAssetId(transaction: AssetUpdateTransaction, u
   if (transaction.changes?.length) {
     for (const change of transaction.changes) {
       if (!change?.asset) continue;
-      writeBaselineQuantity(change.asset, baselineQuantitiesByAssetId, userAssets);
+      writeBaselineQuantity(change.asset, baselineQuantitiesByAssetId, transaction.preTransactionBalances, userAssets);
     }
     return baselineQuantitiesByAssetId;
   }
 
-  if (transaction.asset) writeBaselineQuantity(transaction.asset, baselineQuantitiesByAssetId, userAssets);
+  if (transaction.asset)
+    writeBaselineQuantity(transaction.asset, baselineQuantitiesByAssetId, transaction.preTransactionBalances, userAssets);
 
   return baselineQuantitiesByAssetId;
 }
@@ -135,11 +138,12 @@ function buildBaselineQuantitiesByAssetId(transaction: AssetUpdateTransaction, u
 function writeBaselineQuantity(
   asset: TrackedAsset,
   baselineQuantitiesByAssetId: Record<string, string>,
+  preTransactionBalances: AssetUpdateTransaction['preTransactionBalances'],
   userAssets: Map<string, ParsedSearchAsset>
 ) {
   const assetId = asset.uniqueId ?? getUniqueId(asset.address, asset.chainId);
-  const currentAsset = userAssets.get(assetId);
-  const balanceAmount = asset.balance?.amount ?? currentAsset?.balance.amount ?? '0';
+  // Not `asset.balance`, which holds the transaction amount.
+  const balanceAmount = preTransactionBalances?.[assetId] ?? userAssets.get(assetId)?.balance.amount ?? '0';
 
   baselineQuantitiesByAssetId[assetId] = convertAmountToRawAmount(balanceAmount, asset.decimals);
 }

@@ -150,7 +150,8 @@ export async function checkMvpExecution(address: string, executionId: RelayExecu
   const transaction = getRelayV2Transaction(address, executionId);
   if (!transaction) throw new Error('No execution to check.');
   const status = await readRelayV2Status(transaction);
-  updateRelayV2Transaction(address, executionId, status);
+  // Leave a confirmation to the pending-transaction watcher, which also refreshes balances, as for EVM swaps.
+  if (status.status !== RelayExecutionStatus.Confirmed) updateRelayV2Transaction(address, executionId, status);
   return status;
 }
 
