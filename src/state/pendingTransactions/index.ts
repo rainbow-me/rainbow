@@ -3,11 +3,13 @@ import { createBaseStore, createStoreActions } from '@storesjs/stores';
 import { rainbowToastsActions } from '@/components/rainbow-toast/useRainbowToastsStore';
 import {
   hasConfirmedOnchainHash,
+  isAwaitingRelayTransactionHash,
   isPendingTransaction,
   TransactionStatus,
   type PendingTransaction,
   type RainbowTransaction,
 } from '@/entities/transactions';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { shallowEqual } from '@/worklets/comparisons';
 
 export type PendingTransactionsState = {
@@ -70,10 +72,13 @@ export const usePendingTransactionsStore = createBaseStore<PendingTransactionsSt
 
         const nextTransactions = [...transactions];
         // Backend history cannot restore a confirmed v2 relay swap, so keep it even if the relay reported no source hash.
+        // It also cannot restore a Solana source transaction, so keep a failed or refunded swap that has a signature.
         const shouldRetain =
           isPendingTransaction(resolvedTransaction) ||
           hasConfirmedOnchainHash(resolvedTransaction) ||
-          (!!resolvedTransaction.relayV2 && resolvedTransaction.status === TransactionStatus.confirmed);
+          (!!resolvedTransaction.relayV2 &&
+            (resolvedTransaction.status === TransactionStatus.confirmed ||
+              (resolvedTransaction.chainId === SOLANA_CHAIN_ID && !isAwaitingRelayTransactionHash(resolvedTransaction))));
 
         if (shouldRetain) nextTransactions[index] = resolvedTransaction;
         else nextTransactions.splice(index, 1);
