@@ -106,6 +106,8 @@ export interface RainbowTransaction {
   fee?: RainbowTransactionFee;
   explorerLabel?: string;
   explorerUrl?: string;
+  /** Wallet balances when the transaction was submitted, by asset ID. `changes[].asset.balance` holds the transaction amount instead. */
+  preTransactionBalances?: Readonly<Record<string, string>>;
   /** Relay execution id when the transaction originated from managed relay execution. */
   relayExecutionId?: string;
   /** Destination-chain hashes the relay has reported for a managed crosschain execution. */

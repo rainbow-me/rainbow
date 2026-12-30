@@ -630,13 +630,8 @@ function buildAssetUpdateTransaction({
       {
         asset: {
           address: BASE_TOKEN_ADDRESS,
-          balance:
-            typeof sellBalanceAmount === 'string'
-              ? {
-                  amount: sellBalanceAmount,
-                  display: sellBalanceAmount,
-                }
-              : undefined,
+          // The transaction amount, which the watcher must not treat as the wallet balance.
+          balance: { amount: '0.25', display: '0.25' },
           chainId: 8453,
           decimals: 18,
           name: 'Token A',
@@ -649,13 +644,8 @@ function buildAssetUpdateTransaction({
       {
         asset: {
           address: OPTIMISM_TOKEN_ADDRESS,
-          balance:
-            typeof buyBalanceAmount === 'string'
-              ? {
-                  amount: buyBalanceAmount,
-                  display: buyBalanceAmount,
-                }
-              : undefined,
+          // The transaction amount, which the watcher must not treat as the wallet balance.
+          balance: { amount: '0.25', display: '0.25' },
           chainId: 10,
           decimals: 18,
           name: 'Token B',
@@ -668,6 +658,10 @@ function buildAssetUpdateTransaction({
     ],
     hash: hash ?? '0x1111111111111111111111111111111111111111111111111111111111111111',
     minedAt: undefined,
+    preTransactionBalances: {
+      ...(sellBalanceAmount ? { [getUniqueId(BASE_TOKEN_ADDRESS, 8453)]: sellBalanceAmount } : undefined),
+      ...(buyBalanceAmount ? { [getUniqueId(OPTIMISM_TOKEN_ADDRESS, 10)]: buyBalanceAmount } : undefined),
+    },
     type: 'swap' as const,
   };
 }

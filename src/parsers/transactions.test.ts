@@ -37,7 +37,13 @@ const walletAsset = {
 
 describe('convertNewTransactionToRainbowTransaction', () => {
   it('keeps swap amounts correct after confirmation without changing wallet balances', () => {
-    const boughtAsset = { ...walletAsset, decimals: 6, symbol: 'USDC', balance: { amount: '500', display: '500 USDC' } };
+    const boughtAsset = {
+      ...walletAsset,
+      uniqueId: 'usdc_8453',
+      decimals: 6,
+      symbol: 'USDC',
+      balance: { amount: '500', display: '500 USDC' },
+    };
     const transaction = convertNewTransactionToRainbowTransaction({
       ...baseTransaction,
       changes: [
@@ -53,6 +59,9 @@ describe('convertNewTransactionToRainbowTransaction', () => {
       { amount: '2', display: '2.00 USDC' },
     ]);
     expect(transaction.asset).toBe(transaction.changes?.[0]?.asset);
+    expect(transaction.preTransactionBalances).toEqual({ eth_8453: '7.246', usdc_8453: '500' });
+    const spedUp = convertNewTransactionToRainbowTransaction({ ...transaction, type: 'speed_up', nonce: 7 });
+    expect(spedUp.preTransactionBalances).toEqual(transaction.preTransactionBalances);
     expect(walletAsset.balance.amount).toBe('7.246');
     expect(boughtAsset.balance.amount).toBe('500');
   });

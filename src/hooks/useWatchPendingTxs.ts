@@ -87,7 +87,11 @@ export async function watchPendingTransaction({
     rainbowToastsActions.handleTransaction(settledTransaction);
 
     if (settledTransaction.status === TransactionStatus.confirmed) {
-      useAssetUpdatesStore.getState().addWatchedTransactions({ address, transactions: [settledTransaction] });
+      // A transaction fetched from the backend has no wallet balances, so take them from the pending record.
+      useAssetUpdatesStore.getState().addWatchedTransactions({
+        address,
+        transactions: [{ ...settledTransaction, preTransactionBalances: transaction.preTransactionBalances }],
+      });
 
       analytics.track(event.pendingTransactionResolved, {
         chainId: settledTransaction.chainId,

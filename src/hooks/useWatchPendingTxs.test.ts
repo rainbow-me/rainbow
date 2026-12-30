@@ -603,6 +603,52 @@ describe('watchPendingTransaction', () => {
     expect(refetchQueriesSpy).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['send', 'swap'] as const)('watches a partial %s against the pre-transaction wallet balance', async type => {
+    const wallet = buildChangedAsset({
+      address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      chainId: 8453,
+      name: 'Token',
+      symbol: 'TKN',
+    });
+    // Backend records and stored swaps both carry the transaction amount in the asset balance.
+    const moved = { ...wallet, balance: { amount: '0.25', display: '0.25 TKN' } };
+    const changes = [{ asset: moved, direction: TransactionDirection.OUT, value: '250000000000000000' }];
+    const pendingTransaction: PendingTransaction = {
+      asset: type === 'send' ? wallet : moved,
+      chainId: 8453,
+      changes: type === 'send' ? undefined : changes,
+      from: TEST_ADDRESS,
+      hash: '0x1111111111111111111111111111111111111111111111111111111111111111',
+      network: 'Base',
+      nonce: 7,
+      preTransactionBalances: { [wallet.uniqueId]: '1' },
+      status: TransactionStatus.pending,
+      title: `${type}.pending`,
+      to: null,
+      type,
+    };
+    pendingTransactionsActions.addPendingTransaction({ address: TEST_ADDRESS, pendingTransaction });
+    mockResolveTrackedTransaction.mockResolvedValue({
+      kind: 'settled',
+      transaction: {
+        ...pendingTransaction,
+        asset: moved,
+        changes,
+        preTransactionBalances: type === 'send' ? undefined : pendingTransaction.preTransactionBalances,
+        status: TransactionStatus.confirmed,
+      },
+    });
+    await watchPendingTransaction({
+      abortController: new AbortController(),
+      address: TEST_ADDRESS,
+      currency: TEST_CURRENCY,
+      transaction: pendingTransaction,
+    });
+
+    const [watched] = useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS];
+    expect(watched.baselineQuantitiesByAssetId).toEqual({ [wallet.uniqueId]: '1000000000000000000' });
+  });
+
   it('drops a confirmed managed overlay immediately when relay provides no onchain hash', async () => {
     const pendingTransaction = buildManagedPendingTransaction({ hash: 'execution-1', relayExecutionId: 'execution-1' });
     const confirmedTransaction: SettledTransaction = {

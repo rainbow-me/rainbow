@@ -1,6 +1,7 @@
 import { BigNumber } from '@ethersproject/bignumber';
 import { hexlify } from '@ethersproject/bytes';
 
+import { type ParsedAddressAsset } from '@/entities/tokens';
 import {
   TransactionDirection,
   TransactionStatus,
@@ -162,6 +163,8 @@ export const convertNewTransactionToRainbowTransaction = (tx: NewTransaction): R
     description: asset?.name,
     from: tx.from,
     changes,
+    // A sped-up or cancelled transaction already carries its balances, and its changes no longer do.
+    preTransactionBalances: tx.preTransactionBalances ?? readPreTransactionBalances(tx),
     hash: tx.hash,
     nonce: tx.nonce,
     protocol: tx.protocol,
@@ -175,6 +178,18 @@ export const convertNewTransactionToRainbowTransaction = (tx: NewTransaction): R
     maxPriorityFeePerGas: serializeBigNumberish(tx.maxPriorityFeePerGas),
   };
 };
+
+function readPreTransactionBalances({ asset, changes }: NewTransaction): RainbowTransaction['preTransactionBalances'] {
+  const walletAssets: Array<(Pick<ParsedAddressAsset, 'balance'> & { uniqueId?: string }) | null | undefined> = [
+    asset,
+    ...(changes?.map(change => change?.asset) ?? []),
+  ];
+  const balances: Record<string, string> = {};
+  for (const walletAsset of walletAssets) {
+    if (walletAsset?.uniqueId && walletAsset.balance?.amount) balances[walletAsset.uniqueId] = walletAsset.balance.amount;
+  }
+  return balances;
+}
 
 function serializeBigNumberish(value: RainbowTransaction['value']): string | undefined {
   if (value === undefined || value === null) return undefined;
