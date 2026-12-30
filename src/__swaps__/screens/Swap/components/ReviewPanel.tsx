@@ -378,7 +378,9 @@ export function ReviewPanel() {
             <Column width="content">
               {isSdkRoute ? (
                 <Text color="labelSecondary" size="15pt" weight="bold">
-                  {trade?.prepared.review.sponsorship === 'full' ? i18n.t(i18n.l.swap.gas.gas_sponsored) : unknown}
+                  {trade?.prepared.review.gasless && trade.prepared.review.sponsorship === 'full'
+                    ? i18n.t(i18n.l.swap.gas.gas_sponsored)
+                    : unknown}
                 </Text>
               ) : (
                 <RainbowFee />

@@ -1325,6 +1325,23 @@ describe('unsponsored SDK swaps', () => {
     expect(mocks.execute).toHaveBeenCalledExactlyOnceWith(next);
   });
 
+  it('keeps the review open when gas comes out of the quote before and after a refresh', async () => {
+    const unsponsored = quote();
+    unsponsored.prepared.review.sponsorship = 'none';
+    mocks.prepare.mockImplementation(async () => unsponsored);
+    mount();
+    await advance();
+    current.SwapNavigation.handleSwapAction();
+    render();
+    const partial = quote();
+    partial.prepared.executionId = 'partial';
+    partial.prepared.review.sponsorship = 'partial';
+    mocks.prepare.mockImplementation(async () => partial);
+    await advance(12000);
+    expect(current.sdk.trade?.prepared.executionId).toBe('partial');
+    expect(current.configProgress.value).toBe(4);
+  });
+
   it('shows a changed fee without closing the review when the payer stays the same', async () => {
     selection.inputAsset = TEST_SWAP_ASSETS['mainnet-eth'];
     mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['mainnet-eth'], FEE));
