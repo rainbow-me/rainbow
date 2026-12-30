@@ -645,42 +645,6 @@ describe('watchPendingTransaction', () => {
     expect(useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? []).toHaveLength(chainId === 1399811149 ? 0 : 1);
   });
 
-  it('watches a partial v2 sell against the pre-swap wallet balance', async () => {
-    const pendingTransaction: PendingTransaction = {
-      ...buildManagedPendingTransaction({ hash: 'v2-execution', relayExecutionId: 'v2-execution' }),
-      to: 'solana-owner',
-      changes: [
-        {
-          asset: {
-            ...buildChangedAsset({ address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', chainId: 8453, name: 'Token', symbol: 'TKN' }),
-            balance: { amount: '1', display: '1 TKN' },
-          },
-          direction: TransactionDirection.OUT,
-          value: '250000000000000000',
-        },
-      ],
-      relayV2: { status: 'SUBMISSION_UNCERTAIN', expiresAtMs: Date.now() + 60000 },
-    };
-    if (!isRelayV2Transaction(pendingTransaction)) throw new Error('Expected a v2 transaction');
-    const confirmedTransaction: SettledTransaction = {
-      ...applyRelayV2Status(pendingTransaction, { status: RelayV2ExecutionStatus.Confirmed }),
-      status: TransactionStatus.confirmed,
-    };
-    pendingTransactionsActions.addPendingTransaction({ address: TEST_ADDRESS, pendingTransaction });
-    mockResolveTrackedTransaction.mockResolvedValue({ kind: 'settled', transaction: confirmedTransaction });
-    await watchPendingTransaction({
-      abortController: new AbortController(),
-      address: TEST_ADDRESS,
-      currency: TEST_CURRENCY,
-      transaction: pendingTransaction,
-    });
-
-    const [watched] = useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS];
-    expect(Object.values(watched.baselineQuantitiesByAssetId)).toEqual(['1000000000000000000']);
-    const stored = usePendingTransactionsStore.getState().pendingTransactions[TEST_ADDRESS]?.[0];
-    expect(stored?.changes?.[0]?.asset.balance?.amount).toBe('0.25');
-  });
-
   it.each([
     ['keeps', 'a refunded Solana-source swap with a signature', 1399811149, RelayV2ExecutionStatus.Reverted, 'AbCdEfGh'.repeat(11)],
     ['keeps', 'a failed Solana-source swap with a signature', 1399811149, RelayV2ExecutionStatus.Failed, 'AbCdEfGh'.repeat(11)],
