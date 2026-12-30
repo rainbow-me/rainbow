@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { useQueries } from '@tanstack/react-query';
-import { useDispatch, useSelector } from 'react-redux';
+import { shallowEqual, useDispatch, useSelector } from 'react-redux';
 
 import { analytics } from '@/analytics';
 import type { ParsedAddressAsset } from '@/entities/tokens';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { fromWei, greaterThan, greaterThanOrEqualTo } from '@/helpers/utilities';
 import usePrevious from '@/hooks/usePrevious';
 import { useRoute } from '@/navigation/RouteContext';
@@ -117,7 +118,7 @@ export function useFetchNativePrices() {
   // keep native assets up to date for gas price calculations
   // NOTE: We only fetch the native asset for mainnet and chains that don't use ETH as their native token
   const chainsToFetch = Object.entries(nativeAssets).filter(
-    ([chainId, { symbol }]) => +chainId === ChainId.mainnet || !isLowerCaseMatch(symbol, ETH_ADDRESS)
+    ([chainId, { symbol }]) => isEvmChainId(+chainId) && (+chainId === ChainId.mainnet || !isLowerCaseMatch(symbol, ETH_ADDRESS))
   );
 
   useQueries({
@@ -159,7 +160,8 @@ export default function useGas({
       selectedGasFee,
       selectedGasFeeOption: selectedGasFee.option,
       chainId,
-    })
+    }),
+    shallowEqual
   );
 
   useFetchNativePrices();

@@ -26,7 +26,7 @@ import { LAYOUT_ANIMATION } from '../shared/CollapsibleSection';
 import { SheetSeparator } from '../shared/Separator';
 
 export function BalanceSection() {
-  const { accentColors, accountAsset: asset, basicAsset, isOwnedAsset } = useExpandedAssetSheetContext();
+  const { accentColors, accountAsset: asset, basicAsset, displayClassification, isOwnedAsset } = useExpandedAssetSheetContext();
   const { nativeCurrency } = useAccountSettings();
   const chartType = useChartType();
 
@@ -141,7 +141,7 @@ export function BalanceSection() {
               size={20}
               chainId={asset.chainId}
               color={asset.color}
-              icon={asset.icon_url}
+              icon={displayClassification?.header?.iconUrl ?? asset.icon_url}
               showBadge={false}
               symbol={asset.symbol}
             />

@@ -1,4 +1,4 @@
-import { type ClobClient, type OpenOrder, type Trade } from '@polymarket/clob-client-v2';
+import { type ClobClient, type Trade } from '@polymarket/clob-client-v2';
 
 import { analytics } from '@/analytics';
 import { PolymarketTransactionFailedError } from '@/features/polymarket/errors';
@@ -18,7 +18,7 @@ import { fetchTeamsForEvent } from '@/features/polymarket/utils/sports';
 import { processRawPolymarketEvent } from '@/features/polymarket/utils/transforms';
 import { divWorklet, greaterThanWorklet, mulWorklet } from '@/framework/core/safeMath';
 import { time } from '@/framework/core/utils/time';
-import { add, subtract } from '@/helpers/utilities';
+import { add, isEqual, subtract } from '@/helpers/utilities';
 import { ensureError, logger, RainbowError } from '@/logger';
 import { delay } from '@/utils/delay';
 import { withTimeout } from '@/utils/promise';
@@ -49,8 +49,6 @@ type OrderFill = {
 export type AcceptedOrder = { response: SuccessfulOrderResult; pendingFill?: Promise<OrderFill> };
 
 type PolymarketOrderMatch = { amounts: PolymarketOrderAmounts; status: 'matched' } | { status: 'failed' } | { status: 'unresolved' };
-
-type MatchedOrderSettlement = { status: 'pending' } | { status: 'failed' } | { status: 'resolved'; transactionHashes: readonly string[] };
 
 // ============ Constants ====================================================== //
 
@@ -160,7 +158,7 @@ function getMatchedAmountsFromAcceptedOrder(orderResult: SuccessfulOrderResult, 
       ? { tokens: orderResult.takingAmount, usd: orderResult.makingAmount }
       : { tokens: orderResult.makingAmount, usd: orderResult.takingAmount };
 
-  return areOrderAmountsUsable(amounts) ? amounts : undefined;
+  return greaterThanWorklet(amounts.tokens, '0') && greaterThanWorklet(amounts.usd, '0') ? amounts : undefined;
 }
 
 // ============ Optimistic Updates ============================================= //
@@ -213,6 +211,11 @@ function isSportsOrderDetails(details: PolymarketOrderDetails | SportsOrderDetai
 
 // ============ Order Matching ================================================= //
 
+/**
+ * Waits out the market's matching delay, then reads the execution amounts from
+ * the order's trades. The sheet and reconciliation share this promise so polling
+ * continues if the sheet closes before the fill is visible.
+ */
 export async function waitForDelayedOrder(client: ClobClient, orderId: string, market: string, secondsDelay: number): Promise<OrderFill> {
   if (secondsDelay > 0) await delay(time.seconds(secondsDelay));
 
@@ -240,8 +243,10 @@ export async function waitForDelayedOrder(client: ClobClient, orderId: string, m
         deadline - Date.now(),
         timeoutMessage
       );
-      const fill = trades && getOrderFill(orderId, trades);
-      if (fill && fill.tradeIds.length >= (order?.associate_trades?.length ?? 0)) return fill;
+
+      const fill = trades && getOrderFill(orderId, trades, order?.size_matched);
+      if (fill === 'failed') throw new RainbowError(`Polymarket order ${orderId} failed`);
+      if (fill) return fill;
     }
 
     await delay(Math.min(interval, deadline - Date.now()));
@@ -251,15 +256,18 @@ export async function waitForDelayedOrder(client: ClobClient, orderId: string, m
   throw new RainbowError(timeoutMessage);
 }
 
-function getOrderFill(orderId: string, trades: Trade[]): OrderFill | undefined {
+function getOrderFill(orderId: string, trades: Trade[], sizeMatched: string | undefined): OrderFill | 'failed' | undefined {
   let fill: OrderFill | undefined;
+
   for (const trade of trades) {
     if (trade.taker_order_id !== orderId) continue;
-    if (trade.status === 'FAILED') throw new RainbowError(`Polymarket trade ${trade.id} failed`);
+
+    const status = trade.status.toUpperCase();
+    if (status === 'FAILED') return 'failed';
 
     fill ??= { amounts: { tokens: '0', usd: '0' }, tradeIds: [], transactionHashes: [] };
     fill.tradeIds.push(trade.id);
-    if (trade.transaction_hash && trade.status !== 'RETRYING') {
+    if (trade.transaction_hash && status !== 'RETRYING') {
       fill.transactionHashes?.push(trade.transaction_hash);
     } else {
       fill.transactionHashes = undefined;
@@ -276,6 +284,9 @@ function getOrderFill(orderId: string, trades: Trade[]): OrderFill | undefined {
       fill.amounts.usd = add(fill.amounts.usd, mulWorklet(maker.matched_amount, price));
     }
   }
+
+  // When the order is visible, its matched size tells us whether we have all its trades.
+  if (fill && sizeMatched && !isEqual(fill.amounts.tokens, sizeMatched)) return undefined;
   return fill;
 }
 
@@ -287,43 +298,40 @@ async function resolveOrderMatch(
   fill: OrderFill | undefined
 ): Promise<PolymarketOrderMatch> {
   const orderId = orderResult.orderID;
+  const deadline = Date.now() + POLL_TIMEOUT;
   let status = fill ? 'matched' : (orderResult.status?.toLowerCase() ?? '');
 
   try {
-    const startedAt = Date.now();
-    const tradeIds = fill?.tradeIds ?? orderResult.tradeIDs;
     const acceptedHashes = fill ? fill.transactionHashes : orderResult.transactionsHashes;
-
     if (acceptedAmounts && acceptedHashes?.length && (await confirmOrderSettlement(acceptedHashes))) {
       return { amounts: acceptedAmounts, status: 'matched' };
     }
 
-    while (Date.now() - startedAt < POLL_TIMEOUT) {
-      const order = acceptedAmounts && tradeIds?.length ? undefined : await client.getOrder(orderId);
-      const ids = tradeIds?.length ? tradeIds : order?.associate_trades;
+    const tradeIds = fill?.tradeIds ?? orderResult.tradeIDs?.filter(id => id.length > 0);
+    let match: OrderFill | undefined = acceptedAmounts && tradeIds?.length ? { amounts: acceptedAmounts, tradeIds } : undefined;
 
+    while (!match && Date.now() < deadline) {
+      const order = await client.getOrder(orderId);
       if (typeof order?.status === 'string') status = order.status.toLowerCase();
 
-      if (status === 'matched' && ids?.length) {
-        const amounts = acceptedAmounts ?? (order && getMatchedAmountsFromPolledOrder(order));
-        const settlement = await getMatchedOrderSettlement(client, ids);
+      if (TERMINAL_FAILURE_STATUSES.has(status)) return failedOrderMatch(context, orderId, status);
 
-        if (settlement.status === 'failed') {
-          trackOrderMatchFailedAnalytics(context, { orderId, reason: settlement.status, status: settlement.status });
-          return { status: 'failed' };
-        }
-
-        if (amounts && settlement.status === 'resolved' && (await confirmOrderSettlement(settlement.transactionHashes))) {
-          return { amounts, status: 'matched' };
-        }
+      if (order?.market && status === 'matched') {
+        const trades = await client.getTrades({ market: order.market });
+        const orderFill = getOrderFill(orderId, trades, order.size_matched);
+        if (orderFill === 'failed') return failedOrderMatch(context, orderId, orderFill);
+        match = orderFill;
       }
 
-      if (TERMINAL_FAILURE_STATUSES.has(status)) {
-        trackOrderMatchFailedAnalytics(context, { orderId, reason: status, status });
-        return { status: 'failed' };
-      }
+      if (!match) await delay(POLL_INTERVAL);
+    }
 
-      await delay(POLL_INTERVAL);
+    if (match) {
+      const settlement = await waitForSettlement(client, match, deadline);
+      if (settlement === 'failed') return failedOrderMatch(context, orderId, settlement);
+      if (settlement === 'confirmed') {
+        return { amounts: acceptedAmounts ?? match.amounts, status: 'matched' };
+      }
     }
 
     trackOrderMatchFailedAnalytics(context, { orderId, reason: 'timeout', status });
@@ -334,25 +342,43 @@ async function resolveOrderMatch(
   }
 }
 
-async function getMatchedOrderSettlement(client: ClobClient, associatedTradeIds: readonly string[]): Promise<MatchedOrderSettlement> {
-  const tradeIds = associatedTradeIds.filter(id => id.length > 0);
-  const trades = await Promise.all(tradeIds.map(async id => (await client.getTrades({ id }, true)).find(trade => trade.id === id)));
-  const transactionHashes: string[] = [];
+function failedOrderMatch(context: OrderContext, orderId: string, status: string): PolymarketOrderMatch {
+  trackOrderMatchFailedAnalytics(context, { orderId, reason: status, status });
+  return { status: 'failed' };
+}
 
-  for (const trade of trades) {
-    if (trade === undefined) return { status: 'pending' };
+// ============ Settlement ===================================================== //
 
-    const status = trade.status.toLowerCase();
-    if (status === 'failed') return { status: 'failed' };
-    if (status === 'retrying') return { status: 'pending' };
+/**
+ * A reverted transaction can be replaced. Follow the same trades until all
+ * receipts confirm, a trade fails, or the order's polling deadline expires.
+ */
+async function waitForSettlement(client: ClobClient, fill: OrderFill, deadline: number): Promise<'confirmed' | 'failed' | 'timeout'> {
+  if (fill.transactionHashes && (await confirmOrderSettlement(fill.transactionHashes))) return 'confirmed';
 
-    const transactionHash = trade.transaction_hash;
-    if (!transactionHash?.length) return { status: 'pending' };
+  while (Date.now() < deadline) {
+    const trades = await Promise.all(
+      fill.tradeIds.map(async id => {
+        const page = await client.getTrades({ id }, true);
+        return page.find(trade => trade.id === id);
+      })
+    );
 
-    transactionHashes.push(transactionHash);
+    const hashes: string[] = [];
+    for (const trade of trades) {
+      if (!trade) continue;
+
+      const status = trade.status.toUpperCase();
+      if (status === 'FAILED') return 'failed';
+      if (status !== 'RETRYING' && trade.transaction_hash) hashes.push(trade.transaction_hash);
+    }
+
+    if (hashes.length === trades.length && (await confirmOrderSettlement(hashes))) return 'confirmed';
+
+    await delay(POLL_INTERVAL);
   }
 
-  return transactionHashes.length ? { status: 'resolved', transactionHashes } : { status: 'pending' };
+  return 'timeout';
 }
 
 async function confirmOrderSettlement(transactionHashes: readonly string[]): Promise<boolean> {
@@ -368,21 +394,6 @@ async function confirmOrderSettlement(transactionHashes: readonly string[]): Pro
     if (error instanceof PolymarketTransactionFailedError) return false;
     throw error;
   }
-}
-
-function getMatchedAmountsFromPolledOrder(order: OpenOrder): PolymarketOrderAmounts | undefined {
-  if (!order.size_matched || !order.price) return undefined;
-
-  const amounts = {
-    tokens: order.size_matched,
-    usd: mulWorklet(order.size_matched, order.price),
-  };
-
-  return areOrderAmountsUsable(amounts) ? amounts : undefined;
-}
-
-function areOrderAmountsUsable({ tokens, usd }: PolymarketOrderAmounts): boolean {
-  return greaterThanWorklet(tokens, '0') && greaterThanWorklet(usd, '0');
 }
 
 // ============ Analytics ====================================================== //

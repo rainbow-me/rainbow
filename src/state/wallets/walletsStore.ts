@@ -6,8 +6,8 @@ import { getAddress, type Address } from 'viem';
 
 import { normalizeAddress } from '@/features/address/core/address';
 import { parseTimestampFromBackupFile } from '@/features/backup/backupFile';
+import { useEnsImageStore } from '@/features/ens/data/stores/imageStore';
 import { useEnsNameStore } from '@/features/ens/data/useEnsNameStore';
-import { fetchENSAvatarWithRetry } from '@/features/ens/hooks/useENSAvatar';
 import * as kc from '@/features/local-auth/keychain';
 import { didShowWalletErrorSheetKey } from '@/features/local-auth/keychainConstants';
 import {
@@ -22,6 +22,7 @@ import {
   setSelectedWallet as setSelectedWalletInKeychain,
 } from '@/features/wallet/data/walletKeychain';
 import { type AllRainbowWallets, type RainbowAccount, type RainbowWallet } from '@/features/wallet/types';
+import { getVisibleWalletAddresses } from '@/features/wallet/utils/visibleWalletAddresses';
 import { watchingAlert } from '@/features/wallet/utils/watchingAlert';
 import { time } from '@/framework/core/utils/time';
 import { ensureValidHex, isValidHex } from '@/handlers/web3';
@@ -651,7 +652,7 @@ async function refreshAccountInfo(
     }
 
     const address = getAddress(account.address);
-    const ens = await useEnsNameStore.getState().refresh(address);
+    const ens = await useEnsNameStore.getState().load(address, { force: true });
 
     if (ens) {
       // Only fetch avatar if ENS changed or we don't have an image
@@ -659,8 +660,10 @@ async function refreshAccountInfo(
       let newImage = account.image;
 
       if (shouldFetchAvatar) {
-        const avatar = await fetchENSAvatarWithRetry(ens);
-        newImage = avatar?.imageUrl || null;
+        newImage = await useEnsImageStore
+          .getState()
+          .load({ name: ens, field: 'avatar' }, { force: true })
+          .catch(() => account.image ?? null);
       }
 
       return {
@@ -696,16 +699,7 @@ export const getWalletAddresses = (wallets: AllRainbowWallets | null) => {
 };
 
 export function getOwnedNormalizedWalletAddresses(): string[] {
-  const wallets = useWalletsStore.getState().wallets;
-
-  if (!wallets) return [];
-
-  return getConsistentArray(
-    Object.values(wallets).flatMap(wallet => {
-      if (wallet.type === WalletTypes.readOnly) return [];
-      return (wallet.addresses ?? []).filter(account => account.visible).map(account => account.address.toLowerCase());
-    })
-  );
+  return getVisibleWalletAddresses(useWalletsStore.getState().wallets).owned;
 }
 
 export const useAccountAddress = () => useWalletsStore(state => state.accountAddress);
@@ -734,7 +728,7 @@ export const isImportedWallet = (address: string): boolean => {
 export const useAccountProfileInfo = (address?: Address): AccountProfileInfo & { accountColorHex: string } => {
   const { colors } = useTheme();
   const info = useWalletsStore(s => s.getAccountProfileInfo(address), dequal);
-  const name = useEnsNameStore(s => (info.accountAddress ? s.get(info.accountAddress) : undefined));
+  const name = useEnsNameStore(s => s.get(info.accountAddress));
   const accountENS = name === undefined ? info.accountENS : (name ?? undefined);
   const hasCustomLabel = info.accountName && info.accountName !== info.accountENS && info.accountName !== info.accountAddress;
   return {

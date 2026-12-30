@@ -2,6 +2,7 @@ import { uniqBy } from 'lodash';
 import { type Address } from 'viem';
 
 import { type SearchAsset } from '@/__swaps__/types/search';
+import { getUniqueId } from '@/entities/assetId';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { isNativeAsset } from '@/handlers/assets';
 
@@ -14,7 +15,7 @@ export function parseTokenSearchResults(assets: SearchAsset[], chainId?: ChainId
       const mainnetInfo = assetNetworks[ChainId.mainnet];
       const networkInfo = assetNetworks[chainId];
       const address = networkInfo ? networkInfo.address : asset.address;
-      const uniqueId = `${address}_${chainId}`;
+      const uniqueId = getUniqueId(address, chainId);
 
       results.push({
         ...asset,
@@ -31,7 +32,7 @@ export function parseTokenSearchResults(assets: SearchAsset[], chainId?: ChainId
       const mainnetInfo = asset.networks[ChainId.mainnet];
       const address = asset.address;
       const chainId = asset.chainId;
-      const uniqueId = `${address}_${chainId}`;
+      const uniqueId = getUniqueId(address, chainId);
 
       results.push({
         ...asset,
@@ -56,7 +57,7 @@ export function parseTokenSearchAcrossNetworks(assets: SearchAsset[]): SearchAss
     const chainId = mainnetInfo ? ChainId.mainnet : firstNetworkChainId;
     const address = mainnetInfo ? mainnetInfo.address : firstNetworkInfo?.address || asset.address;
     const decimals = mainnetInfo ? mainnetInfo.decimals : firstNetworkInfo?.decimals || asset.decimals;
-    const uniqueId = `${address}_${chainId}`;
+    const uniqueId = getUniqueId(address, chainId);
 
     return {
       ...asset,

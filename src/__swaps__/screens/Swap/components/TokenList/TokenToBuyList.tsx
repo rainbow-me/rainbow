@@ -20,9 +20,10 @@ import { palettes } from '@/design-system/color/palettes';
 import { getUniqueId } from '@/entities/assetId';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { equalWorklet } from '@/framework/core/safeMath';
 import * as i18n from '@/languages';
-import { userAssetsStore } from '@/state/assets/userAssets';
+import { userAssetsActions } from '@/state/assets/userAssets';
 import { DEVICE_WIDTH } from '@/utils/deviceUtils';
 
 import { EXPANDED_INPUT_HEIGHT } from '../../constants';
@@ -137,7 +138,7 @@ export const TokenToBuyList = () => {
     useBackendNetworksStore
       .getState()
       .getSupportedChainIds()
-      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<ChainId, boolean>)
+      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<SupportedChainId, boolean>)
   );
 
   const handleSelectToken = useCallback(
@@ -153,7 +154,7 @@ export const TokenToBuyList = () => {
         }
       })();
 
-      const userAsset = userAssetsStore.getState().getUserAsset(token.uniqueId);
+      const userAsset = userAssetsActions.getUserAsset(token.uniqueId);
       const parsedAsset = parseSearchAsset({
         assetWithPrice: undefined,
         searchAsset: token,

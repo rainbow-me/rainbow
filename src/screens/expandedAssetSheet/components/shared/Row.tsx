@@ -13,21 +13,27 @@ interface RowProps {
   highlighted?: boolean | SharedValue<boolean>;
 }
 
-export function Row({ children, highlighted }: RowProps) {
+export function useHighlightedRowColors(): { background: string; border: string } {
   const { accentColors } = useExpandedAssetSheetContext();
   const { isDarkMode } = useColorMode();
-
   const fill = useForegroundColor('fill');
   const separator = useForegroundColor('separator');
 
+  return {
+    background: isDarkMode ? accentColors.surfaceSecondary : opacity(fill, 0.025),
+    border: isDarkMode ? accentColors.borderSecondary : opacity(separator, 0.01),
+  };
+}
+
+export function Row({ children, highlighted }: RowProps) {
+  const { background, border } = useHighlightedRowColors();
+
   const containerStyle = useAnimatedStyle(() => {
     const isHighlighted = typeof highlighted === 'object' ? highlighted.value : highlighted;
-    const colorForBackground = isDarkMode ? accentColors.surfaceSecondary : opacity(fill, 0.025);
-    const colorForBorder = isDarkMode ? accentColors.borderSecondary : opacity(separator, 0.01);
 
     return {
-      backgroundColor: isHighlighted ? colorForBackground : 'transparent',
-      borderColor: isHighlighted ? colorForBorder : 'transparent',
+      backgroundColor: isHighlighted ? background : 'transparent',
+      borderColor: isHighlighted ? border : 'transparent',
     };
   });
 

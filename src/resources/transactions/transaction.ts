@@ -3,6 +3,7 @@ import { isHash } from 'viem';
 
 import { TransactionStatus, type MinedTransaction, type RainbowTransaction, type TransactionType } from '@/entities/transactions';
 import { IS_TEST } from '@/env';
+import { getStagingCashTransactionByHash, shouldFetchStagingCashTransaction } from '@/features/cash/utils/getStagingCashTransactionByHash';
 import { getMockCashTransactionByHash } from '@/features/cash/utils/mockCashTransactionByHash';
 import { type NativeCurrencyKey } from '@/features/currency/types';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
@@ -58,6 +59,10 @@ export async function fetchRawTransaction({
   if (IS_TEST) {
     const mockCashTransaction = await getMockCashTransactionByHash({ address, currency, chainId, hash });
     if (mockCashTransaction) return mockCashTransaction;
+  }
+
+  if (shouldFetchStagingCashTransaction({ chainId, originalType })) {
+    return getStagingCashTransactionByHash({ abortController, address, chainId, hash });
   }
 
   if (IS_TEST && anvilPublicClient && chainId === anvilChain.id) {
@@ -179,7 +184,7 @@ export function useBackendTransaction({ hash, chainId }: BackendTransactionArgs)
   const paginatedTransactionsKey = consolidatedTransactionsQueryKey({
     address: accountAddress,
     currency: nativeCurrency,
-    chainIds: backendNetworksActions.getSupportedMainnetChainIds(),
+    chainIds: backendNetworksActions.getTransactionsSupportedChainIds(),
   });
 
   const params: TransactionArgs = {

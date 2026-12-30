@@ -17,6 +17,7 @@ import { WinOrLossBadge } from '@/features/polymarket/components/WinOrLossBadge'
 import { type PolymarketPosition } from '@/features/polymarket/types';
 import { formatPrice } from '@/features/polymarket/utils/formatPrice';
 import { getPositionColors } from '@/features/polymarket/utils/getMarketColor';
+import { getPositionResult } from '@/features/polymarket/utils/getPositionAction';
 import { getPositionTokenId } from '@/features/polymarket/utils/getPositionTokenId';
 import { navigateToPolymarketEvent } from '@/features/polymarket/utils/navigateToPolymarket';
 import { mulWorklet, subWorklet } from '@/framework/core/safeMath';
@@ -26,27 +27,27 @@ export const PolymarketPositionRow = memo(function PolymarketPositionRow({ posit
   const { isDarkMode } = useColorMode();
   const accentColor = getColorValueForThemeWorklet(getPositionColors(position), isDarkMode);
 
-  const tokenId = getPositionTokenId(position);
-
   const minTickSize = position.market.orderPriceMinTickSize;
   const formatLivePrice = useCallback((price: string | number) => formatPrice(price, minTickSize), [minTickSize]);
 
   const livePrice = useLiveTokenValue({
-    tokenId,
+    tokenId: position.redeemable ? undefined : getPositionTokenId(position),
     fallback: formatLivePrice(position.curPrice),
-    autoSubscribe: !position.redeemable,
     format: formatLivePrice,
   });
 
-  const livePositionValue = useMemo(() => {
+  const positionValue = useMemo(() => {
+    if (position.redeemable) return String(position.currentValue);
     return mulWorklet(position.size, livePrice);
-  }, [position.size, livePrice]);
+  }, [position.redeemable, position.currentValue, position.size, livePrice]);
 
-  const livePnl = useMemo(() => {
-    return subWorklet(livePositionValue, position.initialValue);
-  }, [livePositionValue, position.initialValue]);
+  const displayPnl = useMemo(() => {
+    if (position.redeemable) return position.cashPnl;
+    return Number(subWorklet(positionValue, position.initialValue));
+  }, [position.redeemable, position.cashPnl, positionValue, position.initialValue]);
 
-  const displayPnl = position.redeemable ? position.cashPnl : Number(livePnl);
+  const result = getPositionResult(position);
+  const isWin = result === 'won';
   const isPositivePnl = displayPnl > 0;
   const pnlColor = isPositivePnl ? 'green' : 'red';
 
@@ -90,11 +91,11 @@ export const PolymarketPositionRow = memo(function PolymarketPositionRow({ posit
                 <Box gap={12} style={styles.flex}>
                   <Box flexDirection="row" alignItems="center" gap={6}>
                     <Box flexDirection="row" alignItems="center" gap={4} style={styles.flex}>
-                      {position.redeemable && (
+                      {result ? (
                         <Bleed vertical={'4px'}>
-                          <CheckOrXBadge position={position} size={16} fontSize="icon 8px" />
+                          <CheckOrXBadge isWin={isWin} size={16} fontSize="icon 8px" />
                         </Bleed>
-                      )}
+                      ) : null}
                       <Text color="label" size="15pt" weight="bold" numberOfLines={1} style={styles.flexShrink}>
                         {outcomeTitle}
                       </Text>
@@ -104,17 +105,17 @@ export const PolymarketPositionRow = memo(function PolymarketPositionRow({ posit
                         </Bleed>
                       )}
                     </Box>
-                    {position.redeemable && (
+                    {result ? (
                       <Bleed vertical={'4px'}>
                         <WinOrLossBadge
-                          position={position}
+                          isWin={isWin}
                           paddingHorizontal={5}
                           height={18}
                           fontSize="11pt"
                           borderWidth={isDarkMode ? 2 : 2 / 3}
                         />
                       </Bleed>
-                    )}
+                    ) : null}
                   </Box>
                   <Box flexDirection="row" alignItems="center" gap={4}>
                     <Text color="labelSecondary" size="13pt" weight="semibold" numberOfLines={1} style={styles.flex}>
@@ -125,7 +126,7 @@ export const PolymarketPositionRow = memo(function PolymarketPositionRow({ posit
               </Box>
               <Box gap={12} alignItems="flex-end" marginLeft={{ custom: 8 }}>
                 <Text color="label" size="15pt" weight="bold">
-                  {formatUsd(livePositionValue)}
+                  {formatUsd(positionValue)}
                 </Text>
                 <Text color={pnlColor} size="13pt" weight="bold">
                   {isPositivePnl ? '+' : '-'} {formatUsd(String(Math.abs(displayPnl)))}

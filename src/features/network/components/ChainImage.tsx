@@ -1,19 +1,21 @@
 import React, { memo, useMemo } from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { FasterImageView } from '@candlefinance/faster-image';
 
 import { DEFAULT_FASTER_IMAGE_CONFIG } from '@/components/images/ImgixImage';
 import { useColorMode } from '@/design-system';
+import { SOLANA_NETWORK_BADGE } from '@/features/solana/constants/networkAssets';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { TRANSPARENT_PIXEL_BASE64 } from '@/framework/ui/utils/transparentPixelBase64';
 
 import { useBackendNetworksStore } from '../stores/backendNetworksStore';
-import { type ChainId } from '../types/backendNetworks';
+import { type SupportedChainId } from '../types/supportedChainId';
 
 type ChainImageProps = {
   badgeXPosition?: number;
   badgeYPosition?: number;
-  chainId: ChainId | null | undefined;
+  chainId: SupportedChainId | null | undefined;
   position?: 'absolute' | 'relative';
   showBadge?: boolean;
   size?: number;
@@ -21,9 +23,9 @@ type ChainImageProps = {
 };
 
 export const ChainImage = memo(function ChainImage({
+  chainId,
   badgeXPosition = 0,
   badgeYPosition = 0,
-  chainId,
   position = 'absolute',
   showBadge = true,
   size = 20,
@@ -37,11 +39,13 @@ export const ChainImage = memo(function ChainImage({
 
   if (!chainId || !showBadge) return null;
 
-  const badgeUrl = useBackendNetworksStore.getState().getChainsBadge()[chainId];
-  if (!badgeUrl) return null;
-
-  return (
-    <View style={[style, containerStyle]}>
+  let badge;
+  if (chainId === SOLANA_CHAIN_ID) {
+    badge = <Image source={SOLANA_NETWORK_BADGE} style={iconStyle} />;
+  } else {
+    const badgeUrl = useBackendNetworksStore.getState().getChainsBadge()[chainId];
+    if (!badgeUrl) return null;
+    badge = (
       <FasterImageView
         source={{
           ...DEFAULT_FASTER_IMAGE_CONFIG,
@@ -50,8 +54,10 @@ export const ChainImage = memo(function ChainImage({
         }}
         style={iconStyle}
       />
-    </View>
-  );
+    );
+  }
+
+  return <View style={[style, containerStyle]}>{badge}</View>;
 });
 
 type IconLayout = {

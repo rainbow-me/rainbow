@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet } from 'react-native';
 
 import Animated from 'react-native-reanimated';
@@ -17,19 +17,19 @@ import { parseAssetAndExtend } from '@/__swaps__/utils/swaps';
 import { AbsolutePortalRoot } from '@/components/AbsolutePortal';
 import { Page } from '@/components/layout';
 import { navbarHeight } from '@/components/navbar/Navbar';
-import { DecoyScrollView } from '@/components/sheet/DecoyScrollView';
 import { Box } from '@/design-system';
 import { clearCustomGasSettings } from '@/features/gas/hooks/useCustomGas';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { useDelayedMount } from '@/hooks/useDelayedMount';
-import { userAssetsStore } from '@/state/assets/userAssets';
-import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
+import { userAssetsActions } from '@/state/assets/userAssets';
+import { userAssetsSearchActions } from '@/state/assets/userAssetsSearch';
 import { useSponsoredSwapStore } from '@/state/swaps/sponsoredSwapStore';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
+import { useWalletsStore } from '@/state/wallets/walletsStore';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
-import { NavigateToSwapSettingsTrigger } from './components/NavigateToSwapSettingsTrigger';
 import { ReviewButton } from './components/ReviewButton';
+import { SwapRouteParamsObserver } from './components/SwapRouteParamsObserver';
 import { SwapWarning } from './components/SwapWarning';
 import { SwapProvider, useSwapContext } from './providers/swap-provider';
 import { SyncSwapStateAndSharedValues } from './providers/SyncSwapStateAndSharedValues';
@@ -72,35 +72,37 @@ import { useSwapsSearchStore } from './resources/search/searchV2';
  * tldr, ⚡️ it's fast ⚡️
  */
 
-export function SwapScreen() {
-  useCleanupOnUnmount();
-  return (
-    <SwapProvider>
-      <Box as={Page} style={styles.rootViewBackground} testID="swap-screen" width="full">
-        <SwapBackground />
-        <Box alignItems="center" height="full" paddingTop={{ custom: safeAreaInsetValues.top + (navbarHeight - 12) + 29 }} width="full">
-          <SwapInputAsset />
-          <FlipButton />
-          <SwapOutputAsset />
-          <SliderAndKeyboardAndBottomControls />
-          <ExchangeRateBubbleAndWarning />
+export const SwapScreen = memo(
+  function SwapScreen() {
+    useCleanupOnUnmount();
+    return (
+      <SwapProvider>
+        <Box as={Page} style={styles.rootViewBackground} testID="swap-screen" width="full">
+          <SwapBackground />
+          <Box alignItems="center" height="full" paddingTop={{ custom: safeAreaInsetValues.top + (navbarHeight - 12) + 29 }} width="full">
+            <SwapInputAsset />
+            <FlipButton />
+            <SwapOutputAsset />
+            <SliderAndKeyboardAndBottomControls />
+            <ExchangeRateBubbleAndWarning />
+          </Box>
+          <SwapNavbar />
         </Box>
-        <SwapNavbar />
-      </Box>
-      <DecoyScrollView />
-      <AbsolutePortalRoot />
-      <NavigateToSwapSettingsTrigger />
-      <WalletAddressObserver />
-      <SyncSwapStateAndSharedValues />
-    </SwapProvider>
-  );
-}
+        <AbsolutePortalRoot />
+        <SwapRouteParamsObserver />
+        <WalletAddressObserver />
+        <SyncSwapStateAndSharedValues />
+      </SwapProvider>
+    );
+  },
+  () => true
+);
 
 const useCleanupOnUnmount = () => {
   useEffect(() => {
     return () => {
       const preferredChainId = useSwapsStore.getState().preferredNetwork;
-      const defaultInputAsset = userAssetsStore.getState().getHighestValueAsset({ nativeAsset: 'preferred', preferredChainId });
+      const defaultInputAsset = userAssetsActions.getHighestValueAsset({ nativeAsset: 'preferred', preferredChainId });
 
       useSwapsStore.setState(state => {
         const didInputAssetChange = state.inputAsset?.uniqueId !== defaultInputAsset?.uniqueId;
@@ -116,9 +118,7 @@ const useCleanupOnUnmount = () => {
       });
 
       useSwapsSearchStore.setState(state => (state.searchQuery.length ? { searchQuery: '' } : state));
-      userAssetsStore.setState(state =>
-        state.filter === 'all' && !state.inputSearchQuery.length ? state : { filter: 'all', inputSearchQuery: '' }
-      );
+      userAssetsSearchActions.reset();
       useSponsoredSwapStore.setState({ queryCache: {} });
 
       clearCustomGasSettings();
@@ -128,17 +128,16 @@ const useCleanupOnUnmount = () => {
 
 const WalletAddressObserver = () => {
   const { hasEnoughFundsForGas, setAsset } = useSwapContext();
-  const accountAddress = userAssetsStoreManager(state => state.address);
+  const accountAddress = useWalletsStore(state => state.accountAddress);
   const lastAccountAddress = useRef(accountAddress);
 
   const setNewInputAsset = useCallback(() => {
-    const { filter, getHighestValueAsset } = userAssetsStore.getState();
     const preferredChainId = useSwapsStore.getState().preferredNetwork;
 
-    if (filter !== 'all') userAssetsStore.setState({ filter: 'all' });
+    userAssetsSearchActions.setChainFilter(undefined);
 
     setAsset({
-      asset: getHighestValueAsset({ nativeAsset: 'preferred', preferredChainId }),
+      asset: userAssetsActions.getHighestValueAsset({ nativeAsset: 'preferred', preferredChainId }),
       didWalletChange: true,
       type: SwapAssetType.inputAsset,
     });

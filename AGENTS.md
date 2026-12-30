@@ -47,6 +47,19 @@ Key non-obvious directories:
 - **Type-only imports** -- use the `type` annotation for type-only imports (ESLint-enforced).
 - **TypeScript over JavaScript** -- write all new files in `.ts`/`.tsx`. Remaining JS files are checked against an error baseline (`yarn lint:js-types`) -- don't regress it.
 
+## Incremental Solana integration
+
+- For new, unshipped Solana features, assume nobody has persisted data from superseded implementations. Do not add backwards-compatibility readers or migrations for those revisions unless explicitly requested. Preserve compatibility for existing production data.
+
+- Minimize rerenders: keep list subscriptions scoped to membership/order and values needed for placement and row subscriptions scoped to the asset they display.
+
+- Reuse existing EVM behavior and presentation wherever possible. Keep changes minimal and as needed; agree explicitly with the user before introducing Solana-specific behavior.
+
+- Prefer one production function or component for shared EVM/Solana behavior. Update existing production callers when that removes duplication; do not retain parallel paths or overloads solely to avoid touching EVM code.
+- Put actual chain differences in narrow data, formatting, storage, signing and execution functions. Components should consume shared contracts; retain a provider/worklet adapter only for a demonstrated state or lifecycle difference.
+- Preserve production data and verify existing EVM behavior alongside Solana. Keep feature activation behind the Solana flag; shared code improvements need not be opt-in.
+- Explain consequential behavior changes and propagate shared contracts through all callers and the review stack. Protocol-specific signing and security protections remain explicit.
+
 ## PR scope
 
 PRs are deliberately narrow. Refactor and migration PRs are behavior-preserving: moves, extractions, and rewires only. Pre-existing flaws in code a PR touches or moves are fixed in separate PRs, never bundled, and behavior changes never ride in a migration PR.

@@ -7,7 +7,6 @@ import { type SharedValue } from 'react-native-reanimated';
 import { type Address } from 'viem';
 
 import { type SwapsParams } from '@/__swaps__/screens/Swap/navigateToSwaps';
-import { type UserAssetFilter } from '@/__swaps__/types/assets';
 import { type CardType } from '@/components/cards/GenericCard';
 import { type LearnCardKey, type LearnCategory } from '@/components/cards/utils/types';
 import { type TextProps } from '@/design-system';
@@ -24,6 +23,7 @@ import { type REGISTRATION_MODES } from '@/features/ens/utils/helpers';
 import { type GasTrend } from '@/features/gas/utils/meteorology';
 import { type LEDGER_ERROR_CODES } from '@/features/hardware-wallet/utils/ledger';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type HlTrade, type PerpMarket, type PerpsPosition, type TriggerOrderSource, type TriggerOrderType } from '@/features/perps/types';
 import { type PolymarketPosition } from '@/features/polymarket/types';
 import { type PolymarketEvent, type PolymarketMarket, type PolymarketMarketEvent } from '@/features/polymarket/types/polymarket-event';
@@ -44,6 +44,7 @@ import { type WalletNotificationSettings } from '@/notifications/settings/types'
 import { type Contact } from '@/redux/contacts';
 import { type Claimable, type RainbowClaimable } from '@/resources/addys/claimables/types';
 import { type ExpandedSheetParamAsset } from '@/screens/expandedAssetSheet/context/ExpandedAssetSheetContext';
+import { type InfoTextPart } from '@/screens/expandedAssetSheet/utils/assetClassification';
 import { type ResponseByTheme } from '@/theme/types';
 import { type AreAllKeysOptional, type ExtractOptionalKeys } from '@/types/objects';
 
@@ -428,7 +429,6 @@ type ParamsByRoute = {
   };
   [Routes.TRANSACTION_DETAILS]: {
     transaction: RainbowTransaction;
-    longFormHeight?: number;
   };
   [Routes.REGISTER_ENS_NAVIGATOR]: {
     ensName?: string;
@@ -447,7 +447,6 @@ type ParamsByRoute = {
     onClose?: () => void;
   };
   [Routes.APP_ICON_UNLOCK_SHEET]: {
-    longFormHeight?: number;
     appIconKey: UnlockableAppIconKey;
   };
   [Routes.CUSTOM_GAS_SHEET]: {
@@ -500,19 +499,21 @@ type ParamsByRoute = {
     asset: ExpandedSheetParamAsset;
     hideClaimSection?: boolean;
     chartType?: ChartTime;
+    /** The perp market of the stock the token tracks, when the opener knows it, so the footer doesn't change on load */
+    stockPerpSymbol?: string;
   };
   [Routes.POSITION_SHEET]: {
     position: RainbowPosition;
   };
   [Routes.NETWORK_SELECTOR]: {
-    selected: SharedValue<ChainId> | SharedValue<ChainId | undefined> | SharedValue<UserAssetFilter | undefined> | ChainId | undefined;
-    setSelected: (chainId: ChainId | undefined) => void;
+    selected: SharedValue<SupportedChainId> | SharedValue<SupportedChainId | undefined> | SupportedChainId | undefined;
+    setSelected: (chainId: SupportedChainId | undefined) => void;
     onClose?: VoidFunction;
     fillPinnedSection?: boolean;
     canSelect?: boolean;
     canEdit?: boolean;
     canSelectAllNetworks?: boolean;
-    allowedNetworks?: ChainId[];
+    allowedNetworks?: SupportedChainId[];
     goBackOnSelect?: boolean;
     title?: string;
     actionButton?: {
@@ -718,10 +719,8 @@ type ParamsByRoute = {
     onDismiss?: () => void;
   };
   [Routes.POLYMARKET_NAVIGATOR]: {
-    // Deep-link intent: which inner tab to open, with a monotonic key so repeated
-    // requests to the same route still re-trigger the navigator's route effect.
-    initialRoute?: PolymarketRoute;
-    routeRequestKey?: number;
+    // Changes on every inner-tab request, so an already-open navigator scrolls Browse back to the top.
+    scrollBrowseToTopKey?: number;
   };
   [Routes.RNBW_REWARDS_CLAIM_SHEET]: undefined;
   [Routes.RNBW_REWARDS_ESTIMATE_SHEET]: {
@@ -730,6 +729,23 @@ type ParamsByRoute = {
   [Routes.RNBW_STAKING_LEARN_SCREEN]: undefined;
   [Routes.RNBW_STAKING_SCREEN]: undefined;
   [Routes.RNBW_UNSTAKE_SHEET]: undefined;
+  [Routes.ASSET_TYPE_INFO_SHEET]: {
+    title: string;
+    infoText: InfoTextPart[];
+    tokenName: string;
+    icon: { type: 'token'; iconUrl: string | undefined; symbol: string; chainId: ChainId } | { type: 'perp'; symbol: string };
+    accentColor: string;
+  };
+  [Routes.UNDERLYING_ASSET_SHEET]: {
+    /** A token of the underlying asset, which keys its listings */
+    address: string;
+    chainId: ChainId;
+    name: string;
+    iconUrl: string | undefined;
+    accentColor: string;
+    /** The screen beneath the sheet: the token at `address`, or a perp */
+    viewing: { type: 'token' } | { type: 'perp'; symbol: string };
+  };
   [Routes.SPOT_PNL_SHEET]: {
     address: string;
     chainId: ChainId;

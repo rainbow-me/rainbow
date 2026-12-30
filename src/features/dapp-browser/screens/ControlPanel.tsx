@@ -42,6 +42,7 @@ import { getDappHost } from '@/features/dapp/utils/dappUrls';
 import { ChainImage } from '@/features/network/components/ChainImage';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { getEvmNetworks } from '@/features/network/utils/evmNetwork';
 import { watchingAlert } from '@/features/wallet/utils/watchingAlert';
 import { removeFirstEmojiFromString, returnStringFirstEmoji } from '@/helpers/emojiHandler';
 import { greaterThan } from '@/helpers/utilities';
@@ -188,7 +189,7 @@ export const ControlPanel = () => {
   const { testnetsEnabled } = store.getState().settings;
 
   const allNetworkItems = useMemo(() => {
-    return Object.values(useBackendNetworksStore.getState().getDefaultChains())
+    return getEvmNetworks()
       .filter(({ testnet }) => testnetsEnabled || !testnet)
       .map(chain => {
         return {

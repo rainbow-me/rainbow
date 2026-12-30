@@ -5,7 +5,7 @@ import { type LearnCategory } from '@/components/cards/utils/types';
 import { type FiatProviderName } from '@/entities/f2c';
 import { type UnlockableAppIconKey } from '@/features/app-icon/models/appIcons';
 import { type CashSignInTrigger } from '@/features/cash/services/cashSignInService';
-import { type OrderFailureReason, type RampNetwork } from '@/features/cash/services/rampClient';
+import { type OrderFailureReason, type RampNetwork } from '@/features/cash/services/rampOrder';
 import { type CashAuthIntent } from '@/features/cash/stores/cashAuthGateStore';
 import { type TelemetryErrorReason } from '@/features/cash/utils/getTelemetryErrorReason';
 import { type CandleResolution, type ChartType } from '@/features/charts/types';
@@ -173,7 +173,6 @@ export const event = {
   positionsOpenedSheet: 'Opened position Sheet',
   positionsOpenedExternalDapp: 'Viewed external dapp',
   positionsOpenedAsset: 'Opened asset from position',
-  positionsError: 'positions.error',
 
   appIconUnlockSheetViewed: 'app_icon_unlock_sheet.viewed',
   appIconUnlockSheetCTAPressed: 'app_icon_unlock_sheet.cta_pressed',
@@ -329,6 +328,11 @@ export const event = {
   perpsAddedToPosition: 'perps.added_to_position',
   perpsAddedToPositionFailed: 'perps.added_to_position.failed',
   perpsTradeDetailsSharePressed: 'perps.trade_details.share_pressed',
+
+  // linked markets (a perp's spot token, a token's perp)
+  linkedMarketCardPressed: 'linked_market_card.pressed',
+  perpUnderlyingAssetPressed: 'perp_underlying_asset.pressed',
+  tokenTradePerpPressed: 'token_trade_perp.pressed',
 
   // spot p&l
   spotPnlSheetViewed: 'spot_pnl.sheet.viewed',
@@ -545,10 +549,10 @@ export type EventProperties = {
   [event.cashDepositIntroViewed]: undefined;
   [event.cashDepositSignupPausedViewed]: undefined;
   [event.cashAmountEntered]: {
-    /** The USD amount confirmed with Hold to Add. */
+    /** The USD amount confirmed with the Add with Apple Pay button. */
     amount: number | undefined;
     /** The amount-entry surface at confirmation. */
-    entryMode: 'preset' | 'keypad';
+    entryMode: 'keypad';
   };
   [event.cashBuyOrderSubmitted]: {
     /** The submitted USD amount. */
@@ -702,10 +706,6 @@ export type EventProperties = {
     positionsValue: string;
     positionsCurrency: string;
   };
-  [event.positionsError]:
-    | { kind: 'price_not_found'; tokenAddress: string; chainId: number }
-    | { kind: 'skipped_portfolio_item'; itemName: string; protocol: string }
-    | { kind: 'unknown'; errorMessage: string };
 
   [event.appIconUnlockSheetViewed]: {
     appIcon: UnlockableAppIconKey;
@@ -1293,6 +1293,52 @@ export type EventProperties = {
     shared: boolean;
     success: boolean;
     message: string;
+  };
+
+  // linked markets
+  [event.linkedMarketCardPressed]:
+    | {
+        sourceType: 'perp';
+        sourceMarket: string;
+        destinationType: 'token';
+        destinationAddress: string;
+        destinationChainId: ChainId;
+      }
+    | {
+        sourceType: 'token';
+        sourceAddress: string;
+        sourceChainId: ChainId;
+        sourceSymbol: string;
+        destinationType: 'perp';
+        destinationMarket: string;
+      }
+    | {
+        sourceType: 'underlying_asset_sheet';
+        underlyingAsset: string;
+        destinationType: 'token';
+        destinationAddress: string;
+        destinationChainId: ChainId;
+      }
+    | {
+        sourceType: 'underlying_asset_sheet';
+        underlyingAsset: string;
+        destinationType: 'perp';
+        destinationMarket: string;
+      };
+  /** The Underlying Asset row on a perp's page, which opens the Underlying Asset sheet keyed by the perp's spot token */
+  [event.perpUnderlyingAssetPressed]: {
+    market: string;
+    underlyingAsset: string;
+    spotTokenAddress: string;
+    spotTokenChainId: ChainId;
+  };
+  /** The Trade Perp button on a tokenized stock's sheet; `destination` is where the press led */
+  [event.tokenTradePerpPressed]: {
+    sourceAddress: string;
+    sourceChainId: ChainId;
+    sourceSymbol: string;
+    destinationMarket: string;
+    destination: 'position' | 'fund_wallet' | 'deposit' | 'new_position';
   };
 
   // spot p&l

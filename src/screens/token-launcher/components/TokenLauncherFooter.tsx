@@ -16,6 +16,7 @@ import { useBiometryType } from '@/features/local-auth/hooks/useBiometryType';
 import * as kc from '@/features/local-auth/keychain';
 import { BiometryTypes } from '@/features/local-auth/types/biometryTypes';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { getViemChain } from '@/features/network/utils/evmNetwork';
 import { loadPrivateKey } from '@/features/wallet/data/walletKeychain';
 import { buildTokenDeeplink } from '@/handlers/deeplinks';
 import { useTokenLauncher } from '@/hooks/useTokenLauncher';
@@ -43,7 +44,6 @@ function HoldToCreateButton() {
   const isHardwareWallet = useIsHardwareWallet();
   const biometryType = useBiometryType();
   const accountAddress = useAccountAddress();
-  const defaultChains = useBackendNetworksStore(state => state.getDefaultChains());
 
   const { addStaleBalance } = staleBalancesStore.getState();
   const [isProcessing, setIsProcessing] = useState(false);
@@ -83,7 +83,7 @@ function HoldToCreateButton() {
         return;
       }
 
-      const chain = defaultChains[chainId];
+      const chain = getViemChain(chainId);
       const transport = http(useBackendNetworksStore.getState().getChainDefaultRpc(chainId));
       const account = privateKeyToAccount(privateKey);
       const publicClient = createPublicClient({
@@ -130,7 +130,7 @@ function HoldToCreateButton() {
     // if (isHardwareWallet) {
     // navigate(Routes.HARDWARE_WALLET_TX_NAVIGATOR, { submit: createToken });
     // } else {}
-  }, [accountAddress, addStaleBalance, chainId, createToken, defaultChains, isHardwareWallet, navigate, setStep]);
+  }, [accountAddress, addStaleBalance, chainId, createToken, isHardwareWallet, navigate, setStep]);
 
   return (
     <HoldToActivateButton

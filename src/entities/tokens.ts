@@ -41,6 +41,11 @@ export interface AssetContract {
   total_supply?: number | null;
 }
 
+export type UnderlyingStock = {
+  name: string;
+  iconUrl: string | undefined;
+};
+
 // Represents fields in `RainbowToken` that are not present in `Asset`. These
 // fields can be included in `ParsedAddressAsset`.
 type RainbowTokenOwnFields = Omit<RainbowToken, keyof Asset>;
@@ -82,6 +87,7 @@ export interface ParsedAddressAsset extends Asset, Partial<RainbowTokenOwnFields
   mainnet_address?: EthereumAddress;
   isNativeAsset?: boolean;
   network: string;
+  underlyingStock?: UnderlyingStock;
   images?: {
     highResUrl?: string | null | undefined;
     lowResUrl?: string | null | undefined;

@@ -4,6 +4,7 @@ import { analytics } from '@/analytics';
 import { type AssetListType } from '@/components/asset-list/RecyclerAssetList2';
 import { type CellTypes } from '@/components/asset-list/RecyclerAssetList2/core/ViewTypes';
 import { IS_TEST } from '@/env';
+import { useIsCashBalanceEnabled } from '@/features/cash-balance/hooks/useIsCashBalanceEnabled';
 import { CLAIMABLES, DEFI_POSITIONS, RNBW_REWARDS } from '@/features/config/constants/experimental';
 import { useExperimentalConfig } from '@/features/config/hooks/experimentalHooks';
 import { useRemoteConfig } from '@/features/config/stores/remoteConfig';
@@ -19,6 +20,8 @@ import { usePolymarketPositions } from '@/features/polymarket/stores/derived/use
 import { type PolymarketPosition, type PolymarketWalletListData } from '@/features/polymarket/types';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
 import { useRnbwFeatureCard } from '@/features/rnbw-rewards/hooks/useRnbwFeatureCard';
+import { useSolanaBalanceList, useSolanaWalletBalances } from '@/features/solana/data/solanaBalancesStore';
+import { useWalletAssetsStore } from '@/features/wallet/data/walletAssetsStore';
 import { buildBriefWalletSectionsSelector, type WalletSectionsState } from '@/helpers/buildWalletSections';
 import useHiddenTokens from '@/hooks/useHiddenTokens';
 import useShowcaseTokens from '@/hooks/useShowcaseTokens';
@@ -62,16 +65,17 @@ export default function useWalletSectionsData({
   const perpsEnabled = remoteConfig.perps_enabled && !IS_TEST;
   const polymarketEnabled = remoteConfig.polymarket_enabled && !IS_TEST;
   const rnbwRewardsEnabled = (remoteConfig.rnbw_rewards_enabled || experimentalConfig[RNBW_REWARDS]) && !IS_TEST;
+  const cashBalanceEnabled = useIsCashBalanceEnabled() && !IS_TEST;
 
   const hiddenAssets = useUserAssetsStore(state => state.hiddenAssets);
-  const isLoadingUserAssets = useUserAssetsStore(state => state.getStatus('isInitialLoad'));
-  const sortedAssets = useUserAssetsStore(state => state.legacyUserAssets);
+  const isLoadingEvmAssets = useUserAssetsStore(state => state.getStatus('isInitialLoad'));
+  const sortedAssets = useWalletAssetsStore(state => state.assets);
+  const solanaBalances = useSolanaBalanceList();
+  const isLoadingSolanaAssets = useSolanaWalletBalances(state => state.isLoading);
+  const isLoadingUserAssets = isLoadingEvmAssets || (type === 'wallet' && isLoadingSolanaAssets);
 
   const positionsData = usePositionsStore(state => state.getData());
-  const positions = useMemo(() => {
-    if (!positionsEnabled) return null;
-    return positionsData;
-  }, [positionsData, positionsEnabled]);
+  const positions = positionsEnabled ? positionsData : null;
 
   const claimablesData = useClaimablesStore(state => state.getData());
   const claimables = useMemo(() => {
@@ -117,8 +121,8 @@ export default function useWalletSectionsData({
   useEffect(() => {
     if (isLoadingUserAssets || type !== 'wallet') return;
 
-    const params = { screen: 'wallet' as const, no_icon: 0, no_price: 0, total_tokens: sortedAssets.length };
-    for (const asset of sortedAssets) {
+    const params = { screen: 'wallet' as const, no_icon: 0, no_price: 0, total_tokens: sortedAssets.size };
+    for (const asset of sortedAssets.values()) {
       if (!asset.icon_url) params.no_icon += 1;
       if (!asset.price?.relative_change_24h) params.no_price += 1;
     }
@@ -130,11 +134,13 @@ export default function useWalletSectionsData({
       hiddenAssets,
       isCoinListEdited,
       isLoadingUserAssets,
+      isLoadingEvmAssets,
       language,
       nativeCurrency,
       network,
       pinnedCoins,
       sortedAssets,
+      solanaBalances: type === 'wallet' ? solanaBalances : undefined,
       accountBalanceDisplay: accountWithBalance?.balancesMinusHiddenBalances,
       isLoadingBalance: !accountWithBalance?.balancesMinusHiddenBalances,
       hiddenTokens,
@@ -150,6 +156,7 @@ export default function useWalletSectionsData({
       perpsData,
       polymarketData,
       rnbwRewardsEnabled,
+      cashBalanceEnabled,
       hasMoreCollections,
       isShowcaseDataMigrated,
       isHiddenDataMigrated,
@@ -172,11 +179,13 @@ export default function useWalletSectionsData({
     hiddenAssets,
     isCoinListEdited,
     isLoadingUserAssets,
+    isLoadingEvmAssets,
     language,
     nativeCurrency,
     network,
     pinnedCoins,
     sortedAssets,
+    solanaBalances,
     accountWithBalance?.balancesMinusHiddenBalances,
     hiddenTokens,
     isReadOnlyWallet,
@@ -191,6 +200,7 @@ export default function useWalletSectionsData({
     perpsData,
     polymarketData,
     rnbwRewardsEnabled,
+    cashBalanceEnabled,
     hasMoreCollections,
     isShowcaseDataMigrated,
     isHiddenDataMigrated,

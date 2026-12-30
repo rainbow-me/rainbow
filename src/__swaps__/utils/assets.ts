@@ -11,6 +11,7 @@ import {
   type ZerionAssetPrice,
 } from '@/__swaps__/types/assets';
 import { type SearchAsset } from '@/__swaps__/types/search';
+import { getUniqueId } from '@/entities/assetId';
 import type { RainbowToken } from '@/entities/tokens';
 import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { convertAmountAndPriceToNativeDisplay, convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
@@ -19,7 +20,7 @@ import { ChainId, ChainName } from '@/features/network/types/backendNetworks';
 import { isNativeAsset } from '@/handlers/assets';
 import { convertAmountToBalanceDisplay, convertAmountToPercentageDisplay, convertRawAmountToDecimalFormat } from '@/helpers/utilities';
 import * as i18n from '@/languages';
-import { userAssetsStore } from '@/state/assets/userAssets';
+import { useUserAssetsStore } from '@/state/assets/userAssets';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 
 export const isSameAsset = (a1: Pick<ParsedAsset, 'chainId' | 'address'>, a2: Pick<ParsedAsset, 'chainId' | 'address'>) =>
@@ -262,8 +263,8 @@ export function transformRainbowTokenToParsedSearchAsset(asset: RainbowToken): P
   const chainsIdByName = useBackendNetworksStore.getState().getChainsIdByName();
   const chainsName = useBackendNetworksStore.getState().getChainsName();
   const chainId = asset.chainId || chainsIdByName[asset.network];
-  const uniqueId = `${asset.address}_${chainId}`;
-  const userAsset = userAssetsStore.getState().userAssets.get(uniqueId);
+  const uniqueId = getUniqueId(asset.address, chainId);
+  const userAsset = useUserAssetsStore.getState().userAssets.get(uniqueId);
 
   return parseSearchAsset({
     assetWithPrice: {

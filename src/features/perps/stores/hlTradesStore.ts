@@ -6,13 +6,12 @@ import { decodeLeverageFromCloid } from '@/features/perps/utils/hyperliquidCloid
 import { subWorklet } from '@/framework/core/safeMath';
 import { time } from '@/framework/core/utils/time';
 import * as i18n from '@/languages';
-import { RainbowError } from '@/logger';
 
 import { TradeExecutionType, TriggerOrderType, type HistoricalOrder, type HlTrade, type UserFill } from '../types';
 import { convertSide } from '../utils';
 
 type HlTradesParams = {
-  address: Address | string | null;
+  address: Address | null;
 };
 
 type FetchHlTradesResponse = {
@@ -38,7 +37,7 @@ type HlTradesStoreActions = {
   getTradesBySymbol: () => Record<string, HlTrade[]> | undefined;
 };
 
-export const useHlTradesStore = createQueryStore<FetchHlTradesResponse, HlTradesParams, HlTradesStoreActions>(
+export const useHlTradesStore = createQueryStore<FetchHlTradesResponse | null, HlTradesParams, HlTradesStoreActions>(
   {
     fetcher: fetchHlTrades,
     cacheTime: time.days(1),
@@ -69,8 +68,8 @@ export const useHlTradesStore = createQueryStore<FetchHlTradesResponse, HlTrades
 
 export const hlTradesStoreActions = createStoreActions(useHlTradesStore);
 
-async function fetchHlTrades({ address }: HlTradesParams, abortController: AbortController | null): Promise<FetchHlTradesResponse> {
-  if (!address) throw new RainbowError('[HlTradesStore] Address is required');
+async function fetchHlTrades({ address }: HlTradesParams, abortController: AbortController | null): Promise<FetchHlTradesResponse | null> {
+  if (!address) return null;
 
   // Both of these return the 2,000 most recent objects. `getFilledOrders` could support pagination, but `getHistoricalOrders` cannot.
   const [historicalOrders, filledOrders] = await Promise.all([

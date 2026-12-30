@@ -1,13 +1,15 @@
 import type { Address } from 'viem';
 
 import { type SearchAsset } from '@/__swaps__/types/search';
+import { type UnderlyingStock } from '@/entities/tokens';
 import { type ChainId, type ChainName } from '@/features/network/types/backendNetworks';
+import { type SolanaAddress } from '@/features/solana/core/address';
+import { type SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import type { ETH_ADDRESS } from '@/references/constants';
 import { type ResponseByTheme } from '@/theme/types';
 
 export type AddressOrEth = Address | typeof ETH_ADDRESS;
-
-export type UserAssetFilter = ChainId | 'all';
+export type SupportedAssetAddress = AddressOrEth | SolanaAddress;
 
 export interface ExtendedAnimatedAssetWithColors extends ParsedSearchAsset {
   // colors
@@ -51,11 +53,12 @@ export interface ParsedAsset {
   icon_url?: string;
   type?: AssetType;
   smallBalance?: boolean;
+  underlyingStock?: UnderlyingStock;
   standard?: 'erc-721' | 'erc-1155';
   networks?: AssetApiResponse['networks'];
   bridging?: {
     isBridgeable: boolean;
-    networks: { [id in ChainId]?: { bridgeable: boolean } };
+    networks: { [id in ChainId]?: { bridgeable?: boolean } };
   };
   updatedAt?: string;
 }
@@ -209,4 +212,5 @@ export type AssetMetadata = {
   volume1d: number;
 };
 
-export type UniqueId = `${Address}_${ChainId}`;
+export type SolanaAssetId = `${SolanaAddress}_${typeof SOLANA_CHAIN_ID}`;
+export type UniqueId = `${Address}_${ChainId}` | SolanaAssetId;

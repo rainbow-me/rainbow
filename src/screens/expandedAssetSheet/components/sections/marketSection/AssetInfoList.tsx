@@ -1,6 +1,5 @@
 import React, { memo, useMemo } from 'react';
 
-import FastImage from 'react-native-fast-image';
 import Animated, { FadeIn, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
@@ -20,6 +19,7 @@ import { Row } from '../../shared/Row';
 import { CreatorInfoRow } from '../shared/CreatorInfoRow';
 
 const DEFAULT_VISIBLE_ITEM_COUNT = 3;
+const INFO_HIT_SLOP = 14;
 const LAYOUT_ANIMATION = FadeIn.duration(160);
 
 const SkeletonRow = ({ width, height }: { width: number; height: number }) => {
@@ -47,15 +47,47 @@ export function AssetInfoItem({
   value,
   icon,
   highlighted,
-  valueIconUrl,
+  valueIcon,
+  info,
+  onValuePress,
+  truncateValue = false,
 }: {
   accentColor: string;
   title: string;
   value: string;
   icon: string;
   highlighted: boolean;
-  valueIconUrl?: string;
+  valueIcon?: React.ReactNode;
+  info?: { onPress: () => void; accessibilityLabel: string };
+  onValuePress?: () => void;
+  /** Keep the title whole and cut the value instead */
+  truncateValue?: boolean;
 }) {
+  const { isDarkMode } = useColorMode();
+  /** The info sheet opens from the value and its ⓘ together */
+  const onPress = onValuePress ?? info?.onPress;
+  const isTappable = !!onPress;
+  const valueContent = (
+    <Box alignItems="center" flexDirection="row" flexShrink={truncateValue ? 1 : undefined} gap={6}>
+      {valueIcon}
+      <Box flexShrink={truncateValue ? 1 : undefined}>
+        <TextShadow blur={12} disabled={!isTappable} shadowOpacity={0.24}>
+          <Text
+            // A cut value leaves spare width beside its ellipsis, which belongs at the end, not between the logo and the text
+            align={truncateValue ? 'left' : 'right'}
+            // Only tappable values take the accent
+            color={isTappable ? { custom: accentColor } : 'label'}
+            ellipsizeMode="tail"
+            numberOfLines={truncateValue ? 1 : undefined}
+            weight="semibold"
+            size="17pt"
+          >
+            {value}
+          </Text>
+        </TextShadow>
+      </Box>
+    </Box>
+  );
   return (
     <Row highlighted={highlighted}>
       <Box width="full">
@@ -63,25 +95,47 @@ export function AssetInfoItem({
           <TextIcon color="labelSecondary" containerSize={20} size="icon 15px" weight="medium">
             {icon}
           </TextIcon>
-          <Text style={{ flex: 1 }} numberOfLines={1} ellipsizeMode="tail" color="labelSecondary" weight="medium" size="17pt">
+          <Text
+            style={truncateValue ? { flexGrow: 1 } : { flex: 1 }}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            color="labelSecondary"
+            weight="medium"
+            size="17pt"
+          >
             {title}
           </Text>
-          {valueIconUrl ? (
-            <Box flexDirection="row" alignItems="center" gap={4}>
-              <FastImage source={{ uri: valueIconUrl }} style={{ width: 16, height: 16, borderRadius: 8 }} />
-              <TextShadow blur={12} shadowOpacity={0.24}>
-                <Text align="right" color={{ custom: accentColor }} weight="semibold" size="17pt">
-                  {value}
-                </Text>
-              </TextShadow>
-            </Box>
-          ) : (
-            <TextShadow blur={12} shadowOpacity={0.24}>
-              <Text align="right" color={{ custom: accentColor }} weight="semibold" size="17pt">
-                {value}
-              </Text>
-            </TextShadow>
-          )}
+          <Box flexDirection="row" flexShrink={truncateValue ? 1 : undefined} alignItems="center" gap={4}>
+            {onPress ? (
+              // Android's ButtonPressAnimation is a native view that doesn't shrink, so a long value would overflow the row
+              <GestureHandlerButton
+                // Without a label the ⓘ glyph is read as part of the value
+                accessibilityLabel={info?.accessibilityLabel ?? value}
+                hitSlop={INFO_HIT_SLOP}
+                onPressJS={onPress}
+                scaleTo={0.9}
+                style={{ flexShrink: truncateValue ? 1 : undefined }}
+              >
+                <Box alignItems="center" flexDirection="row" flexShrink={truncateValue ? 1 : undefined} gap={4}>
+                  {valueContent}
+                  {isTappable && (
+                    <Box paddingLeft="2px">
+                      <TextIcon
+                        color={{ custom: isDarkMode ? opacity(accentColor, 0.56) : accentColor }}
+                        containerSize={16}
+                        size="icon 13px"
+                        weight="semibold"
+                      >
+                        {'􀅴'}
+                      </TextIcon>
+                    </Box>
+                  )}
+                </Box>
+              </GestureHandlerButton>
+            ) : (
+              valueContent
+            )}
+          </Box>
         </Animated.View>
       </Box>
     </Row>
@@ -122,7 +176,7 @@ export function AssetInfoList() {
     };
   });
 
-  const tokenId = `${asset.address}_${asset.chainId}`;
+  const tokenId = asset.uniqueId;
 
   const liveTokenMarketCap = useLiveTokenValue({
     tokenId,

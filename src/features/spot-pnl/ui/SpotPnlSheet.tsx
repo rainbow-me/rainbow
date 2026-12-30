@@ -15,7 +15,7 @@ import { getUniqueId } from '@/entities/assetId';
 import { abbreviateAddress, abbreviateName } from '@/features/address/core/formatAddress';
 import { useCurrencyConversionStore } from '@/features/currency/stores/currencyConversionStore';
 import type { NativeCurrencyKey } from '@/features/currency/types';
-import useENSAvatar from '@/features/ens/hooks/useENSAvatar';
+import { useEnsImageStore } from '@/features/ens/data/stores/imageStore';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import type { ChainId } from '@/features/network/types/backendNetworks';
 import { greaterThanWorklet } from '@/framework/core/safeMath';
@@ -29,7 +29,7 @@ import { useExternalToken } from '@/resources/assets/externalAssetsQuery';
 import { getCodexTokenId } from '@/resources/platform/codex';
 import { AddressAvatar } from '@/screens/change-wallet/components/AddressAvatar';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
-import { useAccountProfileInfo } from '@/state/wallets/walletsStore';
+import { useAccountProfileInfo, useWalletsStore } from '@/state/wallets/walletsStore';
 import { useTheme } from '@/theme/ThemeContext';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 
@@ -69,13 +69,13 @@ export const SpotPnlSheet = memo(function SpotPnlSheet() {
   const {
     params: { address, chainId, ensName, entryPoint, trades, walletAddress: routeWalletAddress },
   } = useRoute<typeof Routes.SPOT_PNL_SHEET>();
-  const selectedWalletAddress = userAssetsStoreManager(state => state.address);
+  const selectedWalletAddress = useWalletsStore(state => state.accountAddress);
   const walletAddress = routeWalletAddress ?? selectedWalletAddress;
   // Codex returns lowercased addresses, so a Top Holders row for the selected wallet differs in case
   const isSelectedWallet = !!walletAddress && isLowerCaseMatch(walletAddress, selectedWalletAddress ?? undefined);
   // The shared store follows the token on the expanded sheet and is off with the Spot P&L flag. Route trades are not used
   // for the selected wallet: they come from a cached list, which can predate the wallet's own balance.
-  const isOwnTradesToken = useSpotPnlTokenId(tokenId => tokenId === getCodexTokenId(address, chainId));
+  const isOwnTradesToken = useSpotPnlTokenId(tokenId => !!tokenId && isLowerCaseMatch(tokenId, getCodexTokenId(address, chainId)));
 
   const position = walletAddress ? { tokenAddress: address, chainId, walletAddress, ensName, isSelectedWallet, entryPoint } : null;
 
@@ -284,7 +284,8 @@ function WalletChip({
   displayEns: string | undefined;
   profile: ReturnType<typeof useAccountProfileInfo>;
 }) {
-  const { data: ensAvatar } = useENSAvatar(ensName ?? '', { enabled: !accountImage && !!ensName });
+  const shouldLoadEnsAvatar = !accountImage && !!ensName;
+  const ensAvatar = useEnsImageStore(s => s.get(shouldLoadEnsAvatar ? { name: ensName, field: 'avatar' } : undefined));
 
   return (
     <Box
@@ -307,7 +308,7 @@ function WalletChip({
           emoji={accountSymbol || undefined}
           label={accountName ?? ''}
           size={18}
-          url={accountImage ?? ensAvatar?.imageUrl}
+          url={accountImage ?? ensAvatar}
         />
       </Box>
       <Text color="labelSecondary" size="13pt" weight="bold" numberOfLines={1} style={{ flexShrink: 1 }}>

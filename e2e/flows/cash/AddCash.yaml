@@ -1,0 +1,49 @@
+appId: ${APP_ID}
+tags:
+  - cash
+  - parallel
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    arguments:
+      isE2ETest: true
+- runFlow: ../../utils/Prepare.yaml
+- runFlow: ../../utils/ImportWalletWithKey.yaml
+- runFlow:
+    file: ../../utils/SetExperimentalFlag.yaml
+    env:
+      FLAG: Cash
+      VALUE: 'true'
+- tapOn:
+    id: buy-button
+# Add Cash pays with Apple Pay, so Android keeps the provider list.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: 'Choose a payment option to buy crypto'
+# iOS opens the Add Cash keypad directly, with no sign-in or setup screen first. Amounts below
+# the minimum show the minimum and keep the Apple Pay button disabled. CI runs against the
+# production platform, where the ramp is off, so the estimate for a valid amount isn't asserted.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: add-cash-apple-pay-button
+          enabled: false
+      - assertNotVisible:
+          id: add-cash-minimum
+      - tapOn:
+          id: number-pad-key-4
+      - assertVisible:
+          text: '\$4'
+          childOf:
+            id: cash-deposit-add-cash-amount-display-container
+      - assertVisible:
+          id: add-cash-minimum
+          text: 'Minimum \$5'
+      - assertVisible:
+          id: add-cash-apple-pay-button
+          enabled: false

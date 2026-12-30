@@ -29,7 +29,7 @@ export const SingleMarketEventOutcomes = memo(function SingleMarketEventOutcomes
   event: PolymarketEvent;
 }) {
   const { isDarkMode } = useColorMode();
-  const winningOutcomeIndex = getWinningOutcomeIndex(market);
+  const resolution = getMarketResolution(market);
 
   return (
     <Box gap={8}>
@@ -45,14 +45,14 @@ export const SingleMarketEventOutcomes = memo(function SingleMarketEventOutcomes
         const isOverUnder = outcomeLower === 'over' || outcomeLower === 'under';
         const icon = isOverUnder ? <OverUnderIcon direction={outcomeLower} /> : outcomeImage;
 
-        if (winningOutcomeIndex !== null) {
+        if (resolution === 'resolved') {
           return (
             <ResolvedMarketRow
               key={outcome}
               accentColor={outcomeColor}
               icon={icon}
               title={outcomeTitles?.[index] ?? outcome}
-              isWinningOutcome={index === winningOutcomeIndex}
+              payout={Number(market.outcomePrices[index])}
             />
           );
         }
@@ -66,7 +66,7 @@ export const SingleMarketEventOutcomes = memo(function SingleMarketEventOutcomes
             icon={icon}
             priceChange={0}
             title={outcomeTitles?.[index] ?? outcome}
-            isResolutionInReview={getMarketResolution(market) === 'in_review'}
+            isResolutionInReview={resolution === 'in_review'}
             disabled={!tokenId}
             tokenId={tokenId}
             price={market.outcomePrices[index]}
@@ -86,11 +86,3 @@ export const SingleMarketEventOutcomes = memo(function SingleMarketEventOutcomes
     </Box>
   );
 });
-
-function getWinningOutcomeIndex(market: PolymarketMarket): number | null {
-  if (getMarketResolution(market) !== 'resolved') return null;
-
-  const winningOutcomeIndex = market.outcomePrices.findIndex(p => p === '1');
-
-  return winningOutcomeIndex;
-}

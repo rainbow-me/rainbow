@@ -72,15 +72,7 @@ export const FadedScrollCard = ({
 
   const containerStyle = useAnimatedStyle(() => {
     return {
-      height:
-        cardHeight.value >= MAX_CARD_HEIGHT || !skipCollapsedState
-          ? interpolate(
-              cardHeight.value,
-              [MAX_CARD_HEIGHT, MAX_CARD_HEIGHT, maxExpandedHeight],
-              [cardHeight.value, MAX_CARD_HEIGHT, MAX_CARD_HEIGHT],
-              'clamp'
-            )
-          : undefined,
+      height: skipCollapsedState && cardHeight.value < MAX_CARD_HEIGHT ? undefined : Math.min(cardHeight.value, MAX_CARD_HEIGHT),
       zIndex: interpolate(cardHeight.value, [0, MAX_CARD_HEIGHT, MAX_CARD_HEIGHT + 1], [1, 1, 2], 'clamp'),
     };
   });
@@ -116,7 +108,7 @@ export const FadedScrollCard = ({
         [0, MAX_CARD_HEIGHT, expandedCardHeight],
         isDarkMode ? ['#1F2023', '#1F2023', '#242527'] : ['#F5F7F8', '#F5F7F8', '#FBFCFD']
       ),
-      height: cardHeight.value >= MAX_CARD_HEIGHT ? cardHeight.value : undefined,
+      height: skipCollapsedState && cardHeight.value < MAX_CARD_HEIGHT ? undefined : cardHeight.value,
       position: canExpandFully && isFullyExpanded ? 'absolute' : 'relative',
       transform: [
         {

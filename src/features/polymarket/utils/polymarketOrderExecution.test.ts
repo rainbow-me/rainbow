@@ -125,8 +125,10 @@ describe('polymarketOrderExecution', () => {
     vi.mocked(polymarketPositionsActions.beginBuy).mockReturnValue(positionUpdate);
     vi.mocked(polymarketPositionsActions.remove).mockReturnValue(positionRemoval);
     client.createAndPostMarketOrder.mockResolvedValue(orderResult());
-    client.getOrder.mockResolvedValue({ status: 'matched', size_matched: '10', price: '0.5', associate_trades: ['trade'] });
-    client.getTrades.mockResolvedValue([{ id: 'trade', status: 'CONFIRMED', transaction_hash: '0xsettlement' }]);
+    client.getOrder.mockResolvedValue({ status: 'matched', market: 'condition', size_matched: '10', price: '0.55' });
+    client.getTrades.mockResolvedValue([
+      { id: 'trade', taker_order_id: 'order', size: '10', price: '0.5', status: 'CONFIRMED', transaction_hash: '0xsettlement' },
+    ]);
   });
 
   it.each([
@@ -281,7 +283,7 @@ describe('polymarketOrderExecution', () => {
     { source: 'polled', hashes: [] },
   ])('follows a replacement settlement after the $source hash reverts', async ({ hashes }) => {
     const confirmation = Promise.withResolvers<void>();
-    client.createAndPostMarketOrder.mockResolvedValue(orderResult({ transactionsHashes: hashes }));
+    client.createAndPostMarketOrder.mockResolvedValue(orderResult({ transactionsHashes: hashes, tradeIDs: ['trade'] }));
     if (!hashes.length) client.getTrades.mockResolvedValueOnce([{ id: 'trade', status: 'MINED', transaction_hash: '0xreverted' }]);
     client.getTrades
       .mockResolvedValueOnce([{ id: 'trade', status: 'RETRYING', transaction_hash: '0xreverted' }])
@@ -299,6 +301,7 @@ describe('polymarketOrderExecution', () => {
     confirmation.resolve();
     await result.followUp;
 
+    expect(client.getOrder).not.toHaveBeenCalled();
     expect(vi.mocked(awaitPolygonConfirmation).mock.calls).toEqual([['0xreverted'], ['0xreplacement']]);
     expect(collectPolymarketTradeFee).toHaveBeenCalledOnce();
     expect(balanceUpdate.finalize).toHaveBeenCalled();
@@ -306,7 +309,7 @@ describe('polymarketOrderExecution', () => {
 
   it.each(['buy', 'sell'])('rolls back a reverted %s only when its trade fails permanently', async side => {
     vi.mocked(awaitPolygonConfirmation).mockRejectedValueOnce(new PolymarketTransactionFailedError('reverted'));
-    client.getTrades.mockResolvedValue([{ id: 'trade', status: 'FAILED', transaction_hash: '0xsettlement' }]);
+    client.getTrades.mockResolvedValue([{ id: 'trade', taker_order_id: 'order', status: 'FAILED', transaction_hash: '0xsettlement' }]);
     if (side === 'sell') client.createAndPostMarketOrder.mockResolvedValue(orderResult({ makingAmount: '10', takingAmount: '5' }));
 
     const result =
@@ -447,7 +450,7 @@ describe('polymarketOrderExecution', () => {
   });
 
   it.each([
-    { side: 'buy', order: { status: 'MATCHED', associate_trades: ['trade'] } },
+    { side: 'buy', order: { status: 'MATCHED', size_matched: '6.7200' } },
     { side: 'sell', order: null },
   ])('keeps a delayed $side pending until its own fill is available', async ({ side, order }) => {
     client.createAndPostMarketOrder.mockResolvedValue(
@@ -606,7 +609,7 @@ describe('polymarketOrderExecution', () => {
     { side: 'sell', adjustment: '-1', amendments: [] },
   ])('reconciles a delayed lower $side fill on the original account after an account switch', async ({ side, adjustment, amendments }) => {
     client.createAndPostMarketOrder.mockResolvedValue(orderResult({ status: 'live', transactionsHashes: [] }));
-    const matched = Promise.withResolvers<{ status: string; size_matched: string; price: string; associate_trades: string[] }>();
+    const matched = Promise.withResolvers<{ status: string; market: string; size_matched: string; price: string }>();
     client.getOrder.mockReturnValue(matched.promise);
     const result =
       side === 'buy'
@@ -617,11 +620,17 @@ describe('polymarketOrderExecution', () => {
           });
 
     vi.mocked(getPolymarketOrderClients).mockRejectedValue(new Error('different active account'));
-    matched.resolve({ status: 'matched', size_matched: '8', price: '0.5', associate_trades: ['trade'] });
+    const first = { id: 'first', taker_order_id: 'order', size: '5', price: '0.5', status: 'CONFIRMED', transaction_hash: '0xfirst' };
+    const second = { ...first, id: 'second', size: '3', transaction_hash: '0xsecond' };
+    client.getTrades.mockResolvedValueOnce([first]).mockResolvedValue([first, second]);
+
+    matched.resolve({ status: 'matched', market: 'condition', size_matched: '8', price: side === 'buy' ? '0.51' : '0.49' });
     await result.followUp;
 
     expect(getPolymarketOrderClients).toHaveBeenCalledTimes(1);
     expect(client.getOrder).toHaveBeenCalledWith('order');
+    expect(client.getTrades).toHaveBeenCalledWith({ market: 'condition' });
+    expect(vi.mocked(awaitPolygonConfirmation).mock.calls).toEqual([['0xfirst'], ['0xsecond']]);
     expect(positionUpdate.amend.mock.calls).toEqual(amendments);
     expect(collectPolymarketTradeFee).toHaveBeenCalledWith(expect.objectContaining({ wallet }));
     expect(balanceUpdate.finalize).toHaveBeenCalledWith(adjustment);
@@ -649,21 +658,24 @@ describe('polymarketOrderExecution', () => {
 
   it('waits for missing trade settlement hashes before collecting a fee', async () => {
     client.createAndPostMarketOrder.mockResolvedValue(orderResult({ transactionsHashes: [] }));
-    client.getOrder.mockResolvedValue({ status: 'matched', size_matched: '10', price: '0.55', associate_trades: ['trade'] });
-    const trades = Promise.withResolvers<{ id: string; status: string; transaction_hash: string }[]>();
-    client.getTrades.mockResolvedValueOnce([{ id: 'trade', status: 'MATCHED', transaction_hash: '' }]).mockReturnValueOnce(trades.promise);
+    const fill = { id: 'trade', taker_order_id: 'order', size: '10', price: '0.5', status: 'MATCHED', transaction_hash: '' };
+    const trades = Promise.withResolvers<(typeof fill)[]>();
+    client.getTrades.mockResolvedValueOnce([fill]).mockReturnValueOnce(trades.promise);
+
     const result = await executePolymarketBuyPosition(buyParams());
     await vi.waitFor(() => expect(client.getTrades).toHaveBeenCalledTimes(2), { timeout: 3000 });
-    expect(client.getTrades).toHaveBeenCalledWith({ id: 'trade' }, true);
+    expect(client.getTrades).toHaveBeenNthCalledWith(1, { market: 'condition' });
+    expect(client.getTrades).toHaveBeenNthCalledWith(2, { id: 'trade' }, true);
     expect(collectPolymarketTradeFee).not.toHaveBeenCalled();
-    trades.resolve([{ id: 'trade', status: 'CONFIRMED', transaction_hash: '0xsettlement' }]);
+
+    trades.resolve([{ ...fill, status: 'CONFIRMED', transaction_hash: '0xsettlement' }]);
     await result.followUp;
     expect(collectPolymarketTradeFee).toHaveBeenCalledWith(expect.objectContaining({ matchedAmounts: { tokens: '10', usd: '5' } }));
   });
 
   it('rolls back a failed associated trade without collecting fees', async () => {
     client.createAndPostMarketOrder.mockResolvedValue(orderResult({ transactionsHashes: [] }));
-    client.getTrades.mockResolvedValue([{ id: 'trade', status: 'FAILED', transaction_hash: '' }]);
+    client.getTrades.mockResolvedValue([{ id: 'trade', taker_order_id: 'order', status: 'FAILED', transaction_hash: '' }]);
     const result = await executePolymarketBuyPosition(buyParams());
     await result.followUp;
     expect(collectPolymarketTradeFee).not.toHaveBeenCalled();

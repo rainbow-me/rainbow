@@ -77,20 +77,9 @@ const TopRow = ({ item, name, selected }) => {
   );
 };
 
-export const SendCoinRow = ({
-  children,
-  disablePressAnimation,
-  item,
-  native,
-  onPress,
-  rowHeight,
-  selected,
-  showNativeValue,
-  testID,
-  ...props
-}) => {
+export const SendCoinRow = ({ children, disablePressAnimation, item, onPress, rowHeight, selected, showNativeValue, testID, ...props }) => {
   const theme = useTheme();
-  const fiatValue = native?.balance?.display;
+  const fiatValue = item?.native?.balance?.display;
   const chopCents = fiatValue && fiatValue.split('.')[0].replace(/\D/g, '') > 100;
   // TODO i18n: relying on dots and commas for currency separator does not
   // scale to other locales than US-en.
@@ -115,7 +104,8 @@ export const SendCoinRow = ({
         {...item}
         {...props}
         mainnetAddress={item?.mainnet_address}
-        icon={item?.icon_url}
+        name={item?.underlyingStock?.name ?? item?.name}
+        icon={item?.underlyingStock?.iconUrl ?? item?.icon_url}
         colors={item?.colors}
         bottomRowRender={BottomRow}
         containerStyles={selected ? containerSelectedStyles : containerStyles}

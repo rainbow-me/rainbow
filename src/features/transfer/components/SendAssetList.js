@@ -11,6 +11,7 @@ import { Centered } from '@/components/layout';
 import TokenFamilyHeader from '@/components/token-family/TokenFamilyHeader';
 import styled from '@/framework/ui/styled-thing';
 import { buildCoinsList } from '@/helpers/assets';
+import { parsedSearchAssetToParsedAddressAsset } from '@/state/assets/utils';
 import { deviceUtils } from '@/utils/deviceUtils';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
@@ -47,7 +48,13 @@ export class SendAssetList extends React.Component {
 
     const { hiddenCoins, nativeCurrency, pinnedCoins, sortedAssets, uniqueTokens } = props;
 
-    const { assets } = buildCoinsList(sortedAssets, nativeCurrency, false, pinnedCoins, hiddenCoins);
+    const { assets } = buildCoinsList(
+      new Map(Array.from(sortedAssets, ([id, asset]) => [id, parsedSearchAssetToParsedAddressAsset(asset)])),
+      nativeCurrency,
+      false,
+      pinnedCoins,
+      hiddenCoins
+    );
 
     let smallBalances = [];
     let shitcoins = [];
@@ -161,9 +168,9 @@ export class SendAssetList extends React.Component {
         }
       }
       const smallBalancesheight =
-        sortedAssets.length === visibleAssetsLength
+        sortedAssets.size === visibleAssetsLength
           ? 0
-          : smallBalancesHeader + (openShitcoins ? (sortedAssets.length - visibleAssetsLength) * rowHeight : 0);
+          : smallBalancesHeader + (openShitcoins ? (sortedAssets.size - visibleAssetsLength) * rowHeight : 0);
 
       const heightBelow = visibleAssetsLength * rowHeight + smallBalancesheight + familiesHeight + dividerHeight;
       const renderSize = familyHeaderHeight + uniqueTokens[index].data.length * familyRowHeight;
@@ -198,14 +205,7 @@ export class SendAssetList extends React.Component {
     ));
 
   balancesRenderItem = item => (
-    <SendCoinRow
-      {...item}
-      item={item}
-      key={item.uniqueId}
-      onPress={() => this.props.onSelectAsset(item)}
-      rowHeight={rowHeight}
-      testID="send-asset"
-    />
+    <SendCoinRow item={item} key={item.uniqueId} onPress={() => this.props.onSelectAsset(item)} rowHeight={rowHeight} testID="send-asset" />
   );
 
   mapShitcoins = shitcoins =>
@@ -217,13 +217,12 @@ export class SendAssetList extends React.Component {
         testID="send-shitcoin"
         top={0}
         item={token}
-        {...token}
       />
     ));
 
   balancesRenderLastItem = item => (
     <Fragment>
-      <SendCoinRow {...item} onPress={() => this.props.onSelectAsset(item)} rowHeight={rowHeight} testID="send-asset" />
+      <SendCoinRow item={item} onPress={() => this.props.onSelectAsset(item)} rowHeight={rowHeight} testID="send-asset" />
       <SendAssetListDivider />
     </Fragment>
   );

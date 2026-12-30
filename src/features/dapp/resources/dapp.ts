@@ -37,15 +37,11 @@ type DappMetadataQueryKey = ReturnType<typeof DappMetadataQueryKey>;
 // ///////////////////////////////////////////////
 // Query Function
 
-export async function fetchDappMetadata({ url, status }: { url: string; status: boolean }) {
+export async function fetchDappMetadata({ url, status }: { url: string; status: boolean }, signal?: AbortSignal) {
   const appHostName = url && isValidUrl(url) ? getDappHostname(url) : '';
   const hardcodedAppName = url && isValidUrl(url) ? getHardcodedDappInformation(appHostName || getDappHostname(url) || '')?.name || '' : '';
 
-  const response = await metadataClient.getdApp({
-    shortName: hardcodedAppName,
-    url,
-    status,
-  });
+  const response = await metadataClient.getdApp({ shortName: hardcodedAppName, url, status }, { signal });
 
   const appHost = url && isValidUrl(url) ? getDappHost(url) : '';
   const appName = response?.dApp?.name ? capitalize(response?.dApp?.name) : hardcodedAppName || appHost;
@@ -74,6 +70,13 @@ export async function prefetchDappMetadata({ url }: { url: string }) {
   queryClient.prefetchQuery(DappMetadataQueryKey({ url }), async () => fetchDappMetadata({ url, status: false }), {
     staleTime: 60000,
   });
+}
+
+/**
+ * Returns previously fetched branding without delaying a signing request on a cache miss.
+ */
+export function getCachedDappMetadata(url: string): DappMetadata | undefined {
+  return queryClient.getQueryData(DappMetadataQueryKey({ url }));
 }
 
 export async function getDappMetadata(

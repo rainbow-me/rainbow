@@ -26,7 +26,10 @@ import { waitForRelayerTransaction } from './relayExecution';
 import { getMissingOperatorApproval } from './tradingApprovals';
 
 type RedemptionPosition = HeldPolymarketToken &
-  Pick<PolymarketPosition, 'conditionId' | 'currentValue' | 'eventSlug' | 'negativeRisk' | 'outcome' | 'proxyWallet' | 'size' | 'slug'>;
+  Pick<
+    PolymarketPosition,
+    'conditionId' | 'currentValue' | 'eventSlug' | 'negativeRisk' | 'outcome' | 'proxyWallet' | 'redeemable' | 'slug'
+  >;
 
 type SubmittedPolymarketRedemption = {
   followUp: Promise<void>;
@@ -168,8 +171,6 @@ function trackRedeemPosition({
   position: RedemptionPosition;
   tx: Awaited<ReturnType<typeof waitForRelayerTransaction>>;
 }): void {
-  const isWin = position.size === position.currentValue;
-
   analytics.track(analytics.event.predictionsRedeemPosition, {
     eventSlug: position.eventSlug,
     marketSlug: position.slug,
@@ -178,20 +179,18 @@ function trackRedeemPosition({
     transactionHash: tx.transactionHash,
     transactionId: tx.transactionID,
     valueUsd: position.currentValue,
-    type: isWin ? 'claim' : 'burn',
+    type: getPositionAction(position) === PositionAction.CLAIM ? 'claim' : 'burn',
   });
 }
 
 function trackRedeemPositionFailed({ position, error }: { position: RedemptionPosition; error: Error }): void {
-  const isWin = position.size === position.currentValue;
-
   analytics.track(analytics.event.predictionsRedeemPositionFailed, {
     eventSlug: position.eventSlug,
     marketSlug: position.slug,
     outcome: position.outcome,
     tokenId: position.asset,
     valueUsd: position.currentValue,
-    type: isWin ? 'claim' : 'burn',
+    type: getPositionAction(position) === PositionAction.CLAIM ? 'claim' : 'burn',
     transactionHash: undefined,
     transactionId: undefined,
     transactionState: undefined,

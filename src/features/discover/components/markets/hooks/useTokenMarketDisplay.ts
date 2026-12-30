@@ -42,10 +42,10 @@ export function useTokenMarketDisplay({
   nativeCurrency: NativeCurrencyKey;
 }): MarketDisplayItem {
   const { asset } = item;
+  const liveTokenId = getUniqueId(asset.address, asset.chainId);
   const accentColor = useColorForAsset({
     address: asset.address,
-    name: asset.name,
-    symbol: asset.symbol,
+    uniqueId: liveTokenId,
   });
 
   const formatPrice = useCallback((price: string) => formatCurrency(price, { currency: nativeCurrency }), [nativeCurrency]);
@@ -53,7 +53,6 @@ export function useTokenMarketDisplay({
   return useMemo<MarketDisplayItem>(() => {
     // `asset.price` may be absent for newly-listed or low-liquidity tokens.
     const initialPriceChange = normalizeTokenPercentChange(asset.price?.relativeChange24h);
-    const liveTokenId = getUniqueId(asset.address, asset.chainId);
 
     return {
       id: item.id,
@@ -71,7 +70,7 @@ export function useTokenMarketDisplay({
       priceChangeFormatter: normalizeTokenPercentChange,
       priceFormatter: formatPrice,
     };
-  }, [accentColor, asset, formatPrice, item.id, nativeCurrency]);
+  }, [accentColor, asset, formatPrice, item.id, liveTokenId, nativeCurrency]);
 }
 
 export function tokenToMarketPillWidthInput({

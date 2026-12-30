@@ -107,8 +107,9 @@ describe('redeemPosition', () => {
 
   it.each([
     { action: 'claim', value: 10 },
+    { action: 'claim', value: 5 },
     { action: 'burn', value: 0 },
-  ])('publishes an accepted $action before confirmation and refreshes its wallet afterward', async ({ action, value }) => {
+  ])('publishes a $action worth $value before confirmation and refreshes its wallet afterward', async ({ action, value }) => {
     const confirmation = Promise.withResolvers<RelayerTransaction>();
     mockWaitForRelayerTransaction.mockReturnValueOnce(confirmation.promise);
     const position = createPosition({ currentValue: value });
@@ -145,7 +146,7 @@ describe('redeemPosition', () => {
   it('restores the position and balance when confirmation fails', async () => {
     mockWaitForRelayerTransaction.mockRejectedValueOnce(new Error('settlement failed'));
 
-    const redemption = await redeemPosition(createPosition());
+    const redemption = await redeemPosition(createPosition({ currentValue: 5 }));
 
     await redemption.followUp;
     expect(positionUpdate.discard).toHaveBeenCalledOnce();
