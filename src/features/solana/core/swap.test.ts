@@ -78,3 +78,15 @@ it('validates EVM output chain, kind and address, independently of display IDs',
     validateSwapReview(trade(TEST_SWAP_ASSETS['base-eth'], { ...TEST_SWAP_ASSETS['base-eth'], uniqueId: 'another-display-id' }))
   ).toThrow();
 });
+
+// Other tests build expected routes with toRouteAsset, so check it here against literal values.
+it.each([
+  ['base-eth', { location: 'evm', kind: 'native', chainId: 8453 }],
+  ['mainnet-eth', { location: 'evm', kind: 'native', chainId: 1 }],
+  ['base-usdc', { location: 'evm', kind: 'erc20', chainId: 8453, address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' }],
+  ['sol', { location: 'solana', kind: 'native', cluster: 'mainnet' }],
+  ['usdc', { location: 'solana', kind: 'token', cluster: 'mainnet', address: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' }],
+  ['bonk', { location: 'solana', kind: 'token', cluster: 'mainnet', address: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263' }],
+] as const)('converts %s to its route asset', (asset, expected) => {
+  expect(toRouteAsset(TEST_SWAP_ASSETS[asset])).toEqual(expected);
+});
