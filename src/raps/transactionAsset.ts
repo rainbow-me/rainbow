@@ -19,7 +19,7 @@ function toTransactionNetworks(networks: TransactionAssetSource['networks']): Tr
   const nextNetworks: NonNullable<TransactionParsedAsset['networks']> = {};
   for (const [chainId, network] of Object.entries(networks)) {
     if (!network) continue;
-    nextNetworks[chainId] = {
+    nextNetworks[Number(chainId)] = {
       address: network.address,
       decimals: network.decimals,
     };

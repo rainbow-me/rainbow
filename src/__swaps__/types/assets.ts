@@ -1,15 +1,19 @@
 import type { Address } from 'viem';
 
 import { type SearchAsset } from '@/__swaps__/types/search';
-import { type UnderlyingStock } from '@/entities/tokens';
+import { type AssetNetworks } from '@/entities/assetNetworks';
+import { type RainbowToken, type UnderlyingStock } from '@/entities/tokens';
 import { type ChainId, type ChainName } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { type SolanaAddress } from '@/features/solana/core/address';
 import { type SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { type TokenColors } from '@/graphql/__generated__/metadata';
 import type { ETH_ADDRESS } from '@/references/constants';
 import { type ResponseByTheme } from '@/theme/types';
 
 export type AddressOrEth = Address | typeof ETH_ADDRESS;
 export type SupportedAssetAddress = AddressOrEth | SolanaAddress;
+export type AssetAddress<C extends SupportedChainId> = C extends typeof SOLANA_CHAIN_ID ? SolanaAddress : AddressOrEth;
 
 export interface ExtendedAnimatedAssetWithColors extends ParsedSearchAsset {
   // colors
@@ -31,11 +35,7 @@ export interface ParsedAsset {
   address: AddressOrEth;
   chainId: ChainId;
   chainName: string;
-  colors?: {
-    primary?: string;
-    fallback?: string;
-    shadow?: string;
-  };
+  colors?: Partial<TokenColors>;
   isNativeAsset: boolean;
   name: string;
   native: {
@@ -51,11 +51,11 @@ export interface ParsedAsset {
   uniqueId: UniqueId;
   decimals: number;
   icon_url?: string;
-  type?: AssetType;
+  type?: RainbowToken['type'];
   smallBalance?: boolean;
   underlyingStock?: UnderlyingStock;
   standard?: 'erc-721' | 'erc-1155';
-  networks?: AssetApiResponse['networks'];
+  networks?: AssetNetworks;
   bridging?: {
     isBridgeable: boolean;
     networks: { [id in ChainId]?: { bridgeable?: boolean } };
@@ -94,34 +94,6 @@ export interface ZerionAssetPrice {
   changed_at?: number;
 }
 
-export type AssetApiResponse = {
-  asset_code: AddressOrEth;
-  bridging: {
-    bridgeable: boolean;
-    networks: { [id in ChainId]?: { bridgeable: boolean } };
-  };
-  decimals: number;
-  icon_url: string;
-  name: string;
-  chain_id: number;
-  price?: {
-    value: number;
-    changed_at: number;
-    relative_change_24h: number;
-  };
-  symbol: string;
-  colors?: { primary?: string; fallback?: string; shadow?: string };
-  network?: ChainName;
-  networks?: {
-    [chainId in ChainId]?: {
-      address: chainId extends ChainId.mainnet ? AddressOrEth : Address;
-      decimals: number;
-    };
-  };
-  type?: AssetType;
-  interface?: 'erc-721' | 'erc-1155';
-};
-
 export type AssetType = ProtocolType | 'nft';
 
 export interface ZerionAsset {
@@ -146,12 +118,7 @@ export interface ZerionAsset {
     bridgeable: boolean;
     networks: { [id in ChainId]?: { bridgeable: boolean } };
   };
-  networks?: {
-    [chainId in ChainId]?: {
-      address: chainId extends ChainId.mainnet ? AddressOrEth : Address;
-      decimals: number;
-    };
-  };
+  networks?: AssetNetworks;
   defi_position?: boolean;
 }
 
@@ -187,30 +154,6 @@ export type ProtocolType =
   | 'wrappedNative'
   | 'stablecoin'
   | 'rainbow';
-
-export type AssetMetadata = {
-  circulatingSupply: number;
-  colors?: { primary: string; fallback?: string; shadow?: string };
-  decimals: number;
-  description: string;
-  fullyDilutedValuation: number;
-  iconUrl: string;
-  marketCap: number;
-  name: string;
-  networks?: {
-    [chainId in ChainId]?: {
-      address: chainId extends ChainId.mainnet ? AddressOrEth : Address;
-      decimals: number;
-    };
-  };
-  price: {
-    value: number;
-    relativeChange24h: number;
-  };
-  symbol: string;
-  totalSupply: number;
-  volume1d: number;
-};
 
 export type SolanaAssetId = `${SolanaAddress}_${typeof SOLANA_CHAIN_ID}`;
 export type UniqueId = `${Address}_${ChainId}` | SolanaAssetId;

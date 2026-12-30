@@ -58,7 +58,7 @@ import { useAccountAddress, useIsReadOnlyWallet } from '@/state/wallets/walletsS
 import { lightModeThemeColors, position } from '@/styles';
 import { useTheme } from '@/theme/ThemeContext';
 import { buildRainbowUrl } from '@/utils/buildRainbowUrl';
-import { getAddressAndChainIdFromUniqueId } from '@/utils/ethereumUtils';
+import { getAddressAndChainIdFromUniqueId } from '@/utils/getAddressAndChainIdFromUniqueId';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 import magicMemo from '@/utils/magicMemo';
 import { openInBrowser } from '@/utils/openInBrowser';
