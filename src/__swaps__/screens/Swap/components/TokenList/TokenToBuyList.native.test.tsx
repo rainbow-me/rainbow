@@ -39,7 +39,7 @@ vi.mock('@/__swaps__/screens/Swap/components/TokenList/ChainSelection', () => ({
 vi.mock('@/__swaps__/screens/Swap/components/TokenList/ListEmpty', () => ({ ListEmpty: () => null }));
 vi.mock('@/__swaps__/screens/Swap/constants', () => ({ EXPANDED_INPUT_HEIGHT: 100 }));
 vi.mock('@/__swaps__/screens/Swap/hooks/useSearchCurrencyLists', () => ({ useSearchCurrencyLists: () => mocks.list }));
-vi.mock('@/__swaps__/screens/Swap/providers/swap-provider', () => ({ useSwapContext: () => mocks.swapContext }));
+vi.mock('@/__swaps__/screens/Swap/providers/evm-swap-provider', () => ({ useEvmSwapContext: () => mocks.swapContext }));
 vi.mock('@/__swaps__/screens/Swap/resources/search/searchV2', () => ({ useSwapsSearchStore: {} }));
 vi.mock('@/__swaps__/utils/assets', () => ({ parseSearchAsset: vi.fn() }));
 vi.mock('@/__swaps__/utils/swaps', () => ({ getChainColorWorklet: vi.fn() }));

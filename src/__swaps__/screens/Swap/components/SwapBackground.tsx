@@ -4,13 +4,12 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia';
 import { useDerivedValue, withTiming } from 'react-native-reanimated';
 
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
 import { getColorValueForThemeWorklet, getTintedBackgroundColor } from '@/__swaps__/utils/swaps';
 import { TIMING_CONFIGS } from '@/components/animations/animationConfigs';
 import { useColorMode } from '@/design-system';
 import { IS_TEST } from '@/env';
 import { useStableValue } from '@/hooks/useStableValue';
-import { useSwapsStore } from '@/state/swaps/swapsStore';
 import { DEVICE_HEIGHT, DEVICE_WIDTH } from '@/utils/deviceUtils';
 
 import { ETH_COLOR, ETH_COLOR_DARK } from '../constants';
@@ -22,7 +21,8 @@ export const SwapBackground = () => {
   const { internalSelectedInputAsset, internalSelectedOutputAsset } = useSwapContext();
 
   const initialColors = useStableValue(() => {
-    const { inputAsset, outputAsset } = useSwapsStore.getState();
+    const inputAsset = internalSelectedInputAsset.value;
+    const outputAsset = internalSelectedOutputAsset.value;
     return {
       bottom: getColorValueForThemeWorklet(outputAsset?.tintedBackgroundColor || DEFAULT_BACKGROUND_COLOR, isDarkMode),
       top: getColorValueForThemeWorklet(inputAsset?.tintedBackgroundColor || DEFAULT_BACKGROUND_COLOR, isDarkMode),

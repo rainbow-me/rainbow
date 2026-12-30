@@ -4,23 +4,20 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useDerivedValue } from 'react-native-reanimated';
 
 import { SwapInputValuesCaret } from '@/__swaps__/screens/Swap/components/SwapInputValuesCaret';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
 import { GestureHandlerButton } from '@/components/buttons/GestureHandlerButton';
 import { AnimatedText } from '@/design-system';
 
-export function SwapNativeInput({
-  nativeInputType,
-  handleTapWhileDisabled,
-}: {
-  nativeInputType: 'inputNativeValue' | 'outputNativeValue';
-  handleTapWhileDisabled?: () => void;
-}) {
+import { useSwapContext } from '../providers/swap-context';
+
+export function SwapNativeInput({ nativeInputType }: { nativeInputType: 'inputNativeValue' | 'outputNativeValue' }) {
+  const state = useSwapContext();
+  const { inputActionsDisabled, onOutputInputDisabled: handleTapWhileDisabled } = state;
   const {
     focusedInput,
     outputQuotesAreDisabled,
     SwapTextStyles,
     SwapInputController: { formattedInputNativeValue, formattedOutputNativeValue, inputNativePrice, outputNativePrice },
-  } = useSwapContext();
+  } = state;
 
   const formattedNativeInput = nativeInputType === 'inputNativeValue' ? formattedInputNativeValue : formattedOutputNativeValue;
 
@@ -30,6 +27,7 @@ export function SwapNativeInput({
   const formattedNativeValue = useDerivedValue(() => formattedNativeInput.value.slice(1));
 
   const disabled = useDerivedValue(() => {
+    if (inputActionsDisabled.value) return true;
     if (nativeInputType === 'outputNativeValue' && outputQuotesAreDisabled.value) return true;
 
     // disable caret and pointer events for native inputs when corresponding asset is missing price
@@ -50,8 +48,9 @@ export function SwapNativeInput({
       hitSlop={8}
       onPressWorklet={() => {
         'worklet';
-        if (outputQuotesAreDisabled.value && handleTapWhileDisabled && nativeInputType === 'outputNativeValue') {
-          runOnJS(handleTapWhileDisabled)();
+        if (inputActionsDisabled.value) return;
+        if (outputQuotesAreDisabled.value && nativeInputType === 'outputNativeValue') {
+          if (handleTapWhileDisabled) runOnJS(handleTapWhileDisabled)();
         } else {
           focusedInput.value = nativeInputType;
         }
