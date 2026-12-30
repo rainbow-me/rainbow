@@ -1016,6 +1016,15 @@ describe('unsponsored swaps', () => {
     expect(publicClient.estimateGas).toHaveBeenCalledOnce();
   });
 
+  it('refuses a route that would fail after the approval because the swap has no gas limit', async () => {
+    const publicClient = { estimateGas: vi.fn().mockResolvedValue(50_000n) };
+    vi.mocked(createDelegationPublicClient).mockReturnValue(publicClient as unknown as PublicClient);
+    useWalletPaidRoute([deposit, { ...deposit, gas: undefined }]);
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['mainnet-eth'], TEST_SWAP_ASSETS.sol, '0.001')).rejects.toThrow(
+      'did not estimate gas for every transaction'
+    );
+  });
+
   it('counts the ETH being sold when checking that the wallet can pay for gas', async () => {
     useWalletPaidRoute();
     const input = 1_000_000_000_000_000n;

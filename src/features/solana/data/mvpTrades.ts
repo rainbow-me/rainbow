@@ -192,7 +192,9 @@ async function hasFundsForNetworkFee({
  */
 async function getMaxEvmNetworkFee(account: Address, publicClient: PublicClient, transactions: WalletTransaction[]): Promise<bigint> {
   const fees = await Promise.all(
-    transactions.map(async ({ to, data, value, gas, maxFeePerGas }) => {
+    transactions.map(async ({ to, data, value, gas, maxFeePerGas }, index) => {
+      // The SDK would send the approval and then refuse the swap, so don't offer a route that can't finish.
+      if (index > 0 && gas === undefined) throw new Error('The swap provider did not estimate gas for every transaction.');
       const [gasLimit, feePerGas] = await Promise.all([
         gas ?? publicClient.estimateGas({ account, to, data, value }).then(estimate => (estimate * 120n) / 100n),
         maxFeePerGas ?? publicClient.estimateFeesPerGas().then(estimate => estimate.maxFeePerGas),
