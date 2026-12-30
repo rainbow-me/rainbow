@@ -11,7 +11,6 @@ import { areDestinationTxHashesEqual } from '@/features/delegation/utils/managed
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import type { ChainId } from '@/features/network/types/backendNetworks';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { useSolanaBalancesAddress, useSolanaBalancesStore } from '@/features/solana/data/solanaBalancesStore';
 import { logger, RainbowError } from '@/logger';
 import { queryClient } from '@/react-query';
 import { consolidatedTransactionsQueryKey } from '@/resources/transactions/consolidatedTransactions';
@@ -89,32 +88,11 @@ export async function watchPendingTransaction({
     rainbowToastsActions.handleTransaction(settledTransaction);
 
     if (settledTransaction.status === TransactionStatus.confirmed) {
-      if (settledTransaction.relayV2) {
-        // Solana balances use the paired account, not the EVM asset-updates endpoint.
-        const solanaAddress = useSolanaBalancesAddress.getState();
-        if (solanaAddress && (settledTransaction.from === solanaAddress || settledTransaction.to === solanaAddress)) {
-          void useSolanaBalancesStore
-            .getState()
-            .fetch(undefined, { staleTime: 0 })
-            .catch(error => {
-              logger.error(new RainbowError('[watchPendingTransaction]: Failed to refresh Solana balances', error));
-            });
-        }
-        const evmChanges = settledTransaction.changes?.filter(change => change?.asset.chainId !== SOLANA_CHAIN_ID);
-        const evmAsset = evmChanges?.[0]?.asset;
-        if (evmAsset) {
-          useAssetUpdatesStore.getState().addWatchedTransactions({
-            address,
-            transactions: [{ ...settledTransaction, chainId: evmAsset.chainId, asset: evmAsset, changes: evmChanges }],
-          });
-        }
-      } else {
-        // A transaction fetched from the backend has no wallet balances, so take them from the pending record.
-        useAssetUpdatesStore.getState().addWatchedTransactions({
-          address,
-          transactions: [{ ...settledTransaction, preTransactionBalances: transaction.preTransactionBalances }],
-        });
-      }
+      // A transaction fetched from the backend has no wallet balances, so take them from the pending record.
+      useAssetUpdatesStore.getState().addWatchedTransactions({
+        address,
+        transactions: [{ ...settledTransaction, preTransactionBalances: transaction.preTransactionBalances }],
+      });
 
       analytics.track(event.pendingTransactionResolved, {
         chainId: settledTransaction.chainId,
