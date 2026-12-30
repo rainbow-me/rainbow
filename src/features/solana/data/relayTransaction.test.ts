@@ -71,6 +71,15 @@ describe('applyRelayV2Status', () => {
     expect(confirmed.changes?.[1]).toMatchObject({ value: '25000000', asset: { balance: undefined } });
   });
 
+  it.each([RelayExecutionStatus.Failed, RelayExecutionStatus.Reverted])(
+    'shows the attempted input, not the wallet balance, for %s',
+    status => {
+      const failed = applyRelayV2Status(buildTransaction({ amount: '99', display: '99' }), { status });
+      expect(failed.status).toBe(TransactionStatus.failed);
+      expect(activityValues(failed, 'USD')).toEqual(['0.001 ETH', '— SOL']);
+    }
+  );
+
   it('keeps the same record when polling finds no change', () => {
     const pending = buildTransaction();
     const submitted = applyRelayV2Status(pending, { ...CONFIRMED, status: RelayExecutionStatus.Pending });

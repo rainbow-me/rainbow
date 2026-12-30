@@ -56,7 +56,7 @@ export function applyRelayV2Status(
     status,
     title: buildTransactionTitle(transaction.type, status),
     hash,
-    changes: status === TransactionStatus.confirmed ? getConfirmedChanges(transaction.changes) : transaction.changes,
+    changes: status === TransactionStatus.pending ? transaction.changes : getSettledChanges(transaction.changes),
     relayV2: { ...transaction.relayV2, status: result.status, onchain },
   };
   // Polling usually finds no change; keep the same record so the queue is not rewritten.
@@ -64,10 +64,10 @@ export function applyRelayV2Status(
 }
 
 /**
- * Confirmed displays read amounts from the asset balance. The spent amount is exact, but relay status
- * does not report the received amount, so it stays unavailable until Solana history is supported.
+ * Settled displays read amounts from the asset balance. The input amount is exact (attempted, if the swap failed),
+ * but relay status does not report the received amount, so it stays unavailable until Solana history is supported.
  */
-function getConfirmedChanges(changes: RainbowTransaction['changes']): RainbowTransaction['changes'] {
+function getSettledChanges(changes: RainbowTransaction['changes']): RainbowTransaction['changes'] {
   return changes?.map(change => {
     if (!change) return change;
     const isSpent = change.direction === TransactionDirection.OUT && change.value != null;
