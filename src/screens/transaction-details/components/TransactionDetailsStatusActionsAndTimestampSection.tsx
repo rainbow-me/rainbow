@@ -24,10 +24,12 @@ type Props = {
 };
 
 export const TransactionDetailsStatusActionsAndTimestampSection: React.FC<Props> = ({ transaction, hideIcon }) => {
-  const { minedAt, status, type } = transaction;
+  const { minedAt, status, timestamp, type } = transaction;
   const { navigate } = useNavigation();
   const accountAddress = useAccountAddress();
-  const date = formatTransactionDetailsDate(minedAt ?? undefined);
+  // Relay swaps settle without a mined time until backend history replaces the local record, so show when they were submitted.
+  const dateInSeconds = minedAt ?? (status !== TransactionStatus.pending && timestamp ? timestamp / 1000 : undefined);
+  const date = formatTransactionDetailsDate(dateInSeconds);
   const { colors } = useTheme();
   const { icon, color, gradient } = getIconColorAndGradientForTransactionStatus(colors, status);
 
