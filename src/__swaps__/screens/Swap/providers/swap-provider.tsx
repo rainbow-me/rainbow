@@ -50,11 +50,24 @@ import { getRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { SOLANA_MINIMUM_BALANCE } from '@/features/solana/constants/assets';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import { getSwapAssetColors } from '@/features/solana/ui/getSwapAssetColors';
 import { useSolanaSwapExecution, type SdkSwapQuote } from '@/features/solana/ui/useSolanaSwapExecution';
-import { divWorklet, equalWorklet, lessThanOrEqualToWorklet, mulWorklet, truncateToDecimals } from '@/framework/core/safeMath';
+import {
+  divWorklet,
+  equalWorklet,
+  greaterThanWorklet,
+  lessThanOrEqualToWorklet,
+  lessThanWorklet,
+  maxWorklet,
+  mulWorklet,
+  subWorklet,
+  sumWorklet,
+  toFixedWorklet,
+  truncateToDecimals,
+} from '@/framework/core/safeMath';
 import { getSizedImageUrl } from '@/handlers/imgix';
 import { type useAnimatedInterval } from '@/hooks/reanimated/useAnimatedInterval';
 import * as i18n from '@/languages';
@@ -290,7 +303,8 @@ export function useSwapController() {
     },
     normalizeSliderAmount: (amount, asset) => {
       'worklet';
-      return usesSdk.value ? truncateToDecimals(String(amount), asset.decimals) : amount;
+      // Trimmed so a full slider equals maxSwappableAmount, which updateMaxSwappableAmount relies on.
+      return usesSdk.value ? trimTrailingZeros(truncateToDecimals(String(amount), asset.decimals)) : amount;
     },
     onApplied: data => {
       if (data && 'executionId' in data) sdkQuoteAdapter.onApplied(data);
@@ -372,6 +386,17 @@ export function useSwapController() {
     );
     return () => clearTimeout(timer);
   }, [sdkQuoteExpiresAt, refreshSdkQuote, isSwapping]);
+
+  // Close the review when a refreshed quote changes who pays for gas, so the user reviews the new cost before confirming.
+  const sdkReview = sdk.trade?.prepared.review;
+  const sdkGasPayer = sdkReview && `${sdkReview.gasless}:${sdkReview.sponsorship}`;
+  const lastSdkGasPayer = useRef(sdkGasPayer);
+  useEffect(() => {
+    if (!sdkGasPayer) return;
+    const didPayerChange = !!lastSdkGasPayer.current && lastSdkGasPayer.current !== sdkGasPayer;
+    lastSdkGasPayer.current = sdkGasPayer;
+    if (didPayerChange && configProgress.value === NavigationSteps.SHOW_REVIEW && !isSwapping.value) refreshSdkQuote();
+  }, [sdkGasPayer, configProgress, isSwapping, refreshSdkQuote]);
 
   const SwapSettings = useSwapSettings({
     debouncedFetchQuote,
@@ -532,6 +557,34 @@ export function useSwapController() {
     })();
   }, [isSdkRoute, selectedInput, selectedOutput, inputHolding, outputHolding, internalSelectedInputAsset, internalSelectedOutputAsset]);
 
+  // Hold back gas from Max when the wallet pays the network fee in the token being sold. As in SyncSwapStateAndSharedValues, the
+  // reserve is 1.5x the fee and only moves when the fee leaves 0.5x-1.5x, so refreshed quotes don't keep changing the amount.
+  const { updateMaxSwappableAmount } = SwapInputController;
+  const sdkGasReserve = useSharedValue<{ assetId: string; amount: string } | null>(null);
+  useAnimatedReaction(
+    () => ({
+      asset: usesSdk.value ? internalSelectedInputAsset.value : null,
+      gasFee: runtimeQuote.value && 'executionId' in runtimeQuote.value ? runtimeQuote.value.inputGasFee : undefined,
+    }),
+    ({ asset, gasFee }) => {
+      if (!asset) return;
+      let reserve = sdkGasReserve.value?.assetId === asset.uniqueId ? sdkGasReserve.value.amount : '0';
+      if (gasFee !== undefined) {
+        if (equalWorklet(gasFee, '0')) reserve = '0';
+        else if (greaterThanWorklet(gasFee, reserve) || lessThanWorklet(mulWorklet(gasFee, 3), reserve))
+          reserve = toFixedWorklet(mulWorklet(gasFee, 1.5), asset.decimals);
+        sdkGasReserve.value = { assetId: asset.uniqueId, amount: reserve };
+      }
+      if (equalWorklet(reserve, '0') && equalWorklet(asset.maxSwappableAmount, asset.balance.amount)) return;
+
+      // Solana rejects a transaction that leaves a wallet with less than the minimum balance, unless it empties the wallet.
+      const minimumBalance = asset.chainId === SOLANA_CHAIN_ID && !equalWorklet(reserve, '0') ? SOLANA_MINIMUM_BALANCE : '0';
+      const max = String(maxWorklet(subWorklet(asset.balance.amount, sumWorklet(reserve, minimumBalance)), '0'));
+      if (!equalWorklet(max, asset.maxSwappableAmount)) updateMaxSwappableAmount(max);
+    },
+    []
+  );
+
   const swapWarningType = useDerivedValue(() => SwapWarning.swapWarning.value.type);
   const isSponsoredSwap = useStoreSharedValue(useIsSponsoredSwap, s => s);
   const reviewPanelHeight = useDerivedValue(() =>
@@ -663,7 +716,7 @@ export function useSwapController() {
 
       const normalizedAmount =
         usesSdk.value && internalSelectedInputAsset.value
-          ? truncateToDecimals(String(inputAmount), internalSelectedInputAsset.value.decimals)
+          ? trimTrailingZeros(truncateToDecimals(String(inputAmount), internalSelectedInputAsset.value.decimals))
           : inputAmount;
       inputValues.modify(values => ({
         ...values,
@@ -981,7 +1034,9 @@ export function useSwapController() {
       return { icon, label: isReviewSheetOpen ? quoteError : reviewLabel, disabled: true, type: 'hold' };
     }
 
-    if (!usesSdk.value && hasEnoughFundsForGas.value === false) {
+    const canPayForGas =
+      currentQuote && 'executionId' in currentQuote ? currentQuote.hasEnoughFundsForGas : hasEnoughFundsForGas.value !== false;
+    if (!canPayForGas) {
       const nativeCurrency = nativeChainAssets[sellAsset?.chainId || ChainId.mainnet];
       return {
         label: `${insufficient} ${nativeCurrency.symbol}`,

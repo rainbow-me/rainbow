@@ -2,20 +2,21 @@ import { Contract } from '@ethersproject/contracts';
 import { Wallet } from '@ethersproject/wallet';
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
-import { getAddress, parseUnits } from 'viem';
+import { getAddress, parseUnits, type Address, type PublicClient } from 'viem';
 
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type SolanaAddress } from '@/features/solana/core/address';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
-import { isSameRouteAsset, toRouteAsset, validateSwapReview } from '@/features/solana/core/swap';
+import { isSameRouteAsset, SOL, toRouteAsset, validateSwapReview } from '@/features/solana/core/swap';
 import {
   configureSolanaMvpSdk,
   isSmartWalletSettingCurrent,
   onSolanaMvpSubmission,
   syncSmartWalletSetting,
   takeRouteReviewDetails,
+  type WalletTransaction,
 } from '@/features/solana/data/mvpSdk';
 import { getRelayV2Transaction, trackRelayV2Swap, updateRelayV2Transaction } from '@/features/solana/data/pendingTransactions';
 import { readRelayV2Status } from '@/features/solana/data/relayTransaction';
@@ -27,6 +28,7 @@ import { loadWallet } from '@/features/wallet/data/loadWallet';
 import { getSolanaAccount, type EnabledSolanaAccount } from '@/features/wallet/data/stores/accountMetadataStore';
 import { getProvider } from '@/handlers/web3';
 import erc20ABI from '@/references/erc20-abi.json';
+import { nonceActions } from '@/state/nonces';
 import {
   execute,
   ManagedExecutionFailedError,
@@ -87,10 +89,16 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
         throw new Error('Unable to unlock the selected EVM account.');
       }
       await assertSwapFunds(trade.account, trade.inputAsset, trade.input);
+      if (!(await hasFundsForNetworkFee(trade))) throw new Error('Insufficient funds for the swap and network fee.');
       if (!isSmartWalletSettingCurrent(getAddress(trade.account.sourceEvmAddress)))
         throw new Error('Your Smart Wallet setting changed. Review a new quote before signing.');
+      const address = trade.account.sourceEvmAddress;
+      const nonce = trade.networkFee > 0n ? await provider.getTransactionCount(address, 'pending') : undefined;
       begin();
-      await execute.route(trade.prepared, { signer, provider, chainId });
+      const { walletSubmissions } = await execute.route(trade.prepared, { signer, provider, chainId });
+      // The SDK sends these itself; record their nonces so the next regular transaction doesn't replace one that is still pending.
+      if (nonce !== undefined && walletSubmissions)
+        nonceActions.setNonce({ address, chainId, currentNonce: nonce + walletSubmissions.length - 1 });
     } else {
       const rpc = getSolanaRpc();
       await withSolanaSigner(trade.account, async signer => {
@@ -146,8 +154,7 @@ export async function checkMvpExecution(address: string, executionId: RelayExecu
   return status;
 }
 
-async function swapAssetBalance(account: EnabledSolanaAccount, asset: SwapTokenListAsset): Promise<bigint> {
-  const routeAsset = toRouteAsset(asset);
+async function swapAssetBalance(account: EnabledSolanaAccount, routeAsset: ReturnType<typeof toRouteAsset>): Promise<bigint> {
   if (routeAsset.location === 'evm') {
     const provider = getProvider({ chainId: routeAsset.chainId });
     const balance =
@@ -163,8 +170,56 @@ async function swapAssetBalance(account: EnabledSolanaAccount, asset: SwapTokenL
 
 async function assertSwapFunds(account: EnabledSolanaAccount, asset: SwapTokenListAsset, amount: bigint): Promise<void> {
   assertAccount(account);
-  if ((await swapAssetBalance(account, asset)) < amount) throw new Error(`Insufficient ${asset.symbol} for this swap.`);
+  if ((await swapAssetBalance(account, toRouteAsset(asset))) < amount) throw new Error(`Insufficient ${asset.symbol} for this swap.`);
   assertAccount(account);
+}
+
+async function hasFundsForNetworkFee({
+  account,
+  inputAsset,
+  input,
+  networkFee,
+}: Pick<PreparedSwap, 'account' | 'inputAsset' | 'input' | 'networkFee'>): Promise<boolean> {
+  if (networkFee === 0n) return true;
+  const source = toRouteAsset(inputAsset);
+  const nativeAsset = source.location === 'evm' ? ({ location: 'evm', kind: 'native', chainId: source.chainId } as const) : SOL;
+  return (await swapAssetBalance(account, nativeAsset)) >= networkFee + (inputAsset.isNativeAsset ? input : 0n);
+}
+
+/**
+ * The most the wallet can pay for these transactions, using the same gas and fee fallbacks as the SDK when it sends them.
+ * Leaves out the L1 data fee on rollups, which is small and unknown until the transaction is sent.
+ */
+async function getMaxEvmNetworkFee(account: Address, publicClient: PublicClient, transactions: WalletTransaction[]): Promise<bigint> {
+  const fees = await Promise.all(
+    transactions.map(async ({ to, data, value, gas, maxFeePerGas }) => {
+      const [gasLimit, feePerGas] = await Promise.all([
+        gas ?? publicClient.estimateGas({ account, to, data, value }).then(estimate => (estimate * 120n) / 100n),
+        maxFeePerGas ?? publicClient.estimateFeesPerGas().then(estimate => estimate.maxFeePerGas),
+      ]);
+      return gasLimit * feePerGas;
+    })
+  );
+  return fees.reduce((total, fee) => total + fee, 0n);
+}
+
+/**
+ * Asks for a gasless route when the network supports sponsorship. The relay refuses one that it would have to fund itself, or that
+ * the wallet has to send, so ask again without it: the user then pays the network fee instead of being blocked.
+ */
+async function prepareRoute<T>(
+  source: ReturnType<typeof toRouteAsset>,
+  prepare: (gasless?: true) => Promise<T>
+): Promise<{ prepared: T; requestedGasless: boolean }> {
+  const isEligible = source.location === 'solana' || useBackendNetworksStore.getState().isSponsorshipEligible(source.chainId);
+  if (isEligible) {
+    try {
+      return { prepared: await prepare(true), requestedGasless: true };
+    } catch (error) {
+      if (!configureSolanaMvpSdk().isSponsorshipUnavailableError(error)) throw error;
+    }
+  }
+  return { prepared: await prepare(), requestedGasless: false };
 }
 
 export async function prepareSwapTrade(
@@ -186,32 +241,63 @@ export async function prepareSwapTrade(
   let trade: PreparedSwap;
   if (sourceAsset.location === 'evm') {
     await syncSmartWalletSetting(getAddress(account.sourceEvmAddress));
-    const prepared = await execute.prepare.route({
-      account: getAddress(account.sourceEvmAddress),
-      publicClient: createDelegationPublicClient(sourceAsset.chainId),
-      source: { asset: sourceAsset, amount: { kind: 'exact-input', input } },
-      destination,
-      gasless: true,
-      sponsorship: 'required',
-    });
-    const { willDelegate } = takeRouteReviewDetails(prepared.executionId);
-    trade = { sourceChain: 'evm', account, inputAsset, outputAsset, input, prepared, networkFeeLamports: 0n, willDelegate };
+    const evmAddress = getAddress(account.sourceEvmAddress);
+    const publicClient = createDelegationPublicClient(sourceAsset.chainId);
+    const { prepared, requestedGasless } = await prepareRoute(sourceAsset, gasless =>
+      execute.prepare.route({
+        account: evmAddress,
+        publicClient,
+        source: { asset: sourceAsset, amount: { kind: 'exact-input', input } },
+        destination,
+        gasless,
+        sponsorship: 'preferred',
+      })
+    );
+    const { willDelegate, walletTransactions } = takeRouteReviewDetails(prepared.executionId);
+    const networkFee = await getMaxEvmNetworkFee(evmAddress, publicClient, walletTransactions);
+    const hasEnoughFundsForGas = await hasFundsForNetworkFee({ account, inputAsset, input, networkFee });
+    trade = {
+      sourceChain: 'evm',
+      account,
+      inputAsset,
+      outputAsset,
+      input,
+      requestedGasless,
+      prepared,
+      networkFee,
+      hasEnoughFundsForGas,
+      willDelegate,
+    };
   } else {
-    const prepared = await execute.prepare.route({
-      account: account.address,
-      source: { asset: sourceAsset, amount: { kind: 'exact-input', input } },
-      destination,
-      sponsorship: 'required',
-    });
+    const { prepared, requestedGasless } = await prepareRoute(sourceAsset, gasless =>
+      execute.prepare.route({
+        account: account.address,
+        source: { asset: sourceAsset, amount: { kind: 'exact-input', input } },
+        destination,
+        gasless,
+        sponsorship: 'preferred',
+      })
+    );
     const { solanaMessage: message } = takeRouteReviewDetails(prepared.executionId);
     if (!message) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
-    let networkFeeLamports = 0n;
+    let networkFee = 0n;
     if (!prepared.review.gasless) {
       const fee = await getSolanaRpc().getFeeForMessage(message, { commitment: 'confirmed' }).send();
       if (fee.value === null) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
-      networkFeeLamports = fee.value;
+      networkFee = fee.value;
     }
-    trade = { sourceChain: 'solana', account, inputAsset, outputAsset, input, prepared, networkFeeLamports };
+    const hasEnoughFundsForGas = await hasFundsForNetworkFee({ account, inputAsset, input, networkFee });
+    trade = {
+      sourceChain: 'solana',
+      account,
+      inputAsset,
+      outputAsset,
+      input,
+      requestedGasless,
+      prepared,
+      networkFee,
+      hasEnoughFundsForGas,
+    };
   }
   assertAccount(account);
   validateSwapReview(trade);
