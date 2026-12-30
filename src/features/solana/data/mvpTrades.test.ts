@@ -1,5 +1,6 @@
 import { Wallet } from '@ethersproject/wallet';
 import { address } from '@solana/addresses';
+import { getBase64Decoder } from '@solana/codecs-strings';
 import { type BaseStoreOptions, type StateCreator } from '@storesjs/stores';
 import { type PublicClient } from 'viem';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { rainbowToastsActions } from '@/components/rainbow-toast/useRainbowToastsStore';
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
 import { BONK, SOLANA_USDC, TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
+import { encodeTransactionMessage } from '@/features/solana/core/__fixtures__/transactionMessage';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { solanaToken, toRouteAsset } from '@/features/solana/core/swap';
 import { assertSolanaSource, getEnabledSolanaAccount } from '@/features/wallet/data/enableSolanaAccount';
@@ -46,6 +48,8 @@ const mocks = vi.hoisted(() => ({
   tokenContract: vi.fn(),
   fee: vi.fn(),
   feeRequest: vi.fn(),
+  minimumBalance: vi.fn(),
+  solanaMessage: '',
   rpcUrl: undefined as string | undefined,
   gasless: true,
   sponsorship: 'full' as RouteSponsorship,
@@ -87,11 +91,16 @@ vi.mock('./solanaRpc', () => ({
     getTokenAccountsByOwner: () => ({ send: mocks.send }),
     getBalance: () => ({ send: mocks.balance }),
     getFeeForMessage: mocks.feeRequest,
+    getMinimumBalanceForRentExemption: () => ({ send: mocks.minimumBalance }),
   })),
 }));
 vi.mock('./mvpSdk', async original => ({
   ...(await original<typeof import('./mvpSdk')>()),
-  takeRouteReviewDetails: () => ({ solanaMessage: 'AQID', willDelegate: mocks.willDelegate, walletTransactions: mocks.walletTransactions }),
+  takeRouteReviewDetails: () => ({
+    solanaMessage: mocks.solanaMessage,
+    willDelegate: mocks.willDelegate,
+    walletTransactions: mocks.walletTransactions,
+  }),
 }));
 vi.mock('react-native-dotenv', () => ({
   RAINBOW_RELAY_API_KEY: 'test',
@@ -113,7 +122,7 @@ vi.mock('@/features/wallet/data/loadWallet', () => ({ loadWallet: vi.fn() }));
 vi.mock('@/features/wallet/data/loadSolanaSigner', () => ({ withSolanaSigner: vi.fn() }));
 vi.mock('@/features/wallet/data/stores/accountMetadataStore', () => ({ getSolanaAccount: vi.fn() }));
 vi.mock('@/handlers/web3', () => ({ getProvider: vi.fn() }));
-vi.mock('@/state/nonces', () => ({ nonceActions: { setNonce: vi.fn() } }));
+vi.mock('@/state/nonces', () => ({ nonceActions: { getNonce: vi.fn(), setNonce: vi.fn() } }));
 vi.mock('@ethersproject/contracts', () => ({
   Contract: class {
     balanceOf = mocks.tokenBalance;
@@ -142,6 +151,9 @@ const account = {
   address: address('HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk'),
 };
 const executionId = `0x${'01'.repeat(32)}` as const;
+const messageBytes = encodeTransactionMessage(account.address);
+/** What a wallet must keep after a swap it pays for. */
+const MINIMUM_BALANCE = 329_600n;
 
 function getAttempt(id = executionId) {
   const transaction = getRelayV2Transaction(account.sourceEvmAddress, id);
@@ -182,6 +194,8 @@ beforeEach(() => {
   mocks.tokenBalance.mockResolvedValue(1000000n);
   mocks.feeRequest.mockReturnValue({ send: mocks.fee });
   mocks.fee.mockResolvedValue({ value: 5000n });
+  mocks.minimumBalance.mockResolvedValue(MINIMUM_BALANCE);
+  mocks.solanaMessage = getBase64Decoder().decode(messageBytes);
   mocks.balance.mockResolvedValue({ value: 13_686_013n });
   mocks.relayExecute.mockResolvedValue({ status: 'PENDING', updatedAtMs: 1 });
   mocks.execute.mockImplementation(prepared => submitToRelay(prepared.executionId));
@@ -399,7 +413,6 @@ describe('normal swap UI SDK entry points', () => {
     expect(mocks.prepare).toHaveBeenCalledWith(
       expect.objectContaining({
         account: wallet.address,
-        gasless: true,
         sponsorship: 'preferred',
         source: { asset: toRouteAsset(TEST_SWAP_ASSETS['base-eth']), amount: { kind: 'exact-input', input: 123000000000000n } },
         destination: { asset: toRouteAsset(TEST_SWAP_ASSETS[output]), recipient: account.address },
@@ -433,7 +446,7 @@ describe('normal swap UI SDK entry points', () => {
       operation({ address: address(account.address), signTransactionMessage: sign })
     );
     mocks.execute.mockImplementation(async (_prepared, client) =>
-      client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1]) })
+      client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes })
     );
     await executeMvpTrade(trade);
     expect(sign).toHaveBeenCalledOnce();
@@ -454,11 +467,11 @@ describe('normal swap UI SDK entry points', () => {
     expect(mocks.prepare).not.toHaveBeenCalled();
   });
   it('rejects a quote if the account changes during preparation', async () => {
-    mocks.prepare.mockImplementationOnce(async () => {
+    mocks.prepare.mockImplementationOnce(async params => {
       vi.mocked(assertSolanaSource).mockImplementation(() => {
         throw new Error('account changed');
       });
-      return {};
+      return preparedRoute(params);
     });
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('account changed');
     expect(loadWallet).not.toHaveBeenCalled();
@@ -470,13 +483,13 @@ describe('normal swap UI SDK entry points', () => {
       operation({ address: address(account.address), signTransactionMessage: sign })
     );
     mocks.execute.mockImplementation(async (_prepared, client) =>
-      client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1, 2, 3]) })
+      client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes })
     );
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
     await executeMvpTrade(trade);
     expect(mocks.fee).toHaveBeenCalledTimes(2);
-    expect(mocks.feeRequest).toHaveBeenNthCalledWith(1, 'AQID', { commitment: 'confirmed' });
-    expect(mocks.feeRequest).toHaveBeenNthCalledWith(2, 'AQID', { commitment: 'confirmed' });
+    expect(mocks.feeRequest).toHaveBeenNthCalledWith(1, mocks.solanaMessage, { commitment: 'confirmed' });
+    expect(mocks.feeRequest).toHaveBeenNthCalledWith(2, mocks.solanaMessage, { commitment: 'confirmed' });
     expect(sign).toHaveBeenCalledOnce();
     expect(loadWallet).not.toHaveBeenCalled();
   });
@@ -488,7 +501,7 @@ describe('normal swap UI SDK entry points', () => {
     );
     mocks.fee.mockResolvedValue({ value: 99999999n });
     mocks.execute.mockImplementation(async (_prepared, client) =>
-      client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1]) })
+      client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes })
     );
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
     await expect(executeMvpTrade(trade)).rejects.toThrow('Insufficient SOL');
@@ -501,7 +514,7 @@ describe('normal swap UI SDK entry points', () => {
       operation({ address: address(account.address), signTransactionMessage: sign })
     );
     mocks.execute.mockImplementation(async (_prepared, client) => {
-      await client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1]) });
+      await client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes });
       return submitToRelay();
     });
     mocks.relayExecute.mockRejectedValueOnce(new Error('network unavailable'));
@@ -629,7 +642,7 @@ describe('relay submission boundary', () => {
     );
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
     mocks.execute.mockImplementationOnce(async (_prepared, client) => {
-      await client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes: new Uint8Array([1]) });
+      await client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes });
       throw new Error('Stopped before relay submission');
     });
     await expect(executeMvpTrade(trade)).rejects.toThrow('Stopped before relay submission');
@@ -986,17 +999,17 @@ describe('unsponsored swaps', () => {
   }
 
   it.each([
-    ['mainnet-eth', 'sol', undefined],
-    ['base-eth', 'sol', true],
-    ['base-usdc', 'sol', true],
-    ['sol', 'usdc', true],
-    ['sol', 'mainnet-eth', true],
-  ] as const)('requests %s to %s with gasless=%s and preferred sponsorship', async (input, output, gasless) => {
+    ['mainnet-eth', 'sol', undefined, undefined],
+    ['base-eth', 'sol', undefined, 'preferred'],
+    ['base-usdc', 'sol', undefined, 'preferred'],
+    ['sol', 'usdc', true, 'preferred'],
+    ['sol', 'mainnet-eth', true, 'preferred'],
+  ] as const)('requests %s to %s with gasless=%s and sponsorship=%s', async (input, output, gasless, sponsorship) => {
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS[output], '0.001');
     expect(mocks.prepare).toHaveBeenCalledOnce();
-    expect(mocks.prepare.mock.calls[0][0]).toMatchObject({ sponsorship: 'preferred' });
     expect(mocks.prepare.mock.calls[0][0].gasless).toBe(gasless);
-    expect(trade).toMatchObject({ networkFee: 0n, hasEnoughFundsForGas: true });
+    expect(mocks.prepare.mock.calls[0][0].sponsorship).toBe(sponsorship);
+    expect(trade).toMatchObject({ networkFee: 0n, accountReserve: 0n, hasEnoughFundsForGas: true });
   });
 
   it.each(['none', 'partial'] as const)('accepts a gasless Base route with %s sponsorship', async sponsorship => {
@@ -1006,12 +1019,52 @@ describe('unsponsored swaps', () => {
     await expect(executeMvpTrade(trade)).resolves.toBeUndefined();
   });
 
-  it.each(['base-usdc', 'sol'] as const)('lets the wallet pay when the relay refuses a gasless %s route', async input => {
+  it('lets the wallet pay for a Base route the relay cannot make gasless, with one request', async () => {
     useWalletPaidRoute([{ ...deposit, chainId: 8453 }]);
-    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS['bonk'], '0.001');
-    expect(mocks.prepare.mock.calls.map(([params]) => params.gasless)).toEqual([true, undefined]);
-    expect(trade.networkFee).toBe(input === 'sol' ? 5000n : depositFee);
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-usdc'], TEST_SWAP_ASSETS.bonk, '0.001');
+    expect(mocks.prepare).toHaveBeenCalledOnce();
+    expect(trade).toMatchObject({ networkFee: depositFee, accountReserve: 0n });
   });
+
+  it('lets the wallet pay when the relay refuses a gasless Solana route', async () => {
+    useWalletPaidRoute([]);
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.bonk, '0.001');
+    expect(mocks.prepare.mock.calls.map(([params]) => params.gasless)).toEqual([true, undefined]);
+    expect(trade).toMatchObject({ networkFee: 5000n, accountReserve: MINIMUM_BALANCE });
+  });
+
+  it.each(['mainnet-eth', 'base-eth'] as const)(
+    'refuses a %s quote that looks gasless but makes the wallet send a transaction',
+    async input => {
+      mocks.walletTransactions = [deposit];
+      await expect(prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS.sol, '0.001')).rejects.toThrow('unexpected network fee');
+    }
+  );
+
+  it.each([
+    ['sol', '0.001', 1_000_000n],
+    ['bonk', '1', 0n],
+  ] as const)(
+    'needs the minimum wallet balance on top of the fee to swap %s, at quote time and before signing',
+    async (input, amount, sol) => {
+      useWalletPaidRoute([]);
+      const sign = vi.fn();
+      vi.mocked(withSolanaSigner).mockImplementation(async (_account, operation) =>
+        operation({ address: account.address, signTransactionMessage: sign })
+      );
+      mocks.execute.mockImplementation(async (_prepared, client) =>
+        client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes })
+      );
+      const required = sol + 5000n + MINIMUM_BALANCE;
+      mocks.balance.mockResolvedValue({ value: required });
+      const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS.usdc, amount);
+      expect(trade.hasEnoughFundsForGas).toBe(true);
+      mocks.balance.mockResolvedValue({ value: required - 1n });
+      expect((await prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS.usdc, amount)).hasEnoughFundsForGas).toBe(false);
+      await expect(executeMvpTrade(trade)).rejects.toThrow('Insufficient SOL for the swap and network fee');
+      expect(sign).not.toHaveBeenCalled();
+    }
+  );
 
   it('adds up the approval and swap transactions, estimating what the provider leaves out', async () => {
     const publicClient = {
@@ -1064,5 +1117,18 @@ describe('unsponsored swaps', () => {
     await executeMvpTrade(trade);
     expect(mocks.execute).toHaveBeenCalledExactlyOnceWith(trade.prepared, expect.objectContaining({ signer: wallet, chainId: 1 }));
     expect(nonceActions.setNonce).toHaveBeenCalledExactlyOnceWith({ address: account.sourceEvmAddress, chainId: 1, currentNonce: 8 });
+  });
+
+  it.each([
+    [7, true],
+    [8, false],
+    [12, false],
+  ])('only raises the stored nonce: stored %s, updated %s', async (currentNonce, updates) => {
+    useWalletPaidRoute();
+    vi.mocked(nonceActions.getNonce).mockReturnValue({ currentNonce });
+    mocks.transactionCount.mockResolvedValue(7);
+    mocks.execute.mockResolvedValue({ walletSubmissions: [{}, {}] });
+    await executeMvpTrade(await prepareSwapTrade(TEST_SWAP_ASSETS['mainnet-eth'], TEST_SWAP_ASSETS.sol, '0.001'));
+    expect(nonceActions.setNonce).toHaveBeenCalledTimes(updates ? 1 : 0);
   });
 });

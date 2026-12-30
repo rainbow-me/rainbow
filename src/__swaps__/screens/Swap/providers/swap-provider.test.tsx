@@ -393,6 +393,7 @@ function quote(input = selection.inputAsset!, output = selection.outputAsset!, a
     outputAsset: output,
     input: units,
     networkFee: 0n,
+    accountReserve: 0n,
     hasEnoughFundsForGas: true,
     requestedGasless: true,
     prepared: {
@@ -1293,14 +1294,41 @@ describe('unsponsored SDK swaps', () => {
     expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('10');
   });
 
-  it('leaves the minimum wallet balance in SOL Max when the wallet pays the fee', async () => {
+  it('holds account rent and the minimum balance back from SOL Max, and only lowers Max when a route needs more', async () => {
     selection.inputAsset = TEST_SWAP_ASSETS.sol;
     selection.outputAsset = TEST_SWAP_ASSETS['base-eth'];
-    mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS.sol, 10_000n));
+    const refresh = (accountReserve: bigint) =>
+      mocks.prepare.mockImplementation(async () => ({ ...walletPaid(TEST_SWAP_ASSETS.sol, 10_000n), accountReserve }));
+    refresh(329_600n);
     mount();
     await advance();
-    // 10 SOL - 1.5 x 0.00001 SOL fee - 0.00089088 SOL
-    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.99909412');
+    // 10 SOL - 1.5 x 0.00001 SOL fee - 0.0003296 SOL
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.9996554');
+    refresh(1_084_075n);
+    await advance(12000);
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.998900925');
+    refresh(329_600n);
+    await advance(12000);
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.998900925');
+  });
+
+  it('does not submit a quote with a new payer before the review shows it', async () => {
+    mount();
+    await advance();
+    current.SwapNavigation.handleSwapAction();
+    render();
+    const next = quote();
+    next.prepared.executionId = 'payer-not-shown-yet';
+    next.prepared.review.sponsorship = 'none';
+    mocks.prepare.mockImplementation(async () => next);
+    // The quote refreshes and the UI thread keeps going, but React has not rendered the new quote.
+    await vi.advanceTimersByTimeAsync(12400);
+    expect(current.sdk.trade?.prepared.review.sponsorship).toBe('full');
+    expect(current.confirmButtonProps.value.disabled).toBe(false);
+    current.SwapNavigation.handleSwapAction();
+    await advance(0);
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(current.configProgress.value).toBe(0);
   });
 
   it('closes the review when a refresh changes who pays, and accepts a confirmation of the new quote', async () => {

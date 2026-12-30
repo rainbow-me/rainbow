@@ -50,7 +50,6 @@ import { getRemoteConfig } from '@/features/config/stores/remoteConfig';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { type SupportedChainId } from '@/features/network/types/supportedChainId';
-import { SOLANA_MINIMUM_BALANCE } from '@/features/solana/constants/assets';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import { getSwapAssetColors } from '@/features/solana/ui/getSwapAssetColors';
@@ -560,27 +559,33 @@ export function useSwapController() {
 
   // Hold back gas from Max when the wallet pays the network fee in the token being sold. As in SyncSwapStateAndSharedValues, the
   // reserve is 1.5x the fee and only moves when the fee leaves 0.5x-1.5x, so refreshed quotes don't keep changing the amount.
+  // Solana account rent and minimum balance are exact, so they only need to grow when a route opens more accounts.
   const { updateMaxSwappableAmount } = SwapInputController;
-  const sdkGasReserve = useSharedValue<{ assetId: string; amount: string } | null>(null);
+  const sdkGasReserve = useSharedValue<{ assetId: string; gas: string; account: string } | null>(null);
+  useEffect(() => {
+    sdkGasReserve.value = null;
+  }, [accountKey, solanaAddress, sdkGasReserve]);
   useAnimatedReaction(
     () => ({
       asset: usesSdk.value ? internalSelectedInputAsset.value : null,
-      gasFee: runtimeQuote.value && 'executionId' in runtimeQuote.value ? runtimeQuote.value.inputGasFee : undefined,
+      quote: runtimeQuote.value && 'executionId' in runtimeQuote.value ? runtimeQuote.value : undefined,
     }),
-    ({ asset, gasFee }) => {
+    ({ asset, quote }) => {
       if (!asset) return;
-      let reserve = sdkGasReserve.value?.assetId === asset.uniqueId ? sdkGasReserve.value.amount : '0';
-      if (gasFee !== undefined) {
-        if (equalWorklet(gasFee, '0')) reserve = '0';
-        else if (greaterThanWorklet(gasFee, reserve) || lessThanWorklet(mulWorklet(gasFee, 3), reserve))
-          reserve = toFixedWorklet(mulWorklet(gasFee, 1.5), asset.decimals);
-        sdkGasReserve.value = { assetId: asset.uniqueId, amount: reserve };
+      const previous = sdkGasReserve.value?.assetId === asset.uniqueId ? sdkGasReserve.value : undefined;
+      let gas = previous?.gas ?? '0';
+      let account = previous?.account ?? '0';
+      if (quote) {
+        const { inputGasFee, inputAccountReserve } = quote;
+        if (equalWorklet(inputGasFee, '0')) gas = '0';
+        else if (greaterThanWorklet(inputGasFee, gas) || lessThanWorklet(mulWorklet(inputGasFee, 3), gas))
+          gas = toFixedWorklet(mulWorklet(inputGasFee, 1.5), asset.decimals);
+        account = equalWorklet(inputGasFee, '0') ? '0' : String(maxWorklet(inputAccountReserve, account));
+        sdkGasReserve.value = { assetId: asset.uniqueId, gas, account };
       }
-      if (equalWorklet(reserve, '0') && equalWorklet(asset.maxSwappableAmount, asset.balance.amount)) return;
+      if (equalWorklet(gas, '0') && equalWorklet(asset.maxSwappableAmount, asset.balance.amount)) return;
 
-      // Solana rejects a transaction that leaves a wallet with less than the minimum balance, unless it empties the wallet.
-      const minimumBalance = asset.chainId === SOLANA_CHAIN_ID && !equalWorklet(reserve, '0') ? SOLANA_MINIMUM_BALANCE : '0';
-      const max = String(maxWorklet(subWorklet(asset.balance.amount, sumWorklet(reserve, minimumBalance)), '0'));
+      const max = String(maxWorklet(subWorklet(asset.balance.amount, sumWorklet(gas, account)), '0'));
       if (!equalWorklet(max, asset.maxSwappableAmount)) updateMaxSwappableAmount(max);
     },
     []
