@@ -74,6 +74,7 @@ it('retains the exact source message by execution ID without changing the prepar
 });
 
 it('retains only review facts and bounds abandoned preparations', async () => {
+  configureSolanaMvpSdk();
   const relay = vi.mocked(configure).mock.calls[0][0].relayService;
   if (!relay) throw new Error('Missing relay');
   const request = { intent: { kind: 'asset-route' } } as Parameters<typeof relay.prepare>[0];
@@ -93,6 +94,7 @@ it('retains only review facts and bounds abandoned preparations', async () => {
 });
 
 it.each([true, false])('reports activation only when the prepared wallet program requests it: %s', activates => {
+  configureSolanaMvpSdk();
   const relay = vi.mocked(configure).mock.calls[0][0].relayService;
   if (!relay) throw new Error('Missing relay');
   const request = { intent: { kind: 'asset-route' } } as Parameters<typeof relay.prepare>[0];
