@@ -14,10 +14,10 @@ import { loadWallet } from '@/features/wallet/data/loadWallet';
 import { getSolanaAccount } from '@/features/wallet/data/stores/accountMetadataStore';
 import { getProvider } from '@/handlers/web3';
 import { pendingTransactionsActions, usePendingTransactionsStore } from '@/state/pendingTransactions';
-import { ManagedExecutionFailedError, type RelayService } from '@rainbow-me/solana-sdk';
+import { ManagedExecutionFailedError, RelayExecutionStatus, type RelayService } from '@rainbow-me/solana-sdk';
 
 import { checkMvpExecution, executeMvpTrade, prepareSwapTrade } from './mvpTrades';
-import { getRelayV2Transaction } from './pendingTransactions';
+import { getRelayV2Transaction, updateRelayV2Transaction } from './pendingTransactions';
 import { createSolanaRpcWithTimeout } from './solanaRpc';
 
 // Install the clock before the store captures performance.now for persistence throttling.
@@ -130,6 +130,11 @@ const executionId = `0x${'01'.repeat(32)}` as const;
 function getAttempt(id = executionId) {
   const transaction = getRelayV2Transaction(account.sourceEvmAddress, id);
   return transaction ? { executionId: transaction.relayExecutionId, ...transaction.relayV2 } : null;
+}
+
+/** The pending-transaction watcher confirms swaps; this applies the same update. */
+function confirmFromWatcher() {
+  updateRelayV2Transaction(account.sourceEvmAddress, executionId, { status: RelayExecutionStatus.Confirmed });
 }
 
 function submitToRelay(id = executionId) {
@@ -266,8 +271,7 @@ describe('expired unsubmitted execution recovery', () => {
     mocks.status.mockResolvedValueOnce({ executionId, status: 'PENDING' });
     await checkMvpExecution(account.sourceEvmAddress, executionId);
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
-    mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
-    await checkMvpExecution(account.sourceEvmAddress, executionId);
+    confirmFromWatcher();
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
   });
 });
@@ -281,8 +285,7 @@ describe('swap execution lifecycle', () => {
     expect(getAttempt()?.status).toBe('SUBMISSION_UNCERTAIN');
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
     await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
-    mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
-    await checkMvpExecution(account.sourceEvmAddress, executionId);
+    confirmFromWatcher();
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
     expect(mocks.execute).toHaveBeenCalledTimes(1);
   });
@@ -297,8 +300,7 @@ describe('swap execution lifecycle', () => {
     expect(getAttempt()?.status).toBe('PENDING');
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
     await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
-    mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
-    await checkMvpExecution(account.sourceEvmAddress, executionId);
+    confirmFromWatcher();
     expect(rainbowToastsActions.handleTransaction).toHaveBeenLastCalledWith(
       expect.objectContaining({ relayExecutionId: executionId, status: 'confirmed' })
     );
@@ -332,10 +334,9 @@ describe('swap execution lifecycle', () => {
 
   it('preserves confirmation across an SDK relay retry and completion', async () => {
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
-    mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
     mocks.execute.mockImplementationOnce(async () => {
       await submitToRelay();
-      await checkMvpExecution(account.sourceEvmAddress, executionId);
+      confirmFromWatcher();
       await submitToRelay();
       return { executionId };
     });
@@ -683,12 +684,7 @@ describe('shared pending queue', () => {
         })
     );
     const oldCheck = checkMvpExecution(account.sourceEvmAddress, executionId);
-    mocks.status.mockResolvedValueOnce({
-      status: 'CONFIRMED',
-      updatedAtMs: Date.now(),
-      onchain: { source: { kind: 'solana', cluster: 'mainnet', signatures: ['AbCdEfGh'.repeat(11)] } },
-    });
-    await checkMvpExecution(account.sourceEvmAddress, executionId);
+    confirmFromWatcher();
     finishOldStatus({ status: 'PENDING', updatedAtMs: Date.now() });
     await oldCheck;
     expect(getAttempt()?.status).toBe('CONFIRMED');
@@ -823,8 +819,7 @@ it('records the swap through the shared transaction converter with raw input and
 
 it('keeps a confirmed swap in Activity when the relay reports no source hash', async () => {
   await executeMvpTrade(await prepareSwapTrade(TEST_SWAP_ASSETS['base-usdc'], TEST_SWAP_ASSETS.sol, '0.001'));
-  mocks.status.mockResolvedValue({ executionId, status: 'CONFIRMED' });
-  await checkMvpExecution(account.sourceEvmAddress, executionId);
+  confirmFromWatcher();
   expect(usePendingTransactionsStore.getState().getTransactionsInReverseOrder(account.sourceEvmAddress)).toMatchObject([
     { hash: executionId, status: 'confirmed' },
   ]);
@@ -874,6 +869,14 @@ describe('failed submission', () => {
     mocks.status.mockResolvedValueOnce({ status: 'PENDING', updatedAtMs: Date.now() });
     await expect(executeMvpTrade(trade)).rejects.toThrow('Response lost');
     expect(getAttempt()?.status).toBe('PENDING');
+  });
+
+  it('leaves a swap that already confirmed for the watcher, so its balances are refreshed', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS.usdc, '0.001');
+    mocks.relayExecute.mockRejectedValueOnce(new Error('Response lost'));
+    mocks.status.mockResolvedValueOnce({ status: 'CONFIRMED', updatedAtMs: Date.now() });
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Response lost');
+    expect(usePendingTransactionsStore.getState().getPendingTransactions(account.sourceEvmAddress)).toHaveLength(1);
   });
 
   it('keeps an unexpired unknown swap uncertain', async () => {
