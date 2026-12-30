@@ -8,7 +8,7 @@ let relayService: RelayServiceClient | undefined;
 /** Status recovery must work without unlocking or selecting the submitting account. */
 export function getRelayV2Service(): RelayServiceClient {
   relayService ??= createRelayService({
-    // Christian's Solana testing uses the Cloudflare reference relay; keep the production relay setting independent.
+    // Shares the relay settings that v1 delegation uses when it is not on the Go relay backend.
     apiKey: RAINBOW_RELAY_API_KEY,
     baseUrl: RAINBOW_RELAY_URL,
     relayDomain: {
