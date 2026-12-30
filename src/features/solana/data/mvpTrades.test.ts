@@ -509,8 +509,13 @@ it.each([
         },
       ],
     });
-  const amount = input === 'sol' ? '0.001' : '1';
+  const { amount, rawAmount } = {
+    sol: { amount: '0.001', rawAmount: 1_000_000n },
+    usdc: { amount: '1', rawAmount: 1_000_000n },
+    bonk: { amount: '1', rawAmount: 100_000n },
+  }[input];
   const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS[output], amount);
+  expect(trade.input).toBe(rawAmount);
   expect(mocks.prepare).toHaveBeenCalledWith(
     expect.objectContaining({
       account: account.address,

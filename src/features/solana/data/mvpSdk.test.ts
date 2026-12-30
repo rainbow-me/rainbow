@@ -74,6 +74,7 @@ it('retains the exact source message by execution ID without changing the prepar
 });
 
 it('does not retain EVM wallet steps and bounds abandoned preparation messages', async () => {
+  configureSolanaMvpSdk();
   const relay = vi.mocked(configure).mock.calls[0][0].relayService;
   if (!relay) throw new Error('Missing relay');
   const request = { intent: { kind: 'asset-route' } } as Parameters<typeof relay.prepare>[0];
