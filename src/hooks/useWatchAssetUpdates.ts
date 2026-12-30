@@ -8,7 +8,11 @@ import { getUniqueId } from '@/entities/assetId';
 import type { SupportedCurrencyKey } from '@/features/currency/supportedCurrencies';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
 import { useRewardsBalanceStore } from '@/features/rnbw-rewards/stores/rewardsBalanceStore';
+import { isSolanaAssetId } from '@/features/solana/core/assetId';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { useSolanaBalancesStore, type SolanaBalancesData } from '@/features/solana/data/solanaBalancesStore';
 import { time } from '@/framework/core/utils/time';
+import { convertAmountToRawAmount } from '@/helpers/utilities';
 import { logger, RainbowError } from '@/logger';
 import { invalidateAddressNftsQueries } from '@/resources/nfts';
 import { getPlatformClient } from '@/resources/platform/client';
@@ -107,6 +111,8 @@ export async function watchAssetUpdates({
         watchedChainIds.add(asset.chainId);
       });
 
+      // Solana balances belong to the paired address and have their own endpoint; everything else here is shared with EVM.
+      const watchesSolana = watchedChainIds.delete(SOLANA_CHAIN_ID);
       const assetChainIds = Array.from(watchedChainIds);
       const chainIdsWithStaleBalances: number[] = [];
       const staleBalanceTokenIds: string[] = [];
@@ -124,24 +130,33 @@ export async function watchAssetUpdates({
       }
 
       const chainIdsToFetch = Array.from(new Set([...assetChainIds, ...chainIdsWithStaleBalances]));
-      const forcedTokens = [...expectedAssetIds, ...staleBalanceTokenIds].map(tokenId => tokenId.split('_').join(':'));
+      const evmAssetIds = Array.from(expectedAssetIds).filter(assetId => !isSolanaAssetId(assetId));
+      const forcedTokens = [...evmAssetIds, ...staleBalanceTokenIds].map(tokenId => tokenId.split('_').join(':'));
 
-      const assetsResponse = await getPlatformClient().get<GetAssetsResponse>('/assets/GetAssetUpdates', {
-        params: {
-          currency,
-          chainIds: chainIdsToFetch.join(','),
-          address,
-          ...(forcedTokens.length ? { forcedTokens: forcedTokens.join(',') } : undefined),
-        },
-        timeout: time.seconds(20),
-      });
+      const [assetsResponse, solanaBalances] = await Promise.all([
+        chainIdsToFetch.length
+          ? getPlatformClient().get<GetAssetsResponse>('/assets/GetAssetUpdates', {
+              params: {
+                currency,
+                chainIds: chainIdsToFetch.join(','),
+                address,
+                ...(forcedTokens.length ? { forcedTokens: forcedTokens.join(',') } : undefined),
+              },
+              timeout: time.seconds(20),
+            })
+          : null,
+        watchesSolana ? useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 }) : null,
+      ]);
 
-      const newAssets = assetsResponse.data.result ?? EMPTY_ASSETS;
+      const newAssets = assetsResponse?.data.result ?? EMPTY_ASSETS;
       completedHashes = activeWatches.flatMap(watch => {
         let watchSawAnyChange = false;
 
         const didComplete = Object.entries(watch.baselineQuantitiesByAssetId).every(([assetId, baselineQuantity]) => {
-          const didChange = readFetchedRawQuantity(assetId, newAssets) !== baselineQuantity;
+          const quantity = isSolanaAssetId(assetId)
+            ? readSolanaRawQuantity(assetId, solanaBalances)
+            : readFetchedRawQuantity(assetId, newAssets);
+          const didChange = quantity !== null && quantity !== baselineQuantity;
           if (didChange) watchSawAnyChange = true;
           return didChange;
         });
@@ -150,7 +165,7 @@ export async function watchAssetUpdates({
         return didComplete ? [watch.transaction.hash] : [];
       });
 
-      if (someExpectedChangesSeen) {
+      if (someExpectedChangesSeen && assetsResponse) {
         updateUserAssets({ address, newAssets, chainIds: assetChainIds });
       }
     }
@@ -209,6 +224,13 @@ function updateUserAssets({
 
 function readFetchedRawQuantity(assetId: string, newAssets: Record<string, UserAsset>) {
   return newAssets[assetId.split('_').join(':')]?.quantity ?? '0';
+}
+
+/** Returns null when the balances could not be fetched, so a failed request is not mistaken for a spent balance. */
+function readSolanaRawQuantity(assetId: string, solanaBalances: SolanaBalancesData | null): string | null {
+  if (!solanaBalances) return null;
+  const holding = solanaBalances.balances.get(assetId);
+  return holding ? convertAmountToRawAmount(holding.balance.amount, holding.decimals) : '0';
 }
 
 function hasMinedAt(transaction: AssetUpdateTransaction): transaction is AssetUpdateTransaction & { minedAt: number } {
