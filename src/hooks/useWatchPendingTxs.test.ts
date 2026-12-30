@@ -681,6 +681,39 @@ describe('watchPendingTransaction', () => {
     expect(stored?.changes?.[0]?.asset.balance?.amount).toBe('0.25');
   });
 
+  it.each([
+    ['keeps', 'a refunded Solana-source swap with a signature', 1399811149, RelayV2ExecutionStatus.Reverted, 'AbCdEfGh'.repeat(11)],
+    ['keeps', 'a failed Solana-source swap with a signature', 1399811149, RelayV2ExecutionStatus.Failed, 'AbCdEfGh'.repeat(11)],
+    ['drops', 'a Solana-source swap that never reached the chain', 1399811149, RelayV2ExecutionStatus.Failed, 'v2-execution'],
+    ['drops', 'a failed EVM-source swap that backend history can restore', 8453, RelayV2ExecutionStatus.Failed, '0xsource'],
+  ])('%s %s', async (outcome, _, chainId, status, hash) => {
+    const pendingTransaction: PendingTransaction = {
+      ...buildManagedPendingTransaction({ hash, relayExecutionId: 'v2-execution' }),
+      chainId,
+      relayV2: { status: 'SUBMISSION_UNCERTAIN', expiresAtMs: Date.now() + 60000 },
+    };
+    if (!isRelayV2Transaction(pendingTransaction)) throw new Error('Expected a v2 transaction');
+    const failedTransaction: SettledTransaction = {
+      ...applyRelayV2Status(pendingTransaction, { status }),
+      status: TransactionStatus.failed,
+    };
+    pendingTransactionsActions.addPendingTransaction({ address: TEST_ADDRESS, pendingTransaction });
+    mockResolveTrackedTransaction.mockResolvedValue({ kind: 'settled', transaction: failedTransaction });
+    await watchPendingTransaction({
+      abortController: new AbortController(),
+      address: TEST_ADDRESS,
+      currency: TEST_CURRENCY,
+      transaction: pendingTransaction,
+    });
+    await flushBackgroundSync();
+
+    expect(usePendingTransactionsStore.getState().pendingTransactions[TEST_ADDRESS]).toEqual(
+      outcome === 'keeps' ? [failedTransaction] : []
+    );
+    expect(Object.values(useRainbowToastsStore.getState().toasts)[0]?.transaction).toEqual(failedTransaction);
+    expect(useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS]).toBeUndefined();
+  });
+
   it('refreshes both sides of a Solana-to-EVM settlement without querying Solana through the EVM endpoint', async () => {
     const evmAsset = buildChangedAsset({ address: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', chainId: 1, name: 'Token', symbol: 'TKN' });
     const pendingTransaction: PendingTransaction = {
