@@ -1,6 +1,7 @@
 import { BigNumber } from '@ethersproject/bignumber';
 import { hexlify } from '@ethersproject/bytes';
 
+import { type ParsedAddressAsset } from '@/entities/tokens';
 import {
   TransactionDirection,
   TransactionStatus,
@@ -144,7 +145,16 @@ export const parseTransaction = (transaction: Transaction, nativeCurrency: Nativ
 type ConvertibleTransaction = Omit<NewTransaction, 'nonce'> & Pick<RainbowTransaction, 'nonce'>;
 
 export const convertNewTransactionToRainbowTransaction = (tx: ConvertibleTransaction): RainbowTransaction => {
-  const asset = tx?.changes?.[0]?.asset || tx.asset;
+  // Confirmed displays expect transaction amounts here, not the copied wallet balances.
+  const changes = tx.changes?.map(change =>
+    change?.value == null || change.asset.type === 'nft'
+      ? change
+      : {
+          ...change,
+          asset: { ...change.asset, balance: convertRawAmountToBalance(change.value, change.asset) },
+        }
+  );
+  const asset = changes?.[0]?.asset || tx.asset;
   const status = TransactionStatus.pending;
 
   return {
@@ -155,7 +165,9 @@ export const convertNewTransactionToRainbowTransaction = (tx: ConvertibleTransac
     title: buildTransactionTitle(tx.type, status),
     description: asset?.name,
     from: tx.from,
-    changes: tx.changes,
+    changes,
+    // A sped-up or cancelled transaction already carries its balances, and its changes no longer do.
+    preTransactionBalances: tx.preTransactionBalances ?? readPreTransactionBalances(tx),
     hash: tx.hash,
     nonce: tx.nonce,
     protocol: tx.protocol,
@@ -169,6 +181,18 @@ export const convertNewTransactionToRainbowTransaction = (tx: ConvertibleTransac
     maxPriorityFeePerGas: serializeBigNumberish(tx.maxPriorityFeePerGas),
   };
 };
+
+function readPreTransactionBalances({ asset, changes }: ConvertibleTransaction): RainbowTransaction['preTransactionBalances'] {
+  const walletAssets: Array<(Pick<ParsedAddressAsset, 'balance'> & { uniqueId?: string }) | null | undefined> = [
+    asset,
+    ...(changes?.map(change => change?.asset) ?? []),
+  ];
+  const balances: Record<string, string> = {};
+  for (const walletAsset of walletAssets) {
+    if (walletAsset?.uniqueId && walletAsset.balance?.amount) balances[walletAsset.uniqueId] = walletAsset.balance.amount;
+  }
+  return balances;
+}
 
 function serializeBigNumberish(value: RainbowTransaction['value']): string | undefined {
   if (value === undefined || value === null) return undefined;
