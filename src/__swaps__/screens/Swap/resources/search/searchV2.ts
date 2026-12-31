@@ -145,21 +145,24 @@ type SwapTokenSearchParams = {
   chainId: SupportedChainId;
 };
 
-/** Backend search and per-chain defaults share the same query cache. */
-export const useSwapTokenSearchStore = createQueryStore<SwapSearchResults, SwapTokenSearchParams>({
-  cacheTime: params => (params.query.length ? time.seconds(15) : time.hours(1)),
-  fetcher: searchSwapTokens,
-  disableAutoRefetching: true,
-  enabled: $ =>
-    $(useTokenSearchV2EnabledStore) || (!!$(useSolanaBalancesAddress) && !isEvmChainId($(useSwapsStore, selectSwapTokenSearchChainId))),
-  keepPreviousData: true,
-  params: {
-    includeSolana: $ => !!$(useSolanaBalancesAddress),
-    query: $ => $(useSwapsSearchStore, selectSwapTokenSearchQuery),
-    chainId: $ => $(useSwapsStore, selectSwapTokenSearchChainId),
+/** Backend search and per-chain defaults share the same query cache, saved so the last list shows right after a restart. */
+export const useSwapTokenSearchStore = createQueryStore<SwapSearchResults, SwapTokenSearchParams>(
+  {
+    cacheTime: params => (params.query.length ? time.seconds(15) : time.hours(1)),
+    fetcher: searchSwapTokens,
+    disableAutoRefetching: true,
+    enabled: $ =>
+      $(useTokenSearchV2EnabledStore) || (!!$(useSolanaBalancesAddress) && !isEvmChainId($(useSwapsStore, selectSwapTokenSearchChainId))),
+    keepPreviousData: true,
+    params: {
+      includeSolana: $ => !!$(useSolanaBalancesAddress),
+      query: $ => $(useSwapsSearchStore, selectSwapTokenSearchQuery),
+      chainId: $ => $(useSwapsStore, selectSwapTokenSearchChainId),
+    },
+    staleTime: time.minutes(2),
   },
-  staleTime: time.minutes(2),
-});
+  { persistThrottleMs: time.seconds(8), storageKey: 'swapTokenSearch' }
+);
 
 export const useDiscoverSearchStore = createQueryStore<DiscoverSearchResults, DiscoverSearchParams>(
   {
