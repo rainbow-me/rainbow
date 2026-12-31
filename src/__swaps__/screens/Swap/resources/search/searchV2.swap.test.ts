@@ -53,13 +53,13 @@ function search(query: string, chainId: ChainId) {
   return useSwapTokenSearchStore.getState().fetch({ query, chainId }, { force: true, updateQueryKey: true });
 }
 
+afterEach(() => {
+  searchTokens.mockReset();
+});
+
 describe('useSwapTokenSearchStore', () => {
   beforeAll(() => {
     useExperimentalConfigStore.getState().setFlag(TOKEN_SEARCH_V2, true);
-  });
-
-  afterEach(() => {
-    searchTokens.mockReset();
   });
 
   it.each([

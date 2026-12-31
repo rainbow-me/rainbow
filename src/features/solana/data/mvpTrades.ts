@@ -2,7 +2,7 @@ import { Contract } from '@ethersproject/contracts';
 import { Wallet } from '@ethersproject/wallet';
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
-import { getAddress, parseUnits, type Address, type PublicClient } from 'viem';
+import { getAddress, parseUnits, type Address, type EstimateFeesPerGasReturnType, type PublicClient } from 'viem';
 
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
@@ -205,16 +205,19 @@ async function getEvmNetworkCost(
     block => block.baseFeePerGas,
     () => null
   );
+  // Loaded once, and only if the quote leaves out a fee.
+  let fallbackFees: Promise<EstimateFeesPerGasReturnType<'eip1559'>> | undefined;
+  const getFallbackFees = () => (fallbackFees ??= publicClient.estimateFeesPerGas());
   const costs = await Promise.all(
     transactions.map(async ({ to, data, value, gas, maxFeePerGas, maxPriorityFeePerGas }, index) => {
       // The SDK would send the approval and then refuse the swap, so don't offer a route that can't finish.
       if (index > 0 && gas === undefined) throw new Error('The swap provider did not estimate gas for every transaction.');
       const [gasLimit, maxFee, priorityFee] = await Promise.all([
         gas ?? publicClient.estimateGas({ account, to, data, value }).then(estimate => (estimate * 120n) / 100n),
-        maxFeePerGas ?? publicClient.estimateFeesPerGas().then(estimate => estimate.maxFeePerGas),
+        maxFeePerGas ?? getFallbackFees().then(estimate => estimate.maxFeePerGas),
         // Like the base fee, this only affects the displayed estimate.
         maxPriorityFeePerGas ??
-          publicClient.estimateFeesPerGas().then(
+          getFallbackFees().then(
             estimate => estimate.maxPriorityFeePerGas,
             () => null
           ),
