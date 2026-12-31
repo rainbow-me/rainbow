@@ -2297,6 +2297,7 @@
         "normal": "Normal",
         "slow": "Slow",
         "gas_sponsored": "Free",
+        "included_in_quote": "Included in quote",
         "loading": "Loading…"
       },
       "loading": "Loading...",

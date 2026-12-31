@@ -19,7 +19,8 @@ const state = vi.hoisted(() => ({
   trade: null as null | {
     sourceChain?: 'evm' | 'solana';
     willDelegate?: boolean;
-    networkFeeLamports: bigint;
+    networkFee: bigint;
+    inputAsset: { chainId: number };
     prepared: { review: { gasless: boolean; sponsorship: string } };
   },
   fetching: { value: false },
@@ -71,6 +72,16 @@ vi.mock('@/design-system/utils/opacity', () => ({ opacity: () => 'black' }));
 vi.mock('@/features/config/hooks/experimentalHooks', () => ({ useExperimentalFlag: () => true }));
 vi.mock('@/features/config/stores/remoteConfig', () => ({ useRemoteConfig: () => ({ rnbw_rewards_enabled: true }) }));
 vi.mock('@/features/delegation/utils/willDelegate', () => ({ useWillExecuteDelegation: vi.fn(() => state.evmWillDelegate) }));
+vi.mock('@/features/network/stores/backendNetworksStore', () => ({
+  useBackendNetworksStore: (select: (s: unknown) => unknown) =>
+    select({
+      getChainsNativeAsset: () => ({
+        1: { address: 'eth', symbol: 'ETH', decimals: 18 },
+        8453: { address: 'eth', symbol: 'ETH', decimals: 18 },
+        [SOLANA_CHAIN_ID]: { address: 'sol', symbol: 'SOL', decimals: 9 },
+      }),
+    }),
+}));
 vi.mock('@/helpers/utilities', () => ({ convertRawAmountToDecimalFormat: vi.fn(), truncateToDecimalsWithThreshold: vi.fn() }));
 vi.mock('@/languages', async () => ({ t: (key: string) => key, l: (await import('@/languages/en_US.json')).default.translation }));
 vi.mock('@/logger', () => ({ logger: { error: vi.fn() }, RainbowError: Error }));
@@ -103,6 +114,11 @@ function required(node: unknown, type: unknown) {
   if (!result) throw new Error(`Missing ${String(type)}`);
   return result;
 }
+const SPONSORED = {
+  networkFee: 0n,
+  inputAsset: { chainId: 8453 },
+  prepared: { review: { gasless: true, sponsorship: 'full' } },
+};
 beforeEach(() => {
   vi.clearAllMocks();
   state.sdk = false;
@@ -158,22 +174,44 @@ it('preserves the hardware-wallet connection step for EVM', () => {
 });
 it.each([undefined, 0, 100])('shows the actual SDK network fee with SOL price=%s', price => {
   state.price = price;
-  state.trade = { networkFeeLamports: 15000n, prepared: { review: { gasless: false, sponsorship: 'full' } } };
+  state.trade = {
+    networkFee: 15000n,
+    inputAsset: { chainId: SOLANA_CHAIN_ID },
+    prepared: { review: { gasless: false, sponsorship: 'full' } },
+  };
   const fee = required(SdkSwapGasFee({ review: true }), 'Inline').props.children[1];
   expect(fee.props.children).toBe(price ? '$0.0015' : '0.000015 SOL');
 });
 it('does not invent pre-sponsorship gas and displays zero only for an actual zero fee', () => {
-  state.trade = { networkFeeLamports: 0n, prepared: { review: { gasless: true, sponsorship: 'full' } } };
+  state.trade = SPONSORED;
   const bottom = SdkSwapGasFee({});
   expect(find(bottom, 'SelectedGasView')).toBeDefined();
   expect(required(bottom, 'GasFeeRow').props.children.props.children).toBe('--');
   expect(required(SdkSwapGasFee({ review: true }), 'Inline').props.children[1].props.children).toBe('$0');
 });
 it.each(['missing', 'fetching', 'stale'])('shows an unknown fee while %s', phase => {
-  if (phase !== 'missing') state.trade = { networkFeeLamports: 0n, prepared: { review: { gasless: true, sponsorship: 'full' } } };
+  if (phase !== 'missing') state.trade = SPONSORED;
   state.fetching.value = phase === 'fetching';
   state.stale.value = phase === 'stale' ? 1 : 0;
   expect(required(SdkSwapGasFee({ review: true }), 'Inline').props.children[1].props.children).toBe('--');
+});
+it.each([undefined, 2000])('shows the ETH gas cost of a wallet-paid mainnet swap with ETH price=%s', price => {
+  state.price = price;
+  state.trade = {
+    networkFee: 137012345678901n,
+    inputAsset: { chainId: 1 },
+    prepared: { review: { gasless: false, sponsorship: 'none' } },
+  };
+  const expected = price ? '$0.274024691357802' : '0.000137 ETH';
+  expect(required(SdkSwapGasFee({ review: true }), 'Inline').props.children[1].props.children).toBe(expected);
+  const bottom = SdkSwapGasFee({});
+  expect(find(bottom, 'SelectedGasView')).toBeUndefined();
+  expect(required(bottom, 'GasFeeRow').props.children.props.children).toBe(expected);
+});
+it.each(['none', 'partial'])('never shows a gasless swap with %s sponsorship as free', sponsorship => {
+  state.trade = { ...SPONSORED, prepared: { review: { gasless: true, sponsorship } } };
+  expect(find(SdkSwapGasFee({}), 'SelectedGasView')).toBeUndefined();
+  expect(required(SdkSwapGasFee({ review: true }), 'Inline').props.children[1].props.children).toBe('Included in quote');
 });
 
 function renderedText(node: unknown): string[] {
@@ -198,8 +236,7 @@ it('follows the prepared SDK activation decision across EVM/Solana input changes
   state.trade = {
     sourceChain: 'evm',
     willDelegate: true,
-    networkFeeLamports: 0n,
-    prepared: { review: { gasless: true, sponsorship: 'full' } },
+    ...SPONSORED,
   };
   expect(renderedText(SwapBottomPanel())).toContain('Includes Smart Wallet activation');
   state.chainId = SOLANA_CHAIN_ID;
@@ -218,8 +255,7 @@ it.each(['fetching', 'stale'])('hides SDK activation for a %s quote', phase => {
   state.trade = {
     sourceChain: 'evm',
     willDelegate: true,
-    networkFeeLamports: 0n,
-    prepared: { review: { gasless: true, sponsorship: 'full' } },
+    ...SPONSORED,
   };
   state.fetching.value = phase === 'fetching';
   state.stale.value = phase === 'stale' ? 1 : 0;
