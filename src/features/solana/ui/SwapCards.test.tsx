@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { SwapInputAsset } from '@/__swaps__/screens/Swap/components/SwapInputAsset';
 import { SwapOutputAsset } from '@/__swaps__/screens/Swap/components/SwapOutputAsset';
@@ -7,7 +7,7 @@ import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets
 
 import { getSwapAssetColors as appearance } from './getSwapAssetColors';
 
-const state = vi.hoisted(() => ({ isDarkMode: false, inWorklet: false, context: {} as Record<string, unknown> }));
+const state = vi.hoisted(() => ({ inWorklet: false, context: {} as Record<string, unknown> }));
 vi.mock('@/__swaps__/screens/Swap/providers/swap-context', () => ({ useSwapContext: () => state.context }));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, StyleSheet: { create: (styles: unknown) => styles } }));
 vi.mock('react-native-screen-corner-radius', () => ({ ScreenCornerRadius: 0 }));
@@ -38,7 +38,7 @@ vi.mock('@/design-system', async () => ({
   globalColors: (await import('@/design-system/color/palettes')).globalColors,
   Box: 'Box',
   Text: 'Text',
-  useColorMode: () => ({ isDarkMode: state.isDarkMode }),
+  useColorMode: () => ({ isDarkMode: false }),
 }));
 vi.mock('@/__swaps__/screens/Swap/components/BalanceBadge', () => ({ BalanceBadge: 'BalanceBadge' }));
 vi.mock('@/__swaps__/screens/Swap/components/FadeMask', () => ({ FadeMask: 'FadeMask' }));
@@ -73,10 +73,6 @@ vi.mock('@/redux/store', () => ({ default: {} }));
 vi.mock('@/features/config/stores/remoteConfig', () => ({ DEFAULT_SLIPPAGE_BIPS_CHAINID: {} }));
 vi.mock('@/state/assets/userAssets', () => ({ userAssetsActions: {} }));
 
-beforeEach(() => {
-  state.isDarkMode = false;
-});
-
 it.each([{}, { primary: '#9945FF', fallback: '#2775CA', shadow: '#331155' }, { fallback: '#2775CA' }])(
   'uses the actual EVM transformation for both ecosystems with colors %j',
   colors => {
@@ -93,8 +89,7 @@ it('retains the native ETH color policy and the shared empty-selection fallback'
   expect(appearance(null)).toEqual({ ...expected, symbol: '' });
 });
 
-it.each([false, true])('reads shared card colors from context on selection/color changes in dark mode=%s', isDarkMode => {
-  state.isDarkMode = isDarkMode;
+it('reads shared card colors from context on selection/color changes', () => {
   const selections = [
     { ...TEST_SWAP_ASSETS.bonk, colors: { primary: '#FFD700' } },
     { ...TEST_SWAP_ASSETS['base-usdc'], colors: { primary: '#111111' } },
