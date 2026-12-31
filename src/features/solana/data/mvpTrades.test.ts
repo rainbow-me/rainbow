@@ -1146,6 +1146,7 @@ describe('unsponsored swaps', () => {
     expect(trade.networkFee).toBe(60_000n * 2_000_000_000n + depositFee);
     expect(trade.estimatedNetworkFee).toBe(60_000n * 400_000_001n + 100_000n * 500_000_000n);
     expect(publicClient.estimateGas).toHaveBeenCalledOnce();
+    expect(publicClient.estimateFeesPerGas).toHaveBeenCalledOnce();
   });
 
   it.each([
