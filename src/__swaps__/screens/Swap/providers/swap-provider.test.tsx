@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 import { formatUnits } from 'viem';
-import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
@@ -242,7 +242,7 @@ vi.mock('@/analytics', () => ({ analytics: { track: vi.fn(), event: {} } }));
 vi.mock('@/features/config/stores/remoteConfig', () => ({ getRemoteConfig: () => ({ default_slippage_bips_chainId: {} }) }));
 vi.mock('@/features/network/stores/backendNetworksStore', () => {
   const state = {
-    getChainsNativeAsset: () => ({}),
+    getChainsNativeAsset: () => ({ 1: { symbol: 'ETH' }, 8453: { symbol: 'ETH' }, 1399811149: { symbol: 'SOL' } }),
     getSwapExactOutputSupportedChainIds: () => [1, 8453],
     getBridgeExactOutputSupportedChainIds: () => [1, 8453],
   };
@@ -284,7 +284,7 @@ vi.mock('@/__swaps__/utils/swaps', () => ({
   parseAssetAndExtend: ({ asset }: { asset: SwapTokenListAsset | null }) => (asset ? selected(asset) : null),
   extractColorValueForColors: () => ({}),
   clamp: (value: number, min: number, max: number) => Math.min(max, Math.max(min, value)),
-  trimTrailingZeros: (value: unknown) => String(value),
+  trimTrailingZeros: (value: string) => (value.includes('.') ? value.replace(/\.?0+$/, '') : value),
   stripNonDecimalNumbers: (value: string) => value.replace(/[^0-9.]/g, ''),
   getCrossChainTimeEstimateWorklet: () => null,
   getQuoteServiceTimeWorklet: () => null,
@@ -392,7 +392,10 @@ function quote(input = selection.inputAsset!, output = selection.outputAsset!, a
     inputAsset: input,
     outputAsset: output,
     input: units,
-    networkFeeLamports: 0n,
+    networkFee: 0n,
+    accountReserve: 0n,
+    hasEnoughFundsForGas: true,
+    requestedGasless: true,
     prepared: {
       executionId: 'test-execution',
       review: {
@@ -1067,7 +1070,7 @@ it('keeps SDK slider inputs in whole token units and disables exact-output and d
   await advance();
   expect(current.SwapSettings.degenMode.value).toBe(false);
   expect(current.outputQuotesAreDisabled.value).toBe(true);
-  expect(mocks.prepare).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '0.50000');
+  expect(mocks.prepare).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '0.5');
 });
 it('waits for missing output selection and preserves the original shared picker progression', async () => {
   selection.outputAsset = null;
@@ -1221,4 +1224,165 @@ it('retains the selected-currency cached rate after a failed conversion refresh'
   await advance();
   expect(Number(current.SwapInputController.inputValues.value.outputNativeValue)).toBeCloseTo(27986);
   expect(current.SwapInputController.outputNativePrice.value).toBeCloseTo(1399.3);
+});
+
+describe('unsponsored SDK swaps', () => {
+  function walletPaid(input: SwapTokenListAsset, networkFee: bigint, hasEnoughFundsForGas = true) {
+    const next = { ...quote(input), networkFee, hasEnoughFundsForGas, requestedGasless: false };
+    next.prepared.executionId = `wallet-paid-${networkFee}`;
+    Object.assign(next.prepared.review, { gasless: false, sponsorship: 'none' });
+    return next;
+  }
+  const FEE = 10_000_000_000_000_000n; // 0.01 ETH
+
+  it('blocks a swap the wallet cannot pay gas for with the existing label', async () => {
+    selection.inputAsset = TEST_SWAP_ASSETS['base-usdc'];
+    mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['base-usdc'], FEE, false));
+    mount();
+    await advance();
+    expect(current.confirmButtonProps.value).toMatchObject({ label: 'Insufficient ETH', disabled: true });
+    current.SwapNavigation.handleSwapAction();
+    current.SwapNavigation.handleSwapAction();
+    await advance(0);
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
+
+  it('holds gas back from native ETH Max, and only moves it when the fee changes a lot', async () => {
+    selection.inputAsset = TEST_SWAP_ASSETS['mainnet-eth'];
+    mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['mainnet-eth'], FEE));
+    mount();
+    await advance();
+    expect(current.internalSelectedInputAsset.value).toMatchObject({ balance: { amount: '10' }, maxSwappableAmount: '9.985' });
+    current.SwapInputController.setValueToMaxSwappableAmount();
+    render();
+    await advance();
+    expect(mocks.prepare).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '9.985');
+
+    mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['mainnet-eth'], (FEE * 14n) / 10n));
+    await advance(12000);
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.985');
+
+    mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['mainnet-eth'], FEE * 2n));
+    await advance(12000);
+    await advance();
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.97');
+    expect(mocks.prepare).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '9.97');
+  });
+
+  it('keeps the gas reserve when the balance refreshes, and drops it once gas is no longer paid by the wallet', async () => {
+    selection.inputAsset = TEST_SWAP_ASSETS['mainnet-eth'];
+    mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['mainnet-eth'], FEE));
+    mount();
+    await advance();
+    mocks.holdings[TEST_SWAP_ASSETS['mainnet-eth'].uniqueId] = {
+      symbol: 'ETH',
+      balance: { amount: '20', display: '20 ETH' },
+      nativePrice: undefined,
+    };
+    render();
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('19.985');
+    mocks.prepare.mockImplementation(async () => quote());
+    await advance(12000);
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('20');
+  });
+
+  it('leaves the full balance swappable when gas is paid in another token', async () => {
+    selection.inputAsset = TEST_SWAP_ASSETS['base-usdc'];
+    mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['base-usdc'], FEE));
+    mount();
+    await advance();
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('10');
+  });
+
+  it('holds account rent and the minimum balance back from SOL Max, and only lowers Max when a route needs more', async () => {
+    selection.inputAsset = TEST_SWAP_ASSETS.sol;
+    selection.outputAsset = TEST_SWAP_ASSETS['base-eth'];
+    const refresh = (accountReserve: bigint) =>
+      mocks.prepare.mockImplementation(async () => ({ ...walletPaid(TEST_SWAP_ASSETS.sol, 10_000n), accountReserve }));
+    refresh(329_600n);
+    mount();
+    await advance();
+    // 10 SOL - 1.5 x 0.00001 SOL fee - 0.0003296 SOL
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.9996554');
+    refresh(1_084_075n);
+    await advance(12000);
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.998900925');
+    refresh(329_600n);
+    await advance(12000);
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.998900925');
+  });
+
+  it('does not submit a quote with a new payer before the review shows it', async () => {
+    mount();
+    await advance();
+    current.SwapNavigation.handleSwapAction();
+    render();
+    const next = quote();
+    next.prepared.executionId = 'payer-not-shown-yet';
+    next.prepared.review.sponsorship = 'none';
+    mocks.prepare.mockImplementation(async () => next);
+    // The quote refreshes and the UI thread keeps going, but React has not rendered the new quote.
+    await vi.advanceTimersByTimeAsync(12400);
+    expect(current.sdk.trade?.prepared.review.sponsorship).toBe('full');
+    expect(current.confirmButtonProps.value.disabled).toBe(false);
+    current.SwapNavigation.handleSwapAction();
+    await advance(0);
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(current.configProgress.value).toBe(0);
+  });
+
+  it('closes the review when a refresh changes who pays, and accepts a confirmation of the new quote', async () => {
+    mount();
+    await advance();
+    current.SwapNavigation.handleSwapAction();
+    render();
+    expect(current.configProgress.value).toBe(4);
+    const next = quote();
+    next.prepared.executionId = 'unsponsored';
+    next.prepared.review.sponsorship = 'none';
+    mocks.prepare.mockImplementation(async () => next);
+    await advance(12000);
+    expect(current.configProgress.value).toBe(0);
+    await advance();
+    expect(current.configProgress.value).toBe(0);
+    expect(mocks.execute).not.toHaveBeenCalled();
+
+    current.SwapNavigation.handleSwapAction();
+    current.SwapNavigation.handleSwapAction();
+    await advance(0);
+    expect(mocks.execute).toHaveBeenCalledExactlyOnceWith(next);
+  });
+
+  it('keeps the review open when gas comes out of the quote before and after a refresh', async () => {
+    const unsponsored = quote();
+    unsponsored.prepared.review.sponsorship = 'none';
+    mocks.prepare.mockImplementation(async () => unsponsored);
+    mount();
+    await advance();
+    current.SwapNavigation.handleSwapAction();
+    render();
+    const partial = quote();
+    partial.prepared.executionId = 'partial';
+    partial.prepared.review.sponsorship = 'partial';
+    mocks.prepare.mockImplementation(async () => partial);
+    await advance(12000);
+    expect(current.sdk.trade?.prepared.executionId).toBe('partial');
+    expect(current.configProgress.value).toBe(4);
+  });
+
+  it('shows a changed fee without closing the review when the payer stays the same', async () => {
+    selection.inputAsset = TEST_SWAP_ASSETS['mainnet-eth'];
+    mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['mainnet-eth'], FEE));
+    mount();
+    await advance();
+    current.SwapNavigation.handleSwapAction();
+    render();
+    const old = current.sdk.trade!.prepared.executionId;
+    mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['mainnet-eth'], FEE + 1n));
+    await advance(12000);
+    expect(current.configProgress.value).toBe(4);
+    expect(current.sdk.trade?.networkFee).toBe(FEE + 1n);
+    await current.sdk.submit(old);
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
 });
