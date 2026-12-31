@@ -24,6 +24,7 @@ import {
   type ReadOnlyWallet,
 } from '@/features/wallet/core/walletDerivation';
 import { type WalletLibraryType } from '@/features/wallet/core/walletLibrary';
+import { setUpSolanaAccounts } from '@/features/wallet/data/enableSolanaAccount';
 import { hasPreviousTransactions } from '@/features/wallet/data/hasPreviousTransactions';
 import { initializeWalletProfilePreference } from '@/features/wallet/data/initializeWalletProfilePreference';
 import { loadWallet } from '@/features/wallet/data/loadWallet';
@@ -558,9 +559,8 @@ export const createWallet = async ({
       logger.debug('[wallet]: initializing account auto discovery', {}, DebugContext.wallet);
       let index = 1;
       let lookup = 0;
-      // Starting on index 1, we check the tx history
-      // for each account. If there's history we add it to the wallet.
-      // We stop once we 2 accounts with no history
+      // Starting at index 1, import accounts with activity.
+      // Stop after two consecutive accounts without activity.
       while (lookup < 2) {
         let nextWallet: { address: EthereumAddress; privateKey: string | null } | null = null;
         if (isHardwareWallet) {
@@ -607,11 +607,12 @@ export const createWallet = async ({
         });
 
         // Remove any discovered wallets if they already exist
-        // and copy over label and color if account was visible
+        // and copy over label and color if account was visible.
+        // Keep another wallet when its account is inactive, because this import does not add that account.
         let colorIndexForWallet = addressHashedColorIndex(nextWallet.address) || 0;
         let label = '';
 
-        if (discoveredAccount && discoveredWalletId) {
+        if (discoveredAccount && discoveredWalletId && (hasTxHistory || discoveredWalletId === id)) {
           if (discoveredAccount.visible) {
             colorIndexForWallet = discoveredAccount.color;
             label = discoveredAccount.label ?? '';
@@ -643,10 +644,11 @@ export const createWallet = async ({
             initializeWalletProfilePreference(nextWallet.address, colorIndexForWallet);
           }
 
-          index += 1;
+          lookup = 0;
         } else {
           lookup += 1;
         }
+        index += 1;
       }
     }
 
@@ -714,6 +716,9 @@ export const createWallet = async ({
 
     logger.debug('[wallet]: setting wallet damaged status to false', {}, DebugContext.wallet);
     setWalletDamaged(id, false);
+
+    // Restoring paired Solana accounts from a backup is handled separately (APP-4242).
+    if (!isRestoring) await setUpSolanaAccounts({ walletId: id, seedPhrase: walletSeed, accounts: addresses, androidEncryptionPin });
 
     if (walletResult && walletAddress) {
       if (analyticsParams) {
@@ -791,6 +796,15 @@ export async function generateAccount(id: RainbowWallet['id'], index: number): P
         relationship: WalletNotificationRelationship.OWNER,
       },
     ]);
+
+    // Runs here because the recovery phrase is already unlocked. The caller has not saved the EVM account yet, but the
+    // key and record depend only on the wallet and index, so repeating a failed add writes the same values.
+    await setUpSolanaAccounts({
+      walletId: id,
+      seedPhrase: seedphrase,
+      accounts: [{ address: walletAddress, index }],
+      androidEncryptionPin,
+    });
 
     return newAccount;
   } catch (error) {

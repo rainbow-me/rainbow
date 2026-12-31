@@ -2944,6 +2944,10 @@
         "problem_while_fetching_transaction_data": "There was a problem while fetching the transaction data. Please try again...",
         "unable_to_speed_up": "Unable to speed up transaction"
       },
+      "solana_setup_failed": {
+        "title": "Solana isn't set up yet",
+        "message": "Your Ethereum account is ready, but we couldn't add its Solana account. You can try again later."
+      },
       "transaction": {
         "alert": {
           "authentication": "Authentication Failed",

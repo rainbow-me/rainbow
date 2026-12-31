@@ -208,8 +208,17 @@ export async function saveSeedPhrase(
 
 export async function getSeedPhrase(
   id: RainbowWallet['id'],
-  { androidEncryptionPin }: Pick<kc.KeychainOptions<GetOptions>, 'androidEncryptionPin'> = {}
+  options?: Pick<kc.KeychainOptions<GetOptions>, 'androidEncryptionPin'>
 ): Promise<SeedPhraseData | null> {
+  const seedPhrase = await getSeedPhraseOrCancellation(id, options);
+  return seedPhrase === kc.ErrorType.UserCanceled ? null : seedPhrase;
+}
+
+/** Reads a recovery phrase like `getSeedPhrase`, but reports a cancelled prompt separately from a failed read. */
+export async function getSeedPhraseOrCancellation(
+  id: RainbowWallet['id'],
+  { androidEncryptionPin }: Pick<kc.KeychainOptions<GetOptions>, 'androidEncryptionPin'> = {}
+): Promise<SeedPhraseData | kc.ErrorType.UserCanceled | null> {
   try {
     const key = `${id}_${seedPhraseKey}`;
     const { value, error } = await kc.getObject<SeedPhraseData>(key, {
@@ -217,7 +226,7 @@ export async function getSeedPhrase(
       androidEncryptionPin,
     });
 
-    if (error === kc.ErrorType.UserCanceled) return null;
+    if (error === kc.ErrorType.UserCanceled) return error;
     if (!value) {
       Navigation.handleAction(Routes.WALLET_ERROR_SHEET);
       return null;
