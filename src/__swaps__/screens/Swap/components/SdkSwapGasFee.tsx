@@ -6,7 +6,7 @@ import { formatUnits } from 'viem';
 import { Box, Inline, Text } from '@/design-system';
 import { getUniqueId } from '@/entities/assetId';
 import { convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
-import { NATIVE_SOL_ADDRESS } from '@/features/solana/constants/assets';
+import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { useSharedValueState } from '@/hooks/reanimated/useSharedValueState';
 import * as i18n from '@/languages';
@@ -26,17 +26,23 @@ export function SdkSwapGasFee({ review = false }: { review?: boolean }) {
   const fetching = useSharedValueState(isFetching);
   const stale = useSharedValueState(isQuoteStale);
   const currency = userAssetsStoreManager(state => state.currency);
-  const solBalance = useAssetBalance({ uniqueId: getUniqueId(NATIVE_SOL_ADDRESS, SOLANA_CHAIN_ID) });
-  const solPrice = new BigNumber(solBalance?.nativePrice ?? 0);
+  const chainId = trade?.inputAsset.chainId ?? SOLANA_CHAIN_ID;
+  const nativeAsset = useBackendNetworksStore(state => state.getChainsNativeAsset()[chainId]);
+  const nativeBalance = useAssetBalance(nativeAsset ? { uniqueId: getUniqueId(nativeAsset.address, chainId) } : null);
+  const nativePrice = new BigNumber(nativeBalance?.nativePrice ?? 0);
   const sponsored = !!trade && !fetching && !stale && trade.prepared.review.gasless && trade.prepared.review.sponsorship === 'full';
-  const networkFee =
-    !trade || fetching || stale
-      ? '--'
-      : trade.networkFeeLamports === 0n
-        ? convertAmountToNativeDisplayWorklet('0', currency)
-        : solPrice.gt(0)
-          ? convertAmountToNativeDisplayWorklet(solPrice.times(formatUnits(trade.networkFeeLamports, 9)).toFixed(), currency, true)
-          : `${formatUnits(trade.networkFeeLamports, 9)} SOL`;
+  const getNetworkFee = () => {
+    if (!trade || fetching || stale) return '--';
+    if (sponsored) return convertAmountToNativeDisplayWorklet('0', currency);
+    // The provider sends the swap and takes its gas out of the quoted output.
+    if (trade.prepared.review.gasless) return i18n.t(i18n.l.swap.gas.included_in_quote);
+    if (!nativeAsset) return '--';
+    const fee = formatUnits(trade.networkFee, nativeAsset.decimals);
+    return nativePrice.gt(0)
+      ? convertAmountToNativeDisplayWorklet(nativePrice.times(fee).toFixed(), currency, true)
+      : `${new BigNumber(fee).precision(3).toFixed()} ${nativeAsset.symbol}`;
+  };
+  const networkFee = getNetworkFee();
   if (review)
     return (
       <Inline alignVertical="center" alignHorizontal="justify" wrap={false}>
