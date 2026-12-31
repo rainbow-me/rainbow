@@ -23,6 +23,8 @@ export type SwapReview = {
   inputAsset: SwapTokenListAsset;
   outputAsset: SwapTokenListAsset;
   input: bigint;
+  /** The route was requested without a network fee for the wallet to pay. */
+  requestedGasless: boolean;
   prepared: PreparedRouteExecution;
 };
 
@@ -51,8 +53,7 @@ export function validateSwapReview(trade: SwapReview): void {
   const matches = isSameRouteAsset(output.asset, destination);
   if (isSameRouteAsset(source, destination) || trade.input <= 0n || review.inputAmount !== trade.input)
     throw new Error('The quote does not match the selected swap.');
-  if (review.sponsorship !== 'full' || (source.location === 'evm' && !review.gasless))
-    throw new Error('Full provider sponsorship is required.');
+  if (trade.requestedGasless && !review.gasless) throw new Error('The quote requires an unexpected network fee.');
   if (
     !matches ||
     output.decimals !== expected.decimals ||

@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { getSolanaSource } from '@/features/wallet/data/enableSolanaAccount';
 import { configure, createRelayService } from '@rainbow-me/solana-sdk';
 
-import { configureSolanaMvpSdk, takeSolanaRouteMessage } from './mvpSdk';
+import { configureSolanaMvpSdk, takeRouteReviewDetails } from './mvpSdk';
 
 const mocks = vi.hoisted(() => ({ prepare: vi.fn() }));
 vi.mock('@rainbow-me/solana-sdk', () => ({ configure: vi.fn(), createRelayService: vi.fn(() => ({ prepare: mocks.prepare })) }));
@@ -68,12 +68,12 @@ it('retains the exact source message by execution ID without changing the prepar
   mocks.prepare.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
   expect(await relay.prepare(request)).toBe(first);
   expect(await relay.prepare(request)).toBe(second);
-  expect(takeSolanaRouteMessage(secondId)).toBe('BAUG');
-  expect(takeSolanaRouteMessage(firstId)).toBe('AQID');
-  expect(() => takeSolanaRouteMessage(firstId)).toThrow('Unable to estimate');
+  expect(takeRouteReviewDetails(secondId)).toEqual({ walletTransactions: [], solanaMessage: 'BAUG' });
+  expect(takeRouteReviewDetails(firstId)).toEqual({ walletTransactions: [], solanaMessage: 'AQID' });
+  expect(() => takeRouteReviewDetails(firstId)).toThrow('Unable to complete');
 });
 
-it('does not retain EVM wallet steps and bounds abandoned preparation messages', async () => {
+it('retains only review facts and bounds abandoned preparations', async () => {
   configureSolanaMvpSdk();
   const relay = vi.mocked(configure).mock.calls[0][0].relayService;
   if (!relay) throw new Error('Missing relay');
@@ -81,7 +81,7 @@ it('does not retain EVM wallet steps and bounds abandoned preparation messages',
   const evmId = `0x${'03'.repeat(32)}` as const;
   mocks.prepare.mockResolvedValueOnce({ executionId: evmId, walletProgram: [{ kind: 'signTypedData' }] });
   await relay.prepare(request);
-  expect(() => takeSolanaRouteMessage(evmId)).toThrow('Unable to estimate');
+  expect(takeRouteReviewDetails(evmId)).toEqual({ walletTransactions: [] });
   for (let i = 1; i <= 9; i++) {
     mocks.prepare.mockResolvedValueOnce({
       executionId: `0x${String(i).padStart(64, '0')}`,
@@ -89,6 +89,27 @@ it('does not retain EVM wallet steps and bounds abandoned preparation messages',
     });
     await relay.prepare(request);
   }
-  expect(() => takeSolanaRouteMessage(`0x${'1'.padStart(64, '0')}`)).toThrow('Unable to estimate');
-  expect(takeSolanaRouteMessage(`0x${'9'.padStart(64, '0')}`)).toBe('CQ==');
+  expect(() => takeRouteReviewDetails(`0x${'1'.padStart(64, '0')}`)).toThrow('Unable to complete');
+  expect(takeRouteReviewDetails(`0x${'9'.padStart(64, '0')}`)).toEqual({
+    walletTransactions: [],
+    solanaMessage: 'CQ==',
+  });
+});
+
+it('retains the transactions the wallet has to send, so their gas can be reviewed', async () => {
+  configureSolanaMvpSdk();
+  const relay = vi.mocked(configure).mock.calls[0][0].relayService;
+  if (!relay) throw new Error('Missing relay');
+  const id = `0x${'05'.repeat(32)}` as const;
+  const approval = { chainId: 1, gas: 1n };
+  const deposit = { chainId: 1, gas: 2n };
+  mocks.prepare.mockResolvedValueOnce({
+    executionId: id,
+    walletProgram: [
+      { kind: 'sendTransaction', transaction: approval },
+      { kind: 'sendTransaction', transaction: deposit },
+    ],
+  });
+  await relay.prepare({ intent: { kind: 'asset-route' } } as Parameters<typeof relay.prepare>[0]);
+  expect(takeRouteReviewDetails(id).walletTransactions).toEqual([approval, deposit]);
 });

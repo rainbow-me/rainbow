@@ -11,21 +11,27 @@ import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { configure, delegation, type RelayExecutionId, type RelayServiceClient } from '@rainbow-me/solana-sdk';
 
 let configuredRelay: RelayServiceClient | undefined;
+type WalletStep = Awaited<ReturnType<RelayServiceClient['prepare']>>['walletProgram'][number];
+export type WalletTransaction = Extract<WalletStep, { kind: 'sendTransaction' }>['transaction'];
+
 const SUBMISSION_CALLBACKS = new Map<RelayExecutionId, () => void>();
 
-// shortcut: the preview SDK hides prepared messages; retain a bounded, transient copy for the review fee RPC until it exposes them.
-const solanaRouteMessages = new Map<RelayExecutionId, TransactionMessageBytesBase64>();
+// shortcut: the preview SDK hides wallet steps; retain review facts until it exposes them on PreparedRouteExecution.
+const routeReviewDetails = new Map<
+  RelayExecutionId,
+  { walletTransactions: WalletTransaction[]; solanaMessage?: TransactionMessageBytesBase64 }
+>();
 
 export function onSolanaMvpSubmission(executionId: RelayExecutionId, callback: () => void): () => void {
   SUBMISSION_CALLBACKS.set(executionId, callback);
   return () => SUBMISSION_CALLBACKS.delete(executionId);
 }
 
-export function takeSolanaRouteMessage(executionId: RelayExecutionId): TransactionMessageBytesBase64 {
-  const message = solanaRouteMessages.get(executionId);
-  solanaRouteMessages.delete(executionId);
-  if (!message) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
-  return message;
+export function takeRouteReviewDetails(executionId: RelayExecutionId) {
+  const details = routeReviewDetails.get(executionId);
+  routeReviewDetails.delete(executionId);
+  if (!details) throw new Error('Unable to complete the swap.');
+  return details;
 }
 
 /** The preview SDK keeps its own Smart Wallet setting in memory, so copy the user's setting before preparing an EVM route. */
@@ -73,16 +79,19 @@ export function configureSolanaMvpSdk(): RelayServiceClient {
       },
       prepare: async request => {
         const prepared = await relayService.prepare(request);
-        const step = prepared.walletProgram[0];
-        if (request.intent.kind === 'asset-route' && step?.kind === 'signTransaction') {
-          solanaRouteMessages.set(
-            prepared.executionId,
-            getBase64Decoder().decode(step.transaction.messageBytes) as TransactionMessageBytesBase64
-          );
-          // A rejected SDK preflight never consumes its message; do not retain an unbounded history.
-          if (solanaRouteMessages.size > 8) {
-            const oldest = solanaRouteMessages.keys().next().value;
-            if (oldest) solanaRouteMessages.delete(oldest);
+        if (request.intent.kind === 'asset-route') {
+          const step = prepared.walletProgram[0];
+          routeReviewDetails.set(prepared.executionId, {
+            walletTransactions: prepared.walletProgram.flatMap(step => (step.kind === 'sendTransaction' ? [step.transaction] : [])),
+            solanaMessage:
+              step?.kind === 'signTransaction'
+                ? (getBase64Decoder().decode(step.transaction.messageBytes) as TransactionMessageBytesBase64)
+                : undefined,
+          });
+          // A rejected SDK preflight never consumes its review facts; bound abandoned preparations.
+          if (routeReviewDetails.size > 8) {
+            const oldest = routeReviewDetails.keys().next().value;
+            if (oldest) routeReviewDetails.delete(oldest);
           }
         }
         return prepared;

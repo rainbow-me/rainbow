@@ -9912,6 +9912,7 @@ __metadata:
     "@solana/addresses": "npm:7.0.0"
     "@solana/codecs-strings": "npm:7.0.0"
     "@solana/rpc": "npm:7.0.0"
+    "@solana/transaction-messages": "npm:7.0.0"
     "@solana/transactions": "npm:7.0.0"
     "@storesjs/stores": "npm:0.13.4"
     "@tanstack/react-query": "npm:4.2.1"
