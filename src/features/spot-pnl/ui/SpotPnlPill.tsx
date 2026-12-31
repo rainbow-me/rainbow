@@ -11,11 +11,10 @@ import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
-import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { useTheme } from '@/theme/ThemeContext';
 
 import { calculateSpotPnl, type SpotPnlVariant, type TokenTrades } from '../core/spotPnl';
-import { useSpotPnlTokenId, useTokenTradesStore } from '../data/tokenTradesStore';
+import { useSpotPnlTokenId, useTokenTradesStore, useViewedTokenWalletAddress } from '../data/tokenTradesStore';
 import { PnlArrow, pnlColor } from './pnlDisplay';
 import { formatPnlAmount, formatPnlPercentage, pnlSign } from './pnlFormat';
 
@@ -53,7 +52,7 @@ function SpotPnlPillContent({
   const nativeCurrency = userAssetsStoreManager(state => state.currency);
   const fetchedTrades = useTokenTradesStore(state => state.getData());
   const isSettled = useTokenTradesStore(state => state.getStatus('isSuccess') || state.getStatus('isError'));
-  const walletAddress = useWalletsStore(state => state.accountAddress);
+  const walletAddress = useViewedTokenWalletAddress();
   const codexTokenId = useSpotPnlTokenId();
   const position = `${walletAddress}:${codexTokenId}`;
   const lastTrades = useRef<{ position: string; trades: TokenTrades } | null>(null);

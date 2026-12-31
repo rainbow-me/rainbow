@@ -4,6 +4,8 @@ import { createBaseStore } from '@storesjs/stores';
 import { type ReactNativeType } from 'react-native/types_generated/Libraries/Renderer/shims/ReactNativeTypes.d';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+
 import { SpotPnlSheet } from './SpotPnlSheet';
 
 const address = '0xAbCd000000000000000000000000000000000000';
@@ -32,7 +34,8 @@ vi.mock('@/components/animations/ButtonPressAnimation', () => ({ ButtonPressAnim
 vi.mock('@/components/coin-icon/RainbowCoinIcon', () => ({ default: () => null }));
 vi.mock('@/design-system', () => ({ Box: () => null, Separator: () => null, Text: () => null, TextShadow: () => null }));
 vi.mock('@/screens/change-wallet/components/AddressAvatar', () => ({ AddressAvatar: () => null }));
-vi.mock('@/hooks/useAccountAsset', () => ({ default: vi.fn() }));
+vi.mock('@/hooks/useWalletAsset', () => ({ useWalletAsset: vi.fn() }));
+vi.mock('@/features/solana/data/solanaBalancesStore', () => ({ useSolanaBalancesAddress: () => '0x123' }));
 vi.mock('@/features/currency/stores/currencyConversionStore', () => ({ useCurrencyConversionStore: vi.fn() }));
 vi.mock('@/features/ens/data/stores/imageStore', () => ({ useEnsImageStore: vi.fn() }));
 vi.mock('@/state/assets/userAssetsStoreManager', () => ({ userAssetsStoreManager: vi.fn() }));
@@ -74,4 +77,14 @@ it('uses the shared trades for casing-only differences and updates when the view
   act(() => token.setState({ id: `${address}:1` }));
   act(() => wallet.setState({ accountAddress: '0x456' }));
   expect(mocks.content?.props.tradesStore).toBeUndefined();
+});
+
+it('keeps Solana token identity case-sensitive when selecting shared trades', () => {
+  mocks.route.address = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
+  mocks.route.chainId = SOLANA_CHAIN_ID;
+  token.setState({ id: `${mocks.route.address.toLowerCase()}:${SOLANA_CHAIN_ID}` });
+  render();
+  expect(mocks.content?.props.tradesStore).toBeUndefined();
+  act(() => token.setState({ id: `${mocks.route.address}:${SOLANA_CHAIN_ID}` }));
+  expect(mocks.content?.props.tradesStore).toBe(mocks.sharedTrades);
 });

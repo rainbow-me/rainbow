@@ -10,7 +10,6 @@ import { Text } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { isSolanaAssetId } from '@/features/solana/core/assetId';
 import { formatLiquidityCappedBalance } from '@/features/token/ui/utils/formatLiquidityCappedBalance';
 import { memoizeLast } from '@/framework/core/utils/memoizeLast';
 import { toSignificantDigits } from '@/helpers/utilities';
@@ -93,10 +92,8 @@ const MemoizedBalanceCoinRow = React.memo(function BalanceCoinRow({
   const item = useWalletAsset(uniqueId, nativeCurrency);
   const onPress = useCallback(() => {
     if (maybeCallback.current) maybeCallback.current();
-    // shortcut: normal Solana taps wait for the expanded sheet; editing uses the shared callback.
-    else if (item && !isSolanaAssetId(uniqueId))
-      Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset: item, address: item.address, chainId: item.chainId });
-  }, [item, maybeCallback, uniqueId]);
+    else if (item) Navigation.handleAction(Routes.EXPANDED_ASSET_SHEET_V2, { asset: item, address: item.address, chainId: item.chainId });
+  }, [item, maybeCallback]);
   const nativeBalanceDisplay = item?.balance?.display ?? '';
   const chainId = item?.chainId || ChainId.mainnet;
   const tokenBalanceAmount = item?.balance?.amount ?? '0';

@@ -18,9 +18,11 @@ import type { NativeCurrencyKey } from '@/features/currency/types';
 import { useEnsImageStore } from '@/features/ens/data/stores/imageStore';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import type { ChainId } from '@/features/network/types/backendNetworks';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
+import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import { greaterThanWorklet } from '@/framework/core/safeMath';
-import useAccountAsset from '@/hooks/useAccountAsset';
 import { useStableValue } from '@/hooks/useStableValue';
+import { useWalletAsset } from '@/hooks/useWalletAsset';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import { useRoute } from '@/navigation/RouteContext';
@@ -32,6 +34,7 @@ import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useAccountProfileInfo, useWalletsStore } from '@/state/wallets/walletsStore';
 import { useTheme } from '@/theme/ThemeContext';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
+import { addressHashedColorIndex } from '@/utils/profileUtils';
 
 import {
   calculateSpotPnl,
@@ -69,13 +72,20 @@ export const SpotPnlSheet = memo(function SpotPnlSheet() {
   const {
     params: { address, chainId, ensName, entryPoint, trades, walletAddress: routeWalletAddress },
   } = useRoute<typeof Routes.SPOT_PNL_SHEET>();
-  const selectedWalletAddress = useWalletsStore(state => state.accountAddress);
+  const selectedEvmAddress = useWalletsStore(state => state.accountAddress);
+  const selectedSolanaAddress = useSolanaBalancesAddress();
+  const isSolana = chainId === SOLANA_CHAIN_ID;
+  const selectedWalletAddress = isSolana ? selectedSolanaAddress : selectedEvmAddress;
   const walletAddress = routeWalletAddress ?? selectedWalletAddress;
-  // Codex returns lowercased addresses, so a Top Holders row for the selected wallet differs in case
-  const isSelectedWallet = !!walletAddress && isLowerCaseMatch(walletAddress, selectedWalletAddress ?? undefined);
+  // Codex lowercases EVM addresses; Solana account identity remains case-sensitive.
+  const isSelectedWallet =
+    !!walletAddress &&
+    (isSolana ? walletAddress === selectedWalletAddress : isLowerCaseMatch(walletAddress, selectedWalletAddress ?? undefined));
   // The shared store follows the token on the expanded sheet and is off with the Spot P&L flag. Route trades are not used
   // for the selected wallet: they come from a cached list, which can predate the wallet's own balance.
-  const isOwnTradesToken = useSpotPnlTokenId(tokenId => !!tokenId && isLowerCaseMatch(tokenId, getCodexTokenId(address, chainId)));
+  const isOwnTradesToken = useSpotPnlTokenId(tokenId =>
+    isSolana ? tokenId === getCodexTokenId(address, chainId) : !!tokenId && isLowerCaseMatch(tokenId, getCodexTokenId(address, chainId))
+  );
 
   const position = walletAddress ? { tokenAddress: address, chainId, walletAddress, ensName, isSelectedWallet, entryPoint } : null;
 
@@ -135,11 +145,13 @@ function SpotPnlSheetContent({
 }) {
   const nativeCurrency = userAssetsStoreManager(state => state.currency);
   const uniqueId = getUniqueId(tokenAddress, chainId);
-  const accountAsset = useAccountAsset(uniqueId, nativeCurrency);
+  const accountAsset = useWalletAsset(uniqueId, nativeCurrency);
   const { data: externalToken } = useExternalToken({ address: tokenAddress, chainId, currency: nativeCurrency });
   const symbol = accountAsset?.symbol ?? externalToken?.symbol ?? '';
-  const profile = useAccountProfileInfo(walletAddress as Address);
-  const displayEns = profile.accountENS ?? ensName;
+  const isSolana = chainId === SOLANA_CHAIN_ID;
+  // The paired account shares its wallet appearance, but a Solana address has no Ethereum ENS name.
+  const profile = useAccountProfileInfo(isSolana ? undefined : (walletAddress as Address));
+  const displayEns = isSolana ? undefined : (profile.accountENS ?? ensName);
 
   // Codex lists only a token's traders, so a wallet that never bought it may have no record at all
   const isReceivedOnly = isSuccess && !greaterThanWorklet(trades?.purchasedTokenBalance ?? '0', 0);
@@ -162,7 +174,12 @@ function SpotPnlSheetContent({
             {symbol}
           </Text>
         </Box>
-        <WalletChip walletAddress={walletAddress} ensName={ensName} displayEns={displayEns} profile={profile} />
+        <WalletChip
+          walletAddress={walletAddress}
+          ensName={isSolana ? undefined : ensName}
+          displayEns={displayEns}
+          profile={isSolana && !isSelectedWallet ? undefined : profile}
+        />
       </Box>
       <SpotPnlSection
         balance={balance}
@@ -276,14 +293,15 @@ function WalletChip({
   walletAddress,
   ensName,
   displayEns,
-  profile: { accountColor, accountImage, accountName, accountSymbol },
+  profile,
 }: {
   walletAddress: string;
   ensName: string | undefined;
   /** The wallet's own ENS name, else `ensName`. */
   displayEns: string | undefined;
-  profile: ReturnType<typeof useAccountProfileInfo>;
+  profile: ReturnType<typeof useAccountProfileInfo> | undefined;
 }) {
+  const { accountColor, accountImage, accountName, accountSymbol } = profile ?? {};
   const shouldLoadEnsAvatar = !accountImage && !!ensName;
   const ensAvatar = useEnsImageStore(s => s.get(shouldLoadEnsAvatar ? { name: ensName, field: 'avatar' } : undefined));
 
@@ -304,7 +322,7 @@ function WalletChip({
       <Box height={{ custom: 10 }} justifyContent="center">
         <AddressAvatar
           address={walletAddress}
-          color={accountColor}
+          color={accountColor ?? addressHashedColorIndex(walletAddress) ?? 0}
           emoji={accountSymbol || undefined}
           label={accountName ?? ''}
           size={18}
