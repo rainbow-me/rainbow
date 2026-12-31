@@ -37,7 +37,7 @@ import { openInBrowser } from '@/utils/openInBrowser';
 import { cloudPlatform } from '@/utils/platform';
 
 import { getBackupErrorMessage } from './getBackupErrorMessage';
-import { backupsStore, CloudBackupState } from './stores/backupsStore';
+import { backupsStore, CloudBackupState, LoadingStates } from './stores/backupsStore';
 
 const { DeviceUUID } = NativeModules;
 const encryptor = new AesEncryptor();
@@ -54,7 +54,16 @@ export interface BackupUserData {
 }
 type MaybePromise<T> = T | Promise<T>;
 
-export const executeFnIfCloudBackupAvailable = async <T>({ fn, logout = false }: { fn: () => MaybePromise<T>; logout?: boolean }) => {
+export const executeFnIfCloudBackupAvailable = async <T>({
+  fn,
+  isRestore = false,
+  logout = false,
+}: {
+  fn: () => MaybePromise<T>;
+  /** Restoring needs the list of backups, so a failed listing must not be shown as an empty one. Android only. */
+  isRestore?: boolean;
+  logout?: boolean;
+}) => {
   backupsStore.getState().setStatus(CloudBackupState.InProgress);
 
   if (Platform.OS === 'android') {
@@ -77,8 +86,16 @@ export const executeFnIfCloudBackupAvailable = async <T>({ fn, logout = false }:
       }
       // execute the function
 
-      // NOTE: Set this back to ready in order to process the backup
-      backupsStore.getState().setStatus(CloudBackupState.Ready);
+      if (isRestore) {
+        const { status } = backupsStore.getState();
+        // A slow listing can still be loading here. It sets the final status itself.
+        if (status !== CloudBackupState.Ready && !LoadingStates.includes(status)) {
+          backupsStore.getState().setStatus(CloudBackupState.FailedToInitialize);
+        }
+      } else {
+        // NOTE: Set this back to ready in order to process the backup
+        backupsStore.getState().setStatus(CloudBackupState.Ready);
+      }
       return await fn();
     } catch (e) {
       logger.error(new RainbowError('[BackupSheetSectionNoProvider]: No account found'), {

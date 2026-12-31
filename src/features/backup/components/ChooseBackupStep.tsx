@@ -60,6 +60,8 @@ export function ChooseBackupStep() {
   const mostRecentBackup = backupsStore(state => state.mostRecentBackup);
 
   const isLoading = LoadingStates.includes(status);
+  const hasFailed =
+    status === CloudBackupState.FailedToInitialize || (Platform.OS === 'android' && status === CloudBackupState.NotAvailable);
 
   const { top } = useSafeAreaInsets();
   const { height: deviceHeight } = useDimensions();
@@ -97,7 +99,7 @@ export function ChooseBackupStep() {
             </Stack>
           </Masthead>
 
-          {status === CloudBackupState.FailedToInitialize && (
+          {hasFailed && (
             <Stack width="full" space="44px">
               <Menu>
                 <MenuItem

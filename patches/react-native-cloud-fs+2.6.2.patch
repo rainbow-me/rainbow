@@ -13,3 +13,50 @@ index 0c80504..2bb6dd7 100644
      implementation 'com.google.http-client:google-http-client-gson:1.26.0'
      implementation('com.google.api-client:google-api-client-android:1.26.0') {
          exclude group: 'org.apache.httpcomponents'
+diff --git a/node_modules/react-native-cloud-fs/android/src/main/java/org/rncloudfs/RNCloudFsModule.java b/node_modules/react-native-cloud-fs/android/src/main/java/org/rncloudfs/RNCloudFsModule.java
+index a4e2ae3..4006f8d 100644
+--- a/node_modules/react-native-cloud-fs/android/src/main/java/org/rncloudfs/RNCloudFsModule.java
++++ b/node_modules/react-native-cloud-fs/android/src/main/java/org/rncloudfs/RNCloudFsModule.java
+@@ -190,17 +190,23 @@ public class RNCloudFsModule extends ReactContextBaseJavaModule implements Googl
+                             clearPendingOperations();
+                         })
+                         .addOnFailureListener(exception -> {
+-                            clearPendingOperations();
+-                            Log.e(TAG, "Unable to query files: " + exception.getCause().getMessage());
+-                            try {
+-                                UserRecoverableAuthIOException e = (UserRecoverableAuthIOException) exception;
+-                                mPendingPromise = promise;
+-                                mPendingOptions = options;
+-                                mPendingOperation = LIST_FILES;
+-                                this.reactContext.startActivityForResult(e.getIntent(), REQUEST_AUTHORIZATION, null);
+-                            } catch (Exception e) {
+-                                throw e;
++                            Log.e(TAG, "Unable to query files.", exception);
++                            if (exception instanceof UserRecoverableAuthIOException) {
++                                try {
++                                    mPendingPromise = promise;
++                                    mPendingOptions = options;
++                                    mPendingOperation = LIST_FILES;
++                                    Intent intent = ((UserRecoverableAuthIOException) exception).getIntent();
++                                    if (this.reactContext.startActivityForResult(intent, REQUEST_AUTHORIZATION, null)) {
++                                        // onActivityResult settles the promise
++                                        return;
++                                    }
++                                } catch (Exception e) {
++                                    Log.e(TAG, "Unable to request authorization.", e);
++                                }
+                             }
++                            clearPendingOperations();
++                            promise.reject(exception);
+                         });
+             } catch (Exception exception) {
+                 try {
+@@ -212,7 +218,7 @@ public class RNCloudFsModule extends ReactContextBaseJavaModule implements Googl
+                     this.reactContext.startActivityForResult(intent, REQUEST_AUTHORIZATION, null);
+                 } catch (Exception e) {
+                     promise.reject(exception);
+-                    Log.e(TAG, "Unable to query files: " + exception.getCause().getMessage());
++                    Log.e(TAG, "Unable to query files.", exception);
+                 }
+             }
+         }

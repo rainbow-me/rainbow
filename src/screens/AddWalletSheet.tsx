@@ -85,6 +85,7 @@ export const AddWalletSheet = () => {
 
     executeFnIfCloudBackupAvailable({
       fn: () => navigate(Routes.RESTORE_SHEET),
+      isRestore: true,
       logout: true,
     });
   };
