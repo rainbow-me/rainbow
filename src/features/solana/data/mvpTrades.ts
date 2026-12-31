@@ -191,22 +191,41 @@ async function hasFundsForNetworkFee({
 }
 
 /**
- * The most the wallet can pay for these transactions, using the same gas and fee fallbacks as the SDK when it sends them.
+ * What the wallet pays for these transactions, using the quote's gas values and the same fallbacks as the SDK when it sends them.
  * Leaves out the L1 data fee on rollups, which is small and unknown until the transaction is sent.
  */
-async function getMaxEvmNetworkFee(account: Address, publicClient: PublicClient, transactions: WalletTransaction[]): Promise<bigint> {
-  const fees = await Promise.all(
-    transactions.map(async ({ to, data, value, gas, maxFeePerGas }, index) => {
+async function getEvmNetworkCost(
+  account: Address,
+  publicClient: PublicClient,
+  transactions: WalletTransaction[]
+): Promise<Pick<PreparedSwap, 'networkFee' | 'estimatedNetworkFee'>> {
+  if (!transactions.length) return { networkFee: 0n, estimatedNetworkFee: 0n };
+  // Only the displayed estimate needs the base fee. Without it, show the maximum like EVM swaps do.
+  const baseFeePerGas = await publicClient.getBlock().then(
+    block => block.baseFeePerGas,
+    () => null
+  );
+  const costs = await Promise.all(
+    transactions.map(async ({ to, data, value, gas, maxFeePerGas, maxPriorityFeePerGas }, index) => {
       // The SDK would send the approval and then refuse the swap, so don't offer a route that can't finish.
       if (index > 0 && gas === undefined) throw new Error('The swap provider did not estimate gas for every transaction.');
-      const [gasLimit, feePerGas] = await Promise.all([
+      const [gasLimit, fees] = await Promise.all([
         gas ?? publicClient.estimateGas({ account, to, data, value }).then(estimate => (estimate * 120n) / 100n),
-        maxFeePerGas ?? publicClient.estimateFeesPerGas().then(estimate => estimate.maxFeePerGas),
+        maxFeePerGas === undefined ? publicClient.estimateFeesPerGas() : { maxFeePerGas, maxPriorityFeePerGas },
       ]);
-      return gasLimit * feePerGas;
+      const priorityFeePerGas = maxPriorityFeePerGas ?? fees.maxPriorityFeePerGas;
+      const expectedFeePerGas =
+        baseFeePerGas == null || priorityFeePerGas === undefined ? fees.maxFeePerGas : baseFeePerGas + priorityFeePerGas;
+      return {
+        max: gasLimit * fees.maxFeePerGas,
+        estimated: gasLimit * (expectedFeePerGas < fees.maxFeePerGas ? expectedFeePerGas : fees.maxFeePerGas),
+      };
     })
   );
-  return fees.reduce((total, fee) => total + fee, 0n);
+  return {
+    networkFee: costs.reduce((total, cost) => total + cost.max, 0n),
+    estimatedNetworkFee: costs.reduce((total, cost) => total + cost.estimated, 0n),
+  };
 }
 
 export async function prepareSwapTrade(
@@ -241,8 +260,14 @@ export async function prepareSwapTrade(
     const { willDelegate, walletTransactions } = takeRouteReviewDetails(prepared.executionId);
     // The review only shows a network fee when the route isn't gasless.
     if (prepared.review.gasless && walletTransactions.length) throw new Error('The quote requires an unexpected network fee.');
-    const networkFee = await getMaxEvmNetworkFee(evmAddress, publicClient, walletTransactions);
-    const hasEnoughFundsForGas = await hasFundsForNetworkFee({ account, inputAsset, input, networkFee, accountReserve: 0n });
+    const cost = await getEvmNetworkCost(evmAddress, publicClient, walletTransactions);
+    const hasEnoughFundsForGas = await hasFundsForNetworkFee({
+      account,
+      inputAsset,
+      input,
+      networkFee: cost.networkFee,
+      accountReserve: 0n,
+    });
     trade = {
       sourceChain: 'evm',
       account,
@@ -251,7 +276,7 @@ export async function prepareSwapTrade(
       input,
       requestedGasless: false,
       prepared,
-      networkFee,
+      ...cost,
       accountReserve: 0n,
       hasEnoughFundsForGas,
       willDelegate,
@@ -293,6 +318,7 @@ export async function prepareSwapTrade(
       requestedGasless,
       prepared,
       ...cost,
+      estimatedNetworkFee: cost.networkFee,
       hasEnoughFundsForGas,
     };
   }

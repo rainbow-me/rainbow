@@ -27,7 +27,6 @@ import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { GasButton } from './GasButton';
 import { GasPanel } from './GasPanel';
 import { ReviewPanel } from './ReviewPanel';
-import { SdkSwapGasFee } from './SdkSwapGasFee';
 import { SettingsPanel } from './SettingsPanel';
 import { SwapActionButton } from './SwapActionButton';
 import { SwapActionRow, SwapBottomPanelFrame } from './SwapBottomPanelFrame';
@@ -92,7 +91,7 @@ export function SwapBottomPanel() {
       <ReviewPanel />
       {!isSdkRoute && <SettingsPanel />}
       {!isSdkRoute && <GasPanel />}
-      <SwapActionRow fee={isSdkRoute ? <SdkSwapGasFee /> : <GasButton />}>
+      <SwapActionRow fee={<GasButton />}>
         <Box style={{ flex: 1 }} testID="swap-bottom-action-button">
           <SwapActionButton
             asset={internalSelectedOutputAsset}
