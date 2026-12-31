@@ -16,3 +16,133 @@ reviews:
 
     Low-value comments
     - Don't comment on test names, comment wording or duplicate it.each titles, unless a name misstates what the test proves.
+  auto_approve_behavior: live
+  auto_approve: custom
+  auto_approve_custom_prompt: |
+    Decide whether this PR can be approved without a human. Approve by default. Require human review only when the diff does something in the High list below, or when you cannot verify a claim that decides whether it does.
+
+    Assume every change can reach users tomorrow. Feature flags don't lower the bar.
+
+    Ground every conclusion in the diff. Treat the PR title and description as the author's claims and check them against the diff. A product decision recorded in the linked ticket's description or comments counts as evidence for that product question, but not for engineering risk. If part of the diff is truncated or omitted, name the files, and require human review only when their path or usage could plausibly reach a High item. Omitted tests, translations and presentational UI don't count. If any part of the PR is High, the whole PR is.
+
+    High means the diff changes the runtime behavior of a High item. Being in the same file or folder as one isn't enough. Even in High areas, these are approvable:
+    - Tests, e2e flows, logging that exposes no sensitive data, types and comments
+    - Copy, styling, icons and display names, unless they misstate what the user is approving
+    - Moves and refactors whose unchanged behavior you can verify in the diff
+
+    High (needs a human):
+
+    Wallet and money
+    - Key material: seed phrases, private keys, backups, cloud backup, keychain or secure-storage access
+    - Building, signing, simulating or broadcasting transactions or messages; nonce handling; swap and bridge SDKs
+    - Gas, fee, slippage, amount or price-impact calculations; the amounts, addresses or recipients shown on confirmation and signing screens; token approvals and allowances; whether a simulation result, warning or approval step appears
+    - WalletConnect, dapp browser provider injection, deep links and universal links: which links, sessions and dapp requests are accepted, how they are parsed, and where they lead
+    - Money-movement and identity flows (such as Cash): authentication, passkeys, sessions and tokens, order submission, KYC, and compliance or eligibility decisions
+    - Token identity: app code that chooses, maps or overrides the contract address, chain or decimals a token resolves to (search, lists, defaults, deep links); verified, scam or spoof classification and filtering; any added or changed hardcoded token or contract address. Passing a backend-provided token through unchanged is approvable
+
+    Security and data
+    - Authentication or authorization anywhere; secrets, API keys, environment config
+    - Sending user data (addresses, balances, identifiers, device info) to a new party or endpoint; analytics SDK changes; new or changed analytics events, user properties or identifiers (wallet address hash, device ID) that carry or derive user-identifying data
+    - Any dependency change: adding, removing or upgrading a dependency (package.json, yarn.lock)
+
+    Platform and hard to reverse
+    - Native code: ios/, android/, and patches that change native code; permissions, entitlements, Info.plist, AndroidManifest. Image-only changes in ios/Images.xcassets and ios/AppIcons are approvable
+    - Persisted-state migrations: store version or migrate changes, renamed or removed storage keys
+    - Build, CI, release and code-signing config (babel and metro config, .github/workflows, bitrise, fastlane, signing, install and CI scripts), and review or approval config (cubic.yaml, AGENTS.md)
+
+    Everything else is approvable, including new features, new screens, new stores and network calls to existing backends, changed calculations outside the list above, removed features, refactors and performance work. Touching business logic, size, or the theoretical chance of a bug are not reasons to decline; Cubic has already reviewed the implementation.
+
+    A release version bump is approvable when it changes only the app version and build number: `version` in package.json, `versionName` and `versionCode` in android/app/build.gradle, `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in ios/Rainbow.xcodeproj/project.pbxproj, plus CHANGELOG.md. Any other change to those files keeps its High item.
+
+    When you require human review, name the High item and the file where the diff hits it. A generic reason doesn't count.
+  auto_approve_rules:
+    exclude_external_contributors: true
+    # Bots aren't org members either: dependabot, renovate and app-authored PRs
+    exclude_authors:
+      - '*[bot]'
+    # Any changed file matching one of these blocks auto-approval, whatever the prompt decides.
+    # List only paths where almost any edit is dangerous. Transaction, dapp-request, Cash and other
+    # feature code is left to the prompt's High list, which can tell a signing change from a test or an icon.
+    exclude:
+      # Native, platform and patched dependencies. The three files a release version bump changes
+      # (ios/Rainbow.xcodeproj/project.pbxproj, android/app/build.gradle, package.json) are left to the
+      # prompt, as an exclude can't be overridden; a new ios/ code folder or android/app/ file needs a glob here.
+      - 'ios/*'
+      - 'ios/.*'
+      - 'ios/Config/**'
+      - 'ios/fastlane/**'
+      - 'ios/Frameworks/**'
+      - 'ios/ImageNotification/**'
+      - 'ios/Internals/**'
+      - 'ios/OpenInRainbow/**'
+      - 'ios/PriceWidget/**'
+      - 'ios/Rainbow/**'
+      - 'ios/Rainbow.xcodeproj/xcshareddata/**'
+      - 'ios/Rainbow.xcworkspace/**'
+      - 'ios/SelectTokenIntent/**'
+      - 'ios/ShareWithRainbow/**'
+      - 'android/*'
+      - 'android/.*'
+      - 'android/.settings/**'
+      - 'android/gradle/**'
+      - 'android/keystores/**'
+      - 'android/app/src/**'
+      - 'android/app/debug.keystore'
+      - 'android/app/proguard-rules.pro'
+      - 'patches/**'
+      - 'app.json'
+      - 'app.config.ts'
+      - 'react-native.config.js'
+      - 'rock.config.mjs'
+      - 'Gemfile'
+      - 'Gemfile.lock'
+      - '.xcode-version'
+      - '.ruby-version'
+      - '.node-version'
+      - 'mise.toml'
+      - 'index.js'
+      - 'shim.js'
+      - 'InjectedJSBundle.js'
+      # Build, CI, release, supply chain
+      - '.github/**'
+      - 'bitrise.yml'
+      - 'babel.config.js'
+      - 'metro.config.js'
+      - 'audit-ci.jsonc'
+      - '.yarnrc.yml'
+      - '.yarn/**'
+      - 'yarn.lock'
+      - 'src/graphql/package.json'
+      - 'src/graphql/yarn.lock'
+      - 'scripts/postinstall.sh'
+      - 'scripts/setup-ci.sh'
+      - 'scripts/check-env.sh'
+      - 'scripts/rc-push.sh'
+      - 'scripts/fetch-rainbow-env-file.sh'
+      - 'scripts/graph-ens-key.sh'
+      - 'scripts/e2e-*ci*.sh'
+      - 'scripts/e2e-ios-enroll-biometrics.sh'
+      - 'ios/.xcode.env'
+      - 'ios/AppIcons/.xcode.env'
+      # Review config and the instructions reviewers read
+      - 'cubic.yaml'
+      - 'AGENTS.md'
+      # Secrets and environment
+      - '.env*'
+      - 'src/env.ts'
+      - 'globals.d.ts'
+      # Key material: derivation, keychain access, backups
+      - 'src/model/wallet.ts'
+      - 'src/helpers/signingWallet.ts'
+      - 'src/utils/signingUtils.ts'
+      - 'src/features/wallet/core/walletDerivation.ts'
+      - 'src/features/wallet/data/loadWallet.ts'
+      - 'src/features/wallet/data/walletKeychain.ts'
+      - 'src/features/wallet/data/walletKeychainIntegrity.*.ts'
+      - 'src/features/wallet/data/solanaKeychain.ts'
+      - 'src/features/local-auth/keychain.ts'
+      - 'src/features/local-auth/legacyKeychain.ts'
+      - 'src/features/backup/backup.ts'
+      - 'src/features/backup/backupFile.ts'
+      - 'src/handlers/cloudBackup.ts'
+      - 'src/handlers/aesEncryption.ts'

@@ -10,6 +10,7 @@ import { getOutcomeColors } from '@/features/polymarket/utils/getMarketColor';
 import { getOutcomeTeam } from '@/features/polymarket/utils/getOutcomeTeam';
 import { getSportsTeamImage } from '@/features/polymarket/utils/getSportsTeamImage';
 import { isTeamBasedOutcome } from '@/features/polymarket/utils/marketClassification';
+import { getMarketResolution } from '@/features/polymarket/utils/marketProtocol';
 import { type Participant } from '@/features/sports/core/generated/external/sports/payload';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
@@ -28,7 +29,7 @@ export const SingleMarketEventOutcomes = memo(function SingleMarketEventOutcomes
   event: PolymarketEvent;
 }) {
   const { isDarkMode } = useColorMode();
-  const winningOutcomeIndex = getWinningOutcomeIndex(market);
+  const resolution = getMarketResolution(market);
 
   return (
     <Box gap={8}>
@@ -44,17 +45,19 @@ export const SingleMarketEventOutcomes = memo(function SingleMarketEventOutcomes
         const isOverUnder = outcomeLower === 'over' || outcomeLower === 'under';
         const icon = isOverUnder ? <OverUnderIcon direction={outcomeLower} /> : outcomeImage;
 
-        if (winningOutcomeIndex !== null) {
+        if (resolution === 'resolved') {
           return (
             <ResolvedMarketRow
               key={outcome}
               accentColor={outcomeColor}
               icon={icon}
               title={outcomeTitles?.[index] ?? outcome}
-              isWinningOutcome={index === winningOutcomeIndex}
+              payout={Number(market.outcomePrices[index])}
             />
           );
         }
+
+        const tokenId = market.clobTokenIds[index];
 
         return (
           <MarketRow
@@ -63,8 +66,9 @@ export const SingleMarketEventOutcomes = memo(function SingleMarketEventOutcomes
             icon={icon}
             priceChange={0}
             title={outcomeTitles?.[index] ?? outcome}
-            umaResolutionStatus={market.umaResolutionStatus}
-            tokenId={market.clobTokenIds[index]}
+            isResolutionInReview={resolution === 'in_review'}
+            disabled={!tokenId}
+            tokenId={tokenId}
             price={market.outcomePrices[index]}
             minTickSize={market.orderPriceMinTickSize}
             onPress={() => {
@@ -82,11 +86,3 @@ export const SingleMarketEventOutcomes = memo(function SingleMarketEventOutcomes
     </Box>
   );
 });
-
-function getWinningOutcomeIndex(market: PolymarketMarket): number | null {
-  if (market.umaResolutionStatus !== 'resolved') return null;
-
-  const winningOutcomeIndex = market.outcomePrices.findIndex(p => p === '1');
-
-  return winningOutcomeIndex;
-}

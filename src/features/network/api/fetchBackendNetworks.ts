@@ -1,13 +1,14 @@
 import { METADATA_BASE_URL } from 'react-native-dotenv';
 
 import { type BackendNetwork } from '../types/backendNetworks';
+import { type SupportedChainId } from '../types/supportedChainId';
 import { BACKEND_NETWORKS_QUERY } from './backendNetworksQuery';
 
 // ///////////////////////////////////////////////
 // Query Types
 
 export interface BackendNetworksResponse {
-  networks: BackendNetwork[];
+  networks: BackendNetwork<SupportedChainId>[];
 }
 
 // ///////////////////////////////////////////////
@@ -15,7 +16,7 @@ export interface BackendNetworksResponse {
 
 const BACKEND_NETWORKS_QUERY_BODY = JSON.stringify({
   query: BACKEND_NETWORKS_QUERY,
-  variables: { device: 'APP', includeTestnets: true },
+  variables: { device: 'APP', includeTestnets: true, includeSolana: true },
 });
 
 export async function fetchBackendNetworks(): Promise<BackendNetworksResponse> {

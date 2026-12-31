@@ -160,6 +160,8 @@ const Routes = {
   RNBW_MEMBERSHIP_TIERS_SHEET: 'RnbwMembershipTiersSheet',
   SPOT_PNL_SHEET: 'SpotPnlSheet',
   SPOT_PNL_EXCLUDED_TOKENS_SHEET: 'SpotPnlExcludedTokensSheet',
+  ASSET_TYPE_INFO_SHEET: 'AssetTypeInfoSheet',
+  UNDERLYING_ASSET_SHEET: 'UnderlyingAssetSheet',
 } as const;
 
 export const NATIVE_ROUTES = new Set<Route>([
@@ -171,6 +173,7 @@ export const NATIVE_ROUTES = new Set<Route>([
   Routes.DAPP_BROWSER_CONTROL_PANEL,
   Routes.EXPANDED_ASSET_SHEET,
   Routes.EXPANDED_ASSET_SHEET_V2,
+  Routes.FIAT_ON_RAMP_SHEET,
   Routes.TOKEN_LAUNCHER_SCREEN,
   Routes.MODAL_SCREEN,
   Routes.PERPS_DEPOSIT_SCREEN,

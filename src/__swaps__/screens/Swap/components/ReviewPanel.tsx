@@ -48,7 +48,7 @@ import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { type CrosschainQuote, type Quote, type QuoteError } from '@rainbow-me/swaps';
 
 import { REVIEW_SHEET_ROW_HEIGHT } from '../constants';
-import { useSwapContext } from '../providers/swap-provider';
+import { useEvmSwapContext } from '../providers/evm-swap-provider';
 import { EstimatedSwapGasFee, EstimatedSwapGasFeeSlot } from './EstimatedSwapGasFee';
 import { UnmountOnAnimatedReaction } from './UnmountOnAnimatedReaction';
 
@@ -57,7 +57,7 @@ const MAXIMUM_SOLD_LABEL = i18n.t(i18n.l.expanded_state.swap_details_v2.maximum_
 
 const RainbowFee = () => {
   const { isDarkMode } = useColorMode();
-  const { isFetching, isQuoteStale, quote } = useSwapContext();
+  const { isFetching, isQuoteStale, quote } = useEvmSwapContext();
 
   const unknownLabel = i18n.t(i18n.l.swap.unknown);
   const index = useSharedValue(0);
@@ -129,7 +129,7 @@ function EstimatedArrivalTime() {
 
 export const SlippageRow = () => {
   const { navigate } = useNavigation();
-  const { SwapSettings } = useSwapContext();
+  const { SwapSettings } = useEvmSwapContext();
 
   const labelTertiary = useForegroundColor('labelTertiary');
   const separator = useForegroundColor('separator');
@@ -247,7 +247,7 @@ export const SlippageRow = () => {
 
 export function ReviewPanel() {
   const { isDarkMode } = useColorMode();
-  const { configProgress, lastTypedInput, internalSelectedInputAsset, internalSelectedOutputAsset, quote } = useSwapContext();
+  const { configProgress, lastTypedInput, internalSelectedInputAsset, internalSelectedOutputAsset, quote } = useEvmSwapContext();
   const shouldShowGasRow = !useIsSponsoredSwap();
 
   const separator = useForegroundColor('separator');
@@ -382,7 +382,7 @@ export function ReviewPanel() {
 
 function ReviewGasRow() {
   const { navigate } = useNavigation();
-  const { configProgress } = useSwapContext();
+  const { configProgress } = useEvmSwapContext();
   const labelTertiary = useForegroundColor('labelTertiary');
 
   const openGasExplainer = useCallback(async () => {

@@ -8,13 +8,11 @@ import { startTimeToSignTracking } from '@/state/performance/performance';
 import { type RequestSource } from '../types';
 
 export const useTransactionSubmission = ({
-  isMessageRequest,
   isBalanceEnough,
   accountInfo,
   onConfirm,
   source,
 }: {
-  isMessageRequest: boolean;
   isBalanceEnough: boolean | undefined;
   accountInfo: { isHardwareWallet: boolean };
   onConfirm: () => Promise<void>;
@@ -36,9 +34,8 @@ export const useTransactionSubmission = ({
   }, [isAuthorizing, onConfirm, setIsAuthorizing]);
 
   const submitFn = useCallback(() => {
-    if (!isBalanceEnough && !isMessageRequest) {
-      return navigate(Routes.FIAT_ON_RAMP_SHEET);
-    }
+    if (isBalanceEnough === undefined) return;
+    if (!isBalanceEnough) return navigate(Routes.FIAT_ON_RAMP_SHEET);
 
     if (accountInfo.isHardwareWallet) {
       return navigate(Routes.HARDWARE_WALLET_TX_NAVIGATOR, { submit: onPressSend });
@@ -46,7 +43,7 @@ export const useTransactionSubmission = ({
 
     startTimeToSignTracking();
     onPressSend();
-  }, [accountInfo.isHardwareWallet, isBalanceEnough, isMessageRequest, navigate, onPressSend]);
+  }, [accountInfo.isHardwareWallet, isBalanceEnough, navigate, onPressSend]);
 
   return { submitFn, isAuthorizing };
 };

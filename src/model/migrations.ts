@@ -13,6 +13,7 @@ import { type UniqueId } from '@/__swaps__/types/assets';
 import { getUniqueId } from '@/entities/assetId';
 import type { RainbowToken } from '@/entities/tokens';
 import type { EthereumAddress } from '@/entities/wallet';
+import { resolveNameOrAddress } from '@/features/address/data/resolveAddress';
 import { unlockableAppIcons, type UnlockableAppIconKey } from '@/features/app-icon/models/appIcons';
 import { unlockableAppIconStorage } from '@/features/app-icon/utils/unlockableAppIconCheck';
 import { standardizeUrl, useFavoriteDappsStore } from '@/features/dapp-browser/stores/favoriteDappsStore';
@@ -29,21 +30,22 @@ import {
   signingWalletAddress,
 } from '@/features/local-auth/keychainConstants';
 import { hasKey, loadString, publicAccessControlOptions, saveString } from '@/features/local-auth/legacyKeychain';
+import { ChainId } from '@/features/network/types/backendNetworks';
 import { getAllWallets, loadAddress, saveAddress } from '@/features/wallet/data/walletKeychain';
 import { DEFAULT_WALLET_NAME, EncryptionType, type RainbowAccount, type RainbowWallet } from '@/features/wallet/types';
 import { getAssets, getHiddenCoins, getPinnedCoins, saveHiddenCoins, savePinnedCoins } from '@/handlers/localstorage/accountLocal';
 import { getContacts, saveContacts } from '@/handlers/localstorage/contacts';
-import { resolveNameOrAddress } from '@/handlers/web3';
 import { removeFirstEmojiFromString, returnStringFirstEmoji } from '@/helpers/emojiHandler';
 import { logger, RainbowError } from '@/logger';
 import { queryClient } from '@/react-query';
 import { clearReactQueryCache } from '@/react-query/reactQueryUtils';
 import { favoritesQueryKey } from '@/resources/favorites';
-import { userAssetsStore } from '@/state/assets/userAssets';
+import { useUserAssetsStore } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { swapsStore } from '@/state/swaps/swapsStore';
-import { getSelectedWallet, getWallets, setSelectedWallet, updateWallets } from '@/state/wallets/walletsStore';
-import ethereumUtils, { getAddressAndChainIdFromUniqueId, getUniqueIdNetwork } from '@/utils/ethereumUtils';
+import { getSelectedWallet, getWalletAddresses, getWallets, setSelectedWallet, updateWallets } from '@/state/wallets/walletsStore';
+import ethereumUtils, { getUniqueIdNetwork } from '@/utils/ethereumUtils';
+import { getAddressAndChainIdFromUniqueId } from '@/utils/getAddressAndChainIdFromUniqueId';
 import profileUtils from '@/utils/profileUtils';
 
 import { getGlobal } from '../handlers/localstorage/common';
@@ -395,7 +397,7 @@ export default async function runMigrations() {
         if (!returnStringFirstEmoji(nickname)) {
           let address = null;
           try {
-            address = await resolveNameOrAddress(contact.address);
+            address = await resolveNameOrAddress(contact.address, ChainId.mainnet);
             if (address) {
               const emoji = profileUtils.addressHashedEmoji(address);
               const color = profileUtils.addressHashedColorIndex(address);
@@ -676,24 +678,22 @@ export default async function runMigrations() {
     const wallets = getWallets();
     if (!wallets) return;
 
-    for (const wallet of Object.values(wallets)) {
-      for (const { address } of (wallet as RainbowWallet).addresses || []) {
-        const hiddenCoins = JSON.parse(mmkv.getString('hidden-coins-obj-' + address) ?? '{}');
-        if (isEmpty(hiddenCoins)) continue;
+    for (const address of getWalletAddresses(wallets)) {
+      const hiddenCoins = JSON.parse(mmkv.getString('hidden-coins-obj-' + address) ?? '{}');
+      if (isEmpty(hiddenCoins)) continue;
 
-        const hiddenAssets = Object.keys(hiddenCoins).reduce<UniqueId[]>((acc: UniqueId[], key) => {
-          // we need to run it through this funciton because users could have legacy coins when we had network-based uniqueId
-          const { address, chainId } = getAddressAndChainIdFromUniqueId(key);
-          const uniqueId = getUniqueId(address, chainId);
-          acc.push(uniqueId);
-          return acc;
-        }, []);
+      const hiddenAssets = Object.keys(hiddenCoins).reduce<UniqueId[]>((acc: UniqueId[], key) => {
+        // we need to run it through this funciton because users could have legacy coins when we had network-based uniqueId
+        const { address, chainId } = getAddressAndChainIdFromUniqueId(key);
+        const uniqueId = getUniqueId(address, chainId);
+        acc.push(uniqueId);
+        return acc;
+      }, []);
 
-        userAssetsStore.getState(address).setHiddenAssets(hiddenAssets);
+      useUserAssetsStore.getState(address).setHiddenAssets(hiddenAssets);
 
-        // remove the old hidden coins obj storage
-        mmkv.remove('hidden-coins-obj-' + address);
-      }
+      // remove the old hidden coins obj storage
+      mmkv.remove('hidden-coins-obj-' + address);
     }
   };
 

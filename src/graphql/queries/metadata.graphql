@@ -1,8 +1,22 @@
 # https://metadata.p.rainbow.me/v1/graph
 
-query getContractFunction($chainID: Int!, $hex: String!) {
-  contractFunction(chainID: $chainID, hex: $hex) {
-    text
+query signingToken($address: String!, $chainId: Int!) {
+  token(address: $address, chainID: $chainId) {
+    symbol
+    decimals
+    iconUrl
+  }
+}
+
+query signingContractDetails($chainID: Int!, $address: String!, $selector: String!, $hasSelector: Boolean!) {
+  contract(chainID: $chainID, address: $address) {
+    name
+    typeLabel
+    sourceCodeVerified
+    created
+  }
+  contractFunction(chainID: $chainID, address: $address, hex: $selector) @include(if: $hasSelector) {
+    humanText
   }
 }
 
@@ -77,20 +91,6 @@ query getRewardsDataForWallet($address: String!) {
         }
         rewardPercent
       }
-    }
-  }
-}
-
-query reverseResolveENSProfile($chainID: Int!, $address: String!, $fields: [String!]) {
-  reverseResolveENSProfile(chainID: $chainID, address: $address, fields: $fields) {
-    name
-    address
-    resolverAddress
-    reverseResolverAddress
-    chainID
-    fields {
-      key
-      value
     }
   }
 }
@@ -217,41 +217,6 @@ query simulateTransactions($chainId: Int!, $transactions: [Transaction!], $domai
   }
 }
 
-query simulateMessage($address: String!, $chainId: Int!, $message: Message!, $domain: String!) {
-  simulateMessage(address: $address, chainID: $chainId, message: $message, domain: $domain) {
-    error {
-      ...simulationError
-    }
-    scanning {
-      result
-      description
-    }
-    simulation {
-      in {
-        ...change
-      }
-      out {
-        ...change
-      }
-      approvals {
-        asset {
-          ...transactionSimulationAsset
-        }
-        spender {
-          ...target
-        }
-        quantityAllowed
-        quantityAtRisk
-      }
-      meta {
-        to {
-          ...target
-        }
-      }
-    }
-  }
-}
-
 fragment TokenAllTimeFragment on TokenAllTime {
   highDate
   highValue
@@ -344,6 +309,22 @@ query externalToken($address: String!, $chainId: Int!, $currency: String) {
 
 query tokenMetadata($address: String!, $chainId: Int!, $currency: String) {
   token(address: $address, chainID: $chainId, currency: $currency) {
+    asset {
+      assetClass
+      issuer {
+        name
+        iconUrl
+      }
+      perpMarket {
+        market
+      }
+      underlyingAsset {
+        name
+        ticker
+        iconUrl
+        description
+      }
+    }
     circulatingSupply
     colors {
       ...TokenColorsFragment
@@ -382,6 +363,34 @@ query tokenMetadata($address: String!, $chainId: Int!, $currency: String) {
     }
     totalSupply
     volume1d
+  }
+}
+
+query underlyingAsset($chainId: Int!, $address: String!) {
+  underlyingAsset(token: { chainID: $chainId, address: $address }) {
+    perpMarket {
+      market
+    }
+    issuerTokens {
+      issuer {
+        slug
+        name
+        iconUrl
+      }
+      token {
+        chainId
+        address
+        decimals
+        name
+        symbol
+      }
+      stats {
+        priceUSD
+        volume24hUSD
+        liquidityUSD
+        holders
+      }
+    }
   }
 }
 

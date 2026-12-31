@@ -2,6 +2,7 @@ import { createPublicClient, http, type PublicClient } from 'viem';
 
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
+import { getViemChain } from '@/features/network/utils/evmNetwork';
 import { RainbowError } from '@/logger';
 import { type CallsRequirements, type PreparedCallsExecution } from '@rainbow-me/sdk';
 
@@ -17,7 +18,7 @@ export const SPONSORED_CALLS_REQUIREMENTS = {
  * Creates a viem public client for a Rainbow-supported chain.
  */
 export function createDelegationPublicClient(chainId: ChainId, options?: { signal?: AbortSignal }): PublicClient {
-  const chain = backendNetworksActions.getDefaultChains()[chainId];
+  const chain = getViemChain(chainId);
   if (!chain) {
     throw new RainbowError(`[createDelegationPublicClient]: Unsupported chain ${chainId}`);
   }

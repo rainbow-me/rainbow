@@ -8,19 +8,18 @@ import { analytics } from '@/analytics';
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import RainbowCoinIcon from '@/components/coin-icon/RainbowCoinIcon';
-import { useLiveTokenValue } from '@/components/live-token-text/useLiveTokenValue';
 import { PanelSheet } from '@/components/PanelSheet/PanelSheet';
 import { Box, Separator, Text, TextShadow } from '@/design-system';
 import { type TextProps } from '@/design-system/components/Text/Text';
 import { getUniqueId } from '@/entities/assetId';
+import { abbreviateAddress, abbreviateName } from '@/features/address/core/formatAddress';
 import { useCurrencyConversionStore } from '@/features/currency/stores/currencyConversionStore';
 import type { NativeCurrencyKey } from '@/features/currency/types';
-import useENSAvatar from '@/features/ens/hooks/useENSAvatar';
+import { useEnsImageStore } from '@/features/ens/data/stores/imageStore';
+import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import type { ChainId } from '@/features/network/types/backendNetworks';
-import { divWorklet, greaterThanWorklet, lessThanWorklet, mulWorklet } from '@/framework/core/safeMath';
-import { formatAssetPrice } from '@/helpers/formatAssetPrice';
+import { greaterThanWorklet } from '@/framework/core/safeMath';
 import useAccountAsset from '@/hooks/useAccountAsset';
-import useAdditionalAssetData from '@/hooks/useAdditionalAssetData';
 import { useStableValue } from '@/hooks/useStableValue';
 import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
@@ -30,17 +29,31 @@ import { useExternalToken } from '@/resources/assets/externalAssetsQuery';
 import { getCodexTokenId } from '@/resources/platform/codex';
 import { AddressAvatar } from '@/screens/change-wallet/components/AddressAvatar';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
-import { type TokenData } from '@/state/liveTokens/types';
-import { useAccountProfileInfo } from '@/state/wallets/walletsStore';
+import { useAccountProfileInfo, useWalletsStore } from '@/state/wallets/walletsStore';
 import { useTheme } from '@/theme/ThemeContext';
-import { address as abbreviateAddress, abbreviateEnsForDisplay } from '@/utils/abbreviations';
 import isLowerCaseMatch from '@/utils/isLowerCaseMatch';
 
-import { calculateSpotPnl, type PnlReturn, type SpotPnl, type WalletTokenTrades } from '../core/spotPnl';
+import {
+  calculateSpotPnl,
+  summarizeSpotPnlView,
+  type PnlReturn,
+  type SpotPnl,
+  type SpotPnlSheetEntryPoint,
+  type WalletTokenTrades,
+} from '../core/spotPnl';
 import { type UnrealizedPnl } from '../core/unrealizedPnl';
-import { createTokenTradesStore, useTokenTradesStore } from '../data/tokenTradesStore';
+import { createTokenTradesStore, useSpotPnlTokenId, useTokenTradesStore } from '../data/tokenTradesStore';
 import { PnlArrow, pnlColor } from './pnlDisplay';
-import { formatCompactTokenAmount, formatNativeAmount, formatPnlAmount, formatPnlPercentage, pnlSign } from './pnlFormat';
+import {
+  formatCompactTokenAmount,
+  formatNativeAmount,
+  formatPerTokenFigure,
+  formatPnlAmount,
+  formatPnlPercentage,
+  pnlSign,
+} from './pnlFormat';
+import { useCirculatingSupply } from './useCirculatingSupply';
+import { useTokenPrice } from './useTokenPrice';
 
 const SHEET_BORDER_RADIUS = 38;
 const CARD_BORDER_RADIUS = 22;
@@ -54,47 +67,82 @@ const PANEL_LAYOUT = LinearTransition.springify()
 
 export const SpotPnlSheet = memo(function SpotPnlSheet() {
   const {
-    params: { address, chainId, ensName, walletAddress: routeWalletAddress },
+    params: { address, chainId, ensName, entryPoint, trades, walletAddress: routeWalletAddress },
   } = useRoute<typeof Routes.SPOT_PNL_SHEET>();
-  const selectedWalletAddress = userAssetsStoreManager(state => state.address);
+  const selectedWalletAddress = useWalletsStore(state => state.accountAddress);
   const walletAddress = routeWalletAddress ?? selectedWalletAddress;
+  // Codex returns lowercased addresses, so a Top Holders row for the selected wallet differs in case
+  const isSelectedWallet = !!walletAddress && isLowerCaseMatch(walletAddress, selectedWalletAddress ?? undefined);
+  // The shared store follows the token on the expanded sheet and is off with the Spot P&L flag. Route trades are not used
+  // for the selected wallet: they come from a cached list, which can predate the wallet's own balance.
+  const isOwnTradesToken = useSpotPnlTokenId(tokenId => !!tokenId && isLowerCaseMatch(tokenId, getCodexTokenId(address, chainId)));
+
+  const position = walletAddress ? { tokenAddress: address, chainId, walletAddress, ensName, isSelectedWallet, entryPoint } : null;
 
   return (
     <PanelSheet borderRadius={SHEET_BORDER_RADIUS} innerBorderWidth={1} layoutAnimation={PANEL_LAYOUT}>
-      {walletAddress && <SpotPnlSheetContent tokenAddress={address} chainId={chainId} walletAddress={walletAddress} ensName={ensName} />}
+      {position &&
+        (isSelectedWallet && isOwnTradesToken ? (
+          <StoredTradesContent position={position} tradesStore={useTokenTradesStore} />
+        ) : !isSelectedWallet && trades ? (
+          <SpotPnlSheetContent position={position} trades={trades} isSuccess isSettled />
+        ) : (
+          <FetchedTradesContent position={position} />
+        ))}
     </PanelSheet>
   );
 });
 
-function SpotPnlSheetContent({
-  tokenAddress,
-  chainId,
-  walletAddress,
-  ensName,
-}: {
+type SheetPosition = {
   tokenAddress: string;
   chainId: ChainId;
   walletAddress: string;
   ensName: string | undefined;
+  isSelectedWallet: boolean;
+  entryPoint: SpotPnlSheetEntryPoint;
+};
+
+function FetchedTradesContent({ position }: { position: SheetPosition }) {
+  const tradesStore = useStableValue(() =>
+    createTokenTradesStore({
+      params: {
+        walletAddress: position.walletAddress,
+        codexTokenId: getCodexTokenId(position.tokenAddress, position.chainId),
+        heldBalance: null,
+      },
+    })
+  );
+  return <StoredTradesContent position={position} tradesStore={tradesStore} />;
+}
+
+function StoredTradesContent({ position, tradesStore }: { position: SheetPosition; tradesStore: typeof useTokenTradesStore }) {
+  const trades = tradesStore(state => state.getData());
+  const isSuccess = tradesStore(state => state.getStatus('isSuccess'));
+  const isError = tradesStore(state => state.getStatus('isError'));
+  return <SpotPnlSheetContent position={position} trades={trades} isSuccess={isSuccess} isSettled={isSuccess || isError} />;
+}
+
+function SpotPnlSheetContent({
+  position: { tokenAddress, chainId, walletAddress, ensName, isSelectedWallet, entryPoint },
+  trades,
+  isSuccess,
+  isSettled,
+}: {
+  position: SheetPosition;
+  trades: WalletTokenTrades | null;
+  isSuccess: boolean;
+  isSettled: boolean;
 }) {
   const nativeCurrency = userAssetsStoreManager(state => state.currency);
   const uniqueId = getUniqueId(tokenAddress, chainId);
   const accountAsset = useAccountAsset(uniqueId, nativeCurrency);
   const { data: externalToken } = useExternalToken({ address: tokenAddress, chainId, currency: nativeCurrency });
   const symbol = accountAsset?.symbol ?? externalToken?.symbol ?? '';
+  const profile = useAccountProfileInfo(walletAddress as Address);
+  const displayEns = profile.accountENS ?? ensName;
 
-  // Codex returns lowercased addresses, so a Top Holders row for the selected wallet differs in case
-  const isSelectedWallet = userAssetsStoreManager(state => isLowerCaseMatch(walletAddress, state.address ?? undefined));
-  const otherWalletTradesStore = useStableValue(() =>
-    createTokenTradesStore({ params: { walletAddress, codexTokenId: getCodexTokenId(tokenAddress, chainId), heldBalance: null } })
-  );
-  const tradesStore = isSelectedWallet ? useTokenTradesStore : otherWalletTradesStore;
-  const trades = tradesStore(state => state.getData());
-  const isSettled = tradesStore(state => state.getStatus('isSuccess') || state.getStatus('isError'));
   // Codex lists only a token's traders, so a wallet that never bought it may have no record at all
-  const isReceivedOnly = tradesStore(
-    state => state.getStatus('isSuccess') && !greaterThanWorklet(state.getData()?.purchasedTokenBalance ?? '0', 0)
-  );
+  const isReceivedOnly = isSuccess && !greaterThanWorklet(trades?.purchasedTokenBalance ?? '0', 0);
   // The selected wallet uses its own assets, as the pill does, rather than Codex's indexed balance
   const balance = isSelectedWallet ? accountAsset?.balance?.amount || '0' : (trades?.tokenBalanceLive ?? '0');
 
@@ -114,22 +162,21 @@ function SpotPnlSheetContent({
             {symbol}
           </Text>
         </Box>
-        <WalletChip walletAddress={walletAddress} ensName={ensName} />
+        <WalletChip walletAddress={walletAddress} ensName={ensName} displayEns={displayEns} profile={profile} />
       </Box>
       <SpotPnlSection
         balance={balance}
         chainId={chainId}
         decimals={accountAsset?.decimals ?? externalToken?.decimals ?? 18}
-        initialPrice={accountAsset?.native?.price?.amount ?? externalToken?.native?.price?.amount ?? ''}
-        initialPriceUpdatedAt={accountAsset?.price?.changed_at ?? 0}
         isReceivedOnly={isReceivedOnly}
         isSettled={isSettled}
+        isSuccess={isSuccess}
         nativeCurrency={nativeCurrency}
         symbol={symbol}
         tokenAddress={tokenAddress}
         tokenName={accountAsset?.name ?? externalToken?.name}
         trades={trades}
-        uniqueId={uniqueId}
+        viewContext={{ entryPoint, hasEnsName: !!displayEns, isOwnWallet: isSelectedWallet }}
       />
     </Box>
   );
@@ -139,91 +186,75 @@ function SpotPnlSection({
   balance,
   chainId,
   decimals,
-  initialPrice,
-  initialPriceUpdatedAt,
   isReceivedOnly,
   isSettled,
+  isSuccess,
   nativeCurrency,
   symbol,
   tokenAddress,
   tokenName,
   trades,
-  uniqueId,
+  viewContext,
 }: {
   balance: string;
   chainId: ChainId;
   decimals: number;
-  initialPrice: string;
-  initialPriceUpdatedAt: number;
   isReceivedOnly: boolean;
   isSettled: boolean;
+  isSuccess: boolean;
   nativeCurrency: NativeCurrencyKey;
   symbol: string;
   tokenAddress: string;
   tokenName: string | undefined;
   trades: WalletTokenTrades | null;
-  uniqueId: string;
+  /** Sent with the view event. */
+  viewContext: { entryPoint: SpotPnlSheetEntryPoint; hasEnsName: boolean; isOwnWallet: boolean };
 }) {
   const usdToNativeRate = useCurrencyConversionStore(state => state.getData()?.usdToNativeCurrencyConversionRate);
-  const { data: metadata } = useAdditionalAssetData({ address: tokenAddress, chainId, currency: nativeCurrency });
-  const price = useLiveTokenValue({
-    tokenId: uniqueId,
-    fallback: initialPrice,
-    fallbackUpdatedAt: initialPriceUpdatedAt,
-  });
-  const liveMarketCap = useLiveTokenValue({
-    tokenId: uniqueId,
-    fallback: '0',
-    selector: selectCirculatingMarketCap,
-  });
-  const marketCap = greaterThanWorklet(liveMarketCap, 0) ? liveMarketCap : String(metadata?.marketCap ?? 0);
-  // Tokens priced under $1 show entry and current market caps in place of prices
-  const circulatingSupply =
-    usdToNativeRate &&
-    greaterThanWorklet(price || '0', 0) &&
-    lessThanWorklet(divWorklet(price, usdToNativeRate), 1) &&
-    greaterThanWorklet(marketCap, 0)
-      ? divWorklet(marketCap, price)
-      : null;
+  const price = useTokenPrice({ chainId, nativeCurrency, tokenAddress });
+  const circulatingSupply = useCirculatingSupply({ chainId, nativeCurrency, price, tokenAddress });
 
   const pnl = useMemo(
     () => (trades && usdToNativeRate ? calculateSpotPnl({ trades, balance, price: price || '0', usdToNativeRate }) : null),
     [balance, price, trades, usdToNativeRate]
   );
 
-  const lastTradeAt = trades?.lastTransactionAt;
+  const isNothingToShow = !pnl && isSettled && !!usdToNativeRate;
+  const viewSummary = summarizeSpotPnlView({
+    pnl,
+    lastTradeAt: trades?.lastTransactionAt,
+    isLoaded: isSuccess && !!usdToNativeRate,
+    price: price || '0',
+  });
+  const { entryPoint, hasEnsName, isOwnWallet } = viewContext;
   const hasTrackedView = useRef(false);
 
   useEffect(() => {
-    if (hasTrackedView.current || !pnl || !tokenName || lastTradeAt === undefined) return;
+    if (hasTrackedView.current || !tokenName || !viewSummary) return;
     hasTrackedView.current = true;
     analytics.track(analytics.event.spotPnlSheetViewed, {
       tokenName,
       tokenAddress,
       chainId,
-      variant: pnl.variant,
-      pnlUsd: Number(pnl.headlineUsd),
-      lastTradeAt,
+      chainName: useBackendNetworksStore.getState().getChainsLabel()[chainId],
+      entryPoint,
+      ...viewSummary,
+      isOwnWallet,
+      hasEnsName,
     });
-  }, [chainId, lastTradeAt, pnl, tokenAddress, tokenName]);
+  }, [chainId, entryPoint, hasEnsName, isOwnWallet, tokenAddress, tokenName, viewSummary]);
 
   return pnl ? (
     <SpotPnlBody asset={{ decimals, symbol }} circulatingSupply={circulatingSupply} nativeCurrency={nativeCurrency} pnl={pnl} />
   ) : (
-    <SpotPnlPlaceholder isReceivedOnly={isReceivedOnly} isSettled={isSettled} />
+    <SpotPnlPlaceholder isNothingToShow={isNothingToShow} isReceivedOnly={isReceivedOnly} />
   );
 }
 
-function selectCirculatingMarketCap(token: TokenData): string {
-  return token.marketData.circulatingMarketCap;
-}
-
-function SpotPnlPlaceholder({ isReceivedOnly, isSettled }: { isReceivedOnly: boolean; isSettled: boolean }) {
-  const hasUsdToNativeRate = useCurrencyConversionStore(state => !!state.getData()?.usdToNativeCurrencyConversionRate);
-
+function SpotPnlPlaceholder({ isNothingToShow, isReceivedOnly }: { isNothingToShow: boolean; isReceivedOnly: boolean }) {
   return (
     <Box alignItems="center" justifyContent="center" height={{ custom: PLACEHOLDER_HEIGHT }}>
-      {isSettled && hasUsdToNativeRate ? (
+      {isNothingToShow ? (
         <Box alignItems="center" gap={22} style={{ maxWidth: 306 }}>
           <Text align="center" color="label" size="22pt" weight="heavy">
             {i18n.t(i18n.l.spot_pnl_sheet.nothing_to_show)}
@@ -241,10 +272,20 @@ function SpotPnlPlaceholder({ isReceivedOnly, isSettled }: { isReceivedOnly: boo
   );
 }
 
-function WalletChip({ walletAddress, ensName }: { walletAddress: string; ensName: string | undefined }) {
-  const { accountColor, accountENS, accountImage, accountName, accountSymbol } = useAccountProfileInfo(walletAddress as Address);
-  const displayEns = accountENS ?? ensName;
-  const { data: ensAvatar } = useENSAvatar(ensName ?? '', { enabled: !accountImage && !!ensName });
+function WalletChip({
+  walletAddress,
+  ensName,
+  displayEns,
+  profile: { accountColor, accountImage, accountName, accountSymbol },
+}: {
+  walletAddress: string;
+  ensName: string | undefined;
+  /** The wallet's own ENS name, else `ensName`. */
+  displayEns: string | undefined;
+  profile: ReturnType<typeof useAccountProfileInfo>;
+}) {
+  const shouldLoadEnsAvatar = !accountImage && !!ensName;
+  const ensAvatar = useEnsImageStore(s => s.get(shouldLoadEnsAvatar ? { name: ensName, field: 'avatar' } : undefined));
 
   return (
     <Box
@@ -267,11 +308,11 @@ function WalletChip({ walletAddress, ensName }: { walletAddress: string; ensName
           emoji={accountSymbol || undefined}
           label={accountName ?? ''}
           size={18}
-          url={accountImage ?? ensAvatar?.imageUrl}
+          url={accountImage ?? ensAvatar}
         />
       </Box>
       <Text color="labelSecondary" size="13pt" weight="bold" numberOfLines={1} style={{ flexShrink: 1 }}>
-        {abbreviateEnsForDisplay(displayEns) ?? abbreviateAddress(walletAddress, 4, 6)}
+        {abbreviateName(displayEns) ?? abbreviateAddress(walletAddress, 4, 6)}
       </Text>
     </Box>
   );
@@ -290,8 +331,7 @@ function SpotPnlBody({
   pnl: SpotPnl;
 }) {
   const format = (amount: string) => formatNativeAmount(amount, nativeCurrency);
-  const formatPerToken = (price: string) =>
-    circulatingSupply ? format(mulWorklet(price, circulatingSupply)) : formatAssetPrice({ value: price, currency: nativeCurrency });
+  const formatPerToken = (price: string) => formatPerTokenFigure(price, circulatingSupply, nativeCurrency);
   const labels = circulatingSupply
     ? {
         avgEntry: i18n.l.spot_pnl_sheet.avg_entry_mc,

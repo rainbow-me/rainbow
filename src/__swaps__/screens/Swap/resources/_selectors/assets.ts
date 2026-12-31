@@ -1,7 +1,7 @@
 import { type ParsedAssetsDict, type ParsedAssetsDictByChain, type ParsedUserAsset, type UniqueId } from '@/__swaps__/types/assets';
 import { ChainId } from '@/features/network/types/backendNetworks';
 import { add } from '@/helpers/utilities';
-import { getAddressAndChainIdFromUniqueId } from '@/utils/ethereumUtils';
+import { getAddressAndChainIdFromUniqueId } from '@/utils/getAddressAndChainIdFromUniqueId';
 
 // selectors
 

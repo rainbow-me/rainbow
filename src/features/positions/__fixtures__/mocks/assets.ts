@@ -1,16 +1,35 @@
+import { type AddressOrEth } from '@/__swaps__/types/assets';
+import { DAI_ADDRESS, ETH_ADDRESS, USDC_ADDRESS } from '@/references/constants';
+
 import type { PositionAsset } from '../../types';
 import type { Asset } from '../../types/generated/common/asset';
 
-export function createMockPositionAsset(symbol: string, price: number, overrides?: Partial<PositionAsset>): PositionAsset {
+const POSITION_ASSETS = {
+  ETH: { address: ETH_ADDRESS, decimals: 18 },
+  USDC: { address: USDC_ADDRESS, decimals: 6 },
+  DAI: { address: DAI_ADDRESS, decimals: 18 },
+  CRV: { address: '0xd533a949740bb3306d119cc777fa900ba034cd52', decimals: 18 },
+  veCRV: { address: '0x5f3b5dfeb7b28cdbd7faba78963ee202a494e2a2', decimals: 18 },
+  // Fictional tokens used by filtering and position-balance tests.
+  MOCK: { address: '0x0000000000000000000000000000000000000001', decimals: 18 },
+  DUST: { address: '0x0000000000000000000000000000000000000002', decimals: 18 },
+  SMALL: { address: '0x0000000000000000000000000000000000000003', decimals: 18 },
+  LP: { address: '0x0000000000000000000000000000000000000004', decimals: 18 },
+} satisfies Record<string, { address: AddressOrEth; decimals: number }>;
+
+export type MockPositionAssetSymbol = keyof typeof POSITION_ASSETS;
+
+export function createMockPositionAsset(symbol: MockPositionAssetSymbol, price: number, overrides?: Partial<PositionAsset>): PositionAsset {
+  const fixture = POSITION_ASSETS[symbol];
   const chainId = overrides?.chainId ?? 1;
-  const address = overrides?.address ?? symbol.toLowerCase();
+  const address = overrides?.address ?? fixture.address;
   return {
     address,
     chainId,
     uniqueId: `${address}_${chainId}`,
     name: overrides?.name ?? symbol,
     symbol,
-    decimals: overrides?.decimals ?? 18,
+    decimals: overrides?.decimals ?? fixture.decimals,
     type: overrides?.type ?? 'erc20',
     icon_url: overrides?.icon_url ?? `https://example.com/$${symbol}.png`,
     network: overrides?.network ?? 'ethereum',

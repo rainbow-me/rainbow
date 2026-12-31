@@ -3,40 +3,25 @@ import { z } from 'zod';
 
 import { parseResponse } from '@/framework/data/http/parseResponse';
 import { RainbowFetchError } from '@/framework/data/http/rainbowFetch';
-import { greaterThan } from '@/helpers/utilities';
-import { logger } from '@/logger';
 
 import { useCashAuthTokenStore } from '../stores/cashAuthTokenStore';
 import { selectCashLinkedCards, useCashPaymentMethodStore, type LinkedCard } from '../stores/cashPaymentMethodStore';
 import { refuseCashAccess } from './cashAccessRefusal';
 import { buildAuthenticatedHeader, getCashPlatformClient } from './cashPlatformClient';
 import { ensureAccessToken, getCachedAccessToken, type CashSignInTrigger } from './cashSignInService';
+import { readingServerTime } from './rampClock';
+import {
+  buyOrderSchema,
+  OrderStatus,
+  RampError,
+  reportRampContractViolation,
+  toRampContractIssues,
+  type BuyOrder,
+  type RampAsset,
+  type RampContractIssue,
+} from './rampOrder';
 
 // ---- Wire enums (values mirror the platform `/v1/ramp` OpenAPI spec) --------
-
-export enum OrderStatus {
-  Unspecified = 'ORDER_STATUS_UNSPECIFIED',
-  Pending = 'ORDER_STATUS_PENDING',
-  Processing = 'ORDER_STATUS_PROCESSING',
-  Completed = 'ORDER_STATUS_COMPLETED',
-  Failed = 'ORDER_STATUS_FAILED',
-}
-
-export enum OrderFailureReason {
-  Unspecified = 'ORDER_FAILURE_REASON_UNSPECIFIED',
-  PaymentRejected = 'ORDER_FAILURE_REASON_PAYMENT_REJECTED',
-}
-
-export enum RampCryptoAsset {
-  Unspecified = 'CRYPTO_ASSET_UNSPECIFIED',
-  USDC = 'CRYPTO_ASSET_USDC',
-}
-
-export enum RampNetwork {
-  Unspecified = 'NETWORK_UNSPECIFIED',
-  ArbitrumTestnet = 'NETWORK_ARBITRUM_TESTNET',
-  Base = 'NETWORK_BASE',
-}
 
 export enum CardBrand {
   Unspecified = 'CARD_BRAND_UNSPECIFIED',
@@ -53,13 +38,6 @@ export enum WalletSignatureMethod {
 
 // ---- Request / response shapes ---------------------------------------------
 
-const cashRampNetworkSchema = z.union([z.literal(RampNetwork.ArbitrumTestnet), z.literal(RampNetwork.Base)]);
-
-export type RampAsset = {
-  asset: RampCryptoAsset.USDC;
-  network: z.infer<typeof cashRampNetworkSchema>;
-};
-
 export type BuyOrderSpec = {
   cardId: string;
   /** Fiat amount as a decimal string, e.g. "50". */
@@ -74,29 +52,6 @@ export type BuyOrderSpec = {
 export type CreateBuyOrderParams = BuyOrderSpec & {
   cryptoAsset: RampAsset;
 };
-
-/** The wire carries ISO 8601; nothing displays these, so they land as epoch ms for the one reader that differences them. */
-const epochMsSchema = z
-  .string()
-  .transform(value => new Date(value).getTime())
-  .refine(Number.isFinite);
-
-type RampContractIssue = { code: string; path: string };
-
-function toRampContractIssues(issues: z.ZodIssue[], prefix: (string | number)[] = []): RampContractIssue[] {
-  return issues.map(issue => ({ code: issue.code, path: [...prefix, ...issue.path].join('.') || '<root>' }));
-}
-
-function reportRampContractViolation(source: string, issues: RampContractIssue[], metadata?: Record<string, unknown>): void {
-  logger.warn(`[rampClient] normalized malformed response from ${source}`, { issues, ...metadata });
-}
-
-/** A value the client cannot use degrades to `undefined`, so a readable status is never lost to a field the order can do without. */
-const lenient = <S extends z.ZodTypeAny>(source: string, schema: S) =>
-  schema.optional().catch(ctx => {
-    reportRampContractViolation(source, toRampContractIssues(ctx.error.issues));
-    return undefined;
-  });
 
 const validRowsSchema = <S extends z.ZodTypeAny>(source: string, schema: S) =>
   z
@@ -115,47 +70,6 @@ const validRowsSchema = <S extends z.ZodTypeAny>(source: string, schema: S) =>
       if (issues.length) reportRampContractViolation(source, issues, { totalRows: rows.length });
       return valid;
     });
-
-const buyOrderSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal(OrderStatus.Pending) }),
-  z.object({ status: z.literal(OrderStatus.Processing) }),
-  z.object({
-    status: z.literal(OrderStatus.Completed),
-    completedTime: lenient('getOrder', epochMsSchema),
-    createdTime: lenient('getOrder', epochMsSchema),
-    cryptoAmount: lenient(
-      'getOrder',
-      z.object({
-        amount: z.string().refine(value => greaterThan(value, 0)),
-        asset: z
-          .object({ asset: z.literal(RampCryptoAsset.USDC), network: cashRampNetworkSchema })
-          .transform(({ network }) => ({ network })),
-      })
-    ),
-    fiatAmount: lenient('getOrder', z.object({ amount: z.string(), currency: z.string() })),
-    transactionHash: lenient('getOrder', z.string()),
-    walletAddress: lenient('getOrder', z.string()),
-  }),
-  z.object({
-    status: z.literal(OrderStatus.Failed),
-    failureReason: z.nativeEnum(OrderFailureReason).catch(OrderFailureReason.Unspecified),
-  }),
-]);
-
-export type BuyOrder = z.infer<typeof buyOrderSchema> & { id: string };
-
-export type TerminalBuyOrder = Extract<BuyOrder, { status: OrderStatus.Completed | OrderStatus.Failed }>;
-
-export function isTerminalBuyOrder(order: BuyOrder): order is TerminalBuyOrder {
-  return order.status === OrderStatus.Completed || order.status === OrderStatus.Failed;
-}
-
-export class RampError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'RampError';
-  }
-}
 
 // ---- Card link session -----------------------------------------------------
 
@@ -210,49 +124,6 @@ function handleRampError(error: unknown): never {
     refuseCashAccess('unavailable', error);
   }
   throw error;
-}
-
-// ---- Server clock ------------------------------------------------------------
-// The backend enforces order expiry on its own clock. A response's `Date` header is the only reading of it, so the
-// latest one anchors a monotonic estimate that a wrong or adjusted device clock cannot skew.
-
-let serverClock: { serverTime: number; readAt: number } | null = null;
-
-function parseServerTime(headers: Headers): number | undefined {
-  const date = headers.get('date');
-  const serverTime = date ? Date.parse(date) : NaN;
-  return Number.isFinite(serverTime) ? serverTime : undefined;
-}
-
-// Every reading trails the backend by its transit, so a reading behind the current estimate is staler and is skipped.
-function recordServerTime(headers: Headers): void {
-  const serverTime = parseServerTime(headers);
-  if (serverTime === undefined || (serverClock && serverTime <= getServerNow())) return;
-  serverClock = { serverTime, readAt: performance.now() };
-}
-
-async function readingServerTime<T extends { headers: Headers }>(request: Promise<T>): Promise<T> {
-  try {
-    const response = await request;
-    recordServerTime(response.headers);
-    return response;
-  } catch (error) {
-    if (error instanceof RainbowFetchError && error.response) recordServerTime(error.response.headers);
-    throw error;
-  }
-}
-
-/**
- * Estimate of the backend's clock in epoch ms. It trails the backend by up to the header's 1s resolution plus the
- * response's transit; before any ramp response it falls back to the device clock.
- */
-export function getServerNow(): number {
-  return serverClock ? serverClock.serverTime + (performance.now() - serverClock.readAt) : Date.now();
-}
-
-/** The backend's clock when it produced a failed response. */
-export function getErrorServerTime(error: unknown): number | undefined {
-  return error instanceof RainbowFetchError && error.response ? parseServerTime(error.response.headers) : undefined;
 }
 
 export type CashAuthResult<T> = { kind: 'success'; data: T } | { kind: 'authRequired' };
@@ -471,7 +342,8 @@ function e2eGetOrderResponse(orderId: string) {
           id: orderId,
           status,
           // E2E treats USDC as 1:1 with USD; the real backend returns the quoted crypto amount.
-          cryptoAmount: { amount: record.depositAmount, asset: record.cryptoAsset },
+          cryptoAmount: { amount: record.depositAmount, asset: record.cryptoAsset.asset },
+          network: record.cryptoAsset.network,
           fiatAmount: { amount: record.depositAmount, currency: 'USD' },
           createdTime: record.createdTime,
           walletAddress: record.walletAddress,

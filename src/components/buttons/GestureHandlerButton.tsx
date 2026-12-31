@@ -9,6 +9,7 @@ import { TIMING_CONFIGS } from '@/components/animations/animationConfigs';
 import { LONG_PRESS_DURATION_IN_MS } from '@/components/buttons/hold-to-authorize/constants';
 
 export type GestureHandlerButtonProps = {
+  accessibilityLabel?: string;
   blocksExternalGesture?: RefObject<GestureType>;
   children: React.ReactNode;
   disableHaptics?: boolean;
@@ -53,6 +54,7 @@ export type GestureHandlerButtonProps = {
  * ```
  */
 export function GestureHandlerButton({
+  accessibilityLabel,
   blocksExternalGesture,
   children,
   disableHaptics = false,
@@ -163,6 +165,7 @@ export function GestureHandlerButton({
     <GestureDetector gesture={gesture}>
       <Animated.View
         accessible
+        accessibilityLabel={accessibilityLabel}
         accessibilityRole="button"
         hitSlop={hitSlop}
         onLayout={onLayout}

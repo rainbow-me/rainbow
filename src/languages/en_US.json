@@ -30,6 +30,7 @@
     },
     "account": {
       "tab_tokens": "Tokens",
+      "tab_cash": "Cash",
       "tab_claimables": "Claimables",
       "tab_collectibles": "Collectibles",
       "tab_showcase": "Showcase",
@@ -343,14 +344,6 @@
       "claim": "Claim"
     },
     "cards": {
-      "ens_create_profile": {
-        "title": "Create your ENS profile",
-        "body": "Replace your wallet address with a profile owned entirely by you."
-      },
-      "ens_search": {
-        "mini_title": "ENS",
-        "title": "Register a .eth name"
-      },
       "eth": {
         "today": "today"
       },
@@ -690,10 +683,21 @@
       "registered_on": "Registered on"
     },
     "expanded_state": {
+      "asset_type": {
+        "stock_label": "Stock",
+        "stablecoin_label": "Stablecoin",
+        "tokenized_stock": "Tokenized Stock",
+        "stablecoin": "Stablecoin",
+        "tokenized_stock_info": "%{token} is a token that tracks the price of %{underlying} stock.\n\nIt's issued by %{issuer} on the %{chain} network. You can buy, sell and hold it in your wallet like any other token.",
+        "stablecoin_info": "A stablecoin is a token designed to hold a steady value. %{token} is designed to stay at %{peg} and is issued by %{issuer}.",
+        "peg": "1 %{currency}",
+        "perp_info": "The %{token} perp is a contract that tracks the price of %{underlying}.\n\nIt lets you trade that price in either direction, long or short, with up to %{max_leverage} leverage, without owning %{underlying} itself, and it never expires. It trades on %{venue}."
+      },
       "asset": {
         "about_asset": "About %{assetName}",
         "balance": "Balance",
         "buy_asset": "Buy %{assetSymbol}",
+        "trade_perp": "Trade Perp",
         "market_cap": "Market cap",
         "l2_disclaimer": "This %{symbol} is on the %{network} network",
         "l2_disclaimer_send": "Sending on the %{network} network",
@@ -764,6 +768,22 @@
           "protocol": "Protocol",
           "created_via": "Created Via",
           "what_is": "What is %{assetName}?"
+        },
+        "perp": {
+          "title": "Trade Perps"
+        },
+        "token_details": {
+          "title": "Token Details",
+          "asset_type": "Asset Type",
+          "underlying_asset": "Underlying Asset",
+          "token_issuer": "Token Issuer",
+          "onchain_ticker": "Onchain Ticker",
+          "stock_ticker": "Stock Ticker",
+          "blockchain": "Blockchain",
+          "about_asset_type": "About %{assetType}"
+        },
+        "company_description": {
+          "title": "Company Description"
         },
         "details": {
           "title": "Details",
@@ -892,6 +912,13 @@
         "get_token": "Get %{assetSymbol}",
         "makeup_of_token": "Makeup of 1 %{assetSymbol}",
         "underlying_tokens": "Underlying tokens"
+      },
+      "underlying_asset_sheet": {
+        "description": "Each of the below assets tracks the price of one share of %{underlying}.",
+        "perps": "Perps",
+        "top_issuers": "Top Issuers",
+        "tvl": "TVL",
+        "volume_24h": "24H VOL"
       },
       "unique": {
         "save": {
@@ -1472,9 +1499,17 @@
       "about": {
         "title": "About",
         "read_more": "Read more",
+        "asset_type": "Asset Type",
+        "perp": "Perp",
+        "platform": "Platform",
+        "market_deployer": "Market Deployer",
+        "underlying_asset": "Underlying Asset",
         "volume_24h": "24h Volume",
         "open_interest": "Open Interest",
         "funding": "Funding"
+      },
+      "spot_trade": {
+        "title": "Trade Spot"
       },
       "history": {
         "title": "History",
@@ -1595,40 +1630,18 @@
         "signup_paused_description": "Sorry, you can’t deposit cash right now. Please try again later."
       },
       "add_cash_screen": {
-        "add_debit_card": "Add Debit Card",
-        "add_a_card_to_continue": "Add a card to continue",
-        "hold_to_add": "Hold to Add",
-        "enter_amount": "Enter Amount",
-        "money_is_added_in": "Money is added in",
-        "usdc": "USDC",
-        "adding_cash": "Adding Cash",
-        "pending_title": "Adding Cash...",
-        "pending_description": "Adding cash is in progress.\nThis may take up to a few minutes.",
-        "receive": "Receive",
-        "minimum": "Minimum",
-        "contact_support": "Contact Support",
-        "buy_error_title": "Purchase Failed",
         "buy_error_generic": "Something went wrong. Try again",
+        "buy_error_title": "Purchase Failed",
+        "contact_support": "Contact Support",
         "payment_rejected": "Your card declined this payment",
-        "wallet_check_error_title": "Couldn’t Continue",
-        "wallet_check_error_generic": "We couldn’t check your wallet. Try again",
-        "reauth_title": "Sign in to continue",
-        "reauth_description": "Sign in with your passkey so you can finish adding cash to your balance.",
-        "reauth_continue": "Continue",
-        "reauth_recover_lost_passkey": "Recover Lost Passkey",
-        "reauth_error_title": "Something went wrong",
-        "reauth_error_description": "We couldn’t load your cards. Please try again.",
-        "reauth_try_again": "Try Again",
-        "reauth_order_title": "Your session expired",
-        "reauth_order_description": "Sign in with your passkey to check on the deposit you were adding.",
-        "reauth_order_error_description": "We couldn’t check on your deposit. Please try again.",
-        "placed_title": "Your deposit went through",
-        "placed_description": "We’re finishing up.\nThis may take up to a few minutes.",
-        "paused_title": "We can’t confirm your deposit yet",
-        "paused_description": "Deposits are paused until we can confirm your last one. Check again in a moment or contact support.",
-        "check_again": "Check Again",
-        "not_placed_title": "Deposit Didn’t Go Through",
-        "not_placed_description": "Nothing was charged. Try again"
+        "pending_description": "Adding cash is in progress.\nThis may take up to a few minutes.",
+        "pending_title": "Adding Cash...",
+        "estimate_error": "Couldn’t get estimate",
+        "minimum": "Minimum %{amount}",
+        "receive": "Receive",
+        "receive_about": "Receive about %{amount}",
+        "retry": "Retry",
+        "updating": "Updating"
       },
       "payment_methods": {
         "title": "Add From",
@@ -1854,8 +1867,6 @@
         "name_placeholder": "Add a display name",
         "notice": "Notice",
         "notice_placeholder": "Add a notice",
-        "pronouns": "Pronouns",
-        "pronouns_placeholder": "Add pronouns",
         "reddit": "Reddit",
         "remove": "Remove",
         "review": "Review",
@@ -3063,27 +3074,44 @@
             "likely_to_fail": "Likely to Fail",
             "simulation_unavailable": "Simulation Unavailable",
             "simulation_result": "Simulated Result",
-            "simulating": "Simulating",
-            "proceed_carefully": "Proceed Carefully",
-            "suspicious_transaction": "Suspicious Transaction"
+            "simulating": "Simulating"
           },
           "messages": {
             "no_changes": "No Changes Detected",
             "need_more_native": "You’ll need more %{symbol} on %{network} to pay for this transaction. Get some %{symbol} below to continue with this request.",
-            "unavailable_personal_sign": "Simulation for personal signs is not yet supported",
             "unavailable_zora_network": "Simulation on Zora is not yet supported",
             "failed_to_simulate": "The simulation failed, which suggests your transaction is likely to fail. This may be an issue with the app you’re using.",
-            "tx_api_error": "We are unable to determine whether or not your transaction will succeed or fail. Proceed with caution.",
-            "warning": "No known malicious behavior was detected, but this transaction has characteristics that may pose a risk to your wallet.",
-            "malicious": "Signing this transaction could result in losing access to everything in your wallet."
+            "tx_api_error": "We are unable to determine whether or not your transaction will succeed or fail. Proceed with caution."
           },
           "event_row": {
+            "approval_details": "Approval details",
+            "all_nfts": "All NFTs in this collection",
+            "all_collection_nfts": "All %{collection} NFTs",
+            "base_units": "%{amount} base units",
+            "collection_contract": "Collection: %{address}",
+            "token_contract": "Token: %{address}",
+            "spender": "Spender: %{address}",
+            "spender_via_permit": "Spender (via Permit2): %{address}",
+            "expires": "Expires: %{date}",
+            "duration": {
+              "under_minute": "<1MIN",
+              "minute": "%{count}MIN",
+              "hour": "%{count}H",
+              "day": "%{count}D",
+              "week": "%{count}W",
+              "month": "%{count}MO",
+              "year": "%{count}Y"
+            },
+            "distant_expiry": "Unix time %{timestamp}",
+            "reduce_approval_to": "Lower limit to",
+            "approval_unavailable": "Approval unavailable: %{asset}",
+            "balance_unavailable": "Balance change unavailable: %{asset}",
             "unlimited": "Unlimited",
             "types": {
               "send": "Send",
               "receive": "Receive",
               "approve": "Approve",
-              "revoke": "Revoke"
+              "revoke": "Revoke Approval"
             }
           }
         },
@@ -3366,6 +3394,11 @@
       }
     },
     "predictions": {
+      "portfolio_button": {
+        "label": "Predictions portfolio, %{value}",
+        "label_positions_singular": "Predictions portfolio, %{value}, 1 open position",
+        "label_positions_plural": "Predictions portfolio, %{value}, %{count} open positions"
+      },
       "feature_card": {
         "title": "Predictions",
         "subtitle": "Bet on real-world events"
@@ -3410,9 +3443,6 @@
         "insufficient_liquidity_title": "Not Enough Liquidity",
         "insufficient_liquidity_description": "Try a smaller amount for this order.",
         "errors": {
-          "not_enough_liquidity": "Not enough liquidity to place full order.",
-          "please_lower_amount": "Please lower the amount and try again.",
-          "no_liquidity_at_price": "No liquidity at this price.",
           "trading_approval_failed_title": "Unable to Approve Trading",
           "trading_approval_failed_message": "Please try again.",
           "collateral_conversion_failed_title": "Unable to Convert Collateral",
@@ -3467,6 +3497,7 @@
         "odds": "Odds",
         "bet": "Bet",
         "won": "Won",
+        "payout": "Payout",
         "to_win": "To Win",
         "claim": "Claim",
         "clear": "Clear",
@@ -3506,6 +3537,16 @@
         "title": "Error",
         "failed_to_load": "Unable to load predictions",
         "failed_to_place_bet": "Failed to place bet. Please try again.",
+        "order": {
+          "unfilled": {
+            "title": "Order not filled",
+            "message": "The quoted price was no longer available when your order was processed. You can try again at the current price."
+          },
+          "unconfirmed": {
+            "title": "Unable to confirm order",
+            "message": "Check your position before trying again."
+          }
+        },
         "failed_to_cash_out": "Failed to cash out position. Please try again.",
         "failed_to_claim": "Failed to claim position. Please try again."
       },
@@ -3654,9 +3695,9 @@
     "spot_pnl_sheet": {
       "unrealized_position": "Unrealized Position",
       "invested": "Invested",
-      "avg_entry": "Avg. Entry",
+      "avg_entry": "Avg Entry",
       "current": "Current",
-      "avg_exit": "Avg. Exit",
+      "avg_exit": "Avg Exit",
       "avg_entry_mc": "Avg Entry MC",
       "current_mc": "Current MC",
       "avg_exit_mc": "Avg Exit MC",

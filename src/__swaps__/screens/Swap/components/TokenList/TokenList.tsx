@@ -8,23 +8,11 @@ import { NAVBAR_HEIGHT_WITH_PADDING } from '@/components/navbar/constants';
 import { Box, Separator, Stack } from '@/design-system';
 import { DEVICE_WIDTH } from '@/utils/deviceUtils';
 
-export const TokenList = ({
-  onCancelOrClosePressWorklet,
-  onSearchFocusWorklet,
-  output,
-}: {
-  onCancelOrClosePressWorklet: () => void;
-  onSearchFocusWorklet: () => void;
-  output: boolean;
-}) => {
+export const TokenList = ({ output }: { output: boolean }) => {
   return (
     <Stack>
       <Stack space="20px">
-        <SearchInput
-          onCancelOrClosePressWorklet={onCancelOrClosePressWorklet}
-          onSearchFocusWorklet={onSearchFocusWorklet}
-          output={output}
-        />
+        <SearchInput output={output} />
         <Separator color="separatorTertiary" thickness={1} />
       </Stack>
       <Box style={{ height: EXPANDED_INPUT_HEIGHT - NAVBAR_HEIGHT_WITH_PADDING, width: DEVICE_WIDTH - 24 }}>

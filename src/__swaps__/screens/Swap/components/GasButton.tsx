@@ -21,8 +21,9 @@ import * as i18n from '@/languages';
 import { useIsSponsoredSwap } from '@/state/swaps/sponsoredSwapStore';
 import { swapsStore } from '@/state/swaps/swapsStore';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
+import { type ResponseByTheme } from '@/theme/types';
 
-import { useSwapContext } from '../providers/swap-provider';
+import { useEvmSwapContext } from '../providers/evm-swap-provider';
 import { EstimatedSwapGasFee, EstimatedSwapGasFeeSlot } from './EstimatedSwapGasFee';
 import { UnmountOnAnimatedReaction } from './UnmountOnAnimatedReaction';
 
@@ -30,7 +31,7 @@ const { SWAP_GAS_ICONS } = gasUtils;
 const GAS_BUTTON_HIT_SLOP = 16;
 
 function UnmountWhenGasButtonIsNotInScreen({ placeholder, children }: PropsWithChildren<{ placeholder: ReactNode }>) {
-  const { configProgress } = useSwapContext();
+  const { configProgress } = useEvmSwapContext();
   return (
     <UnmountOnAnimatedReaction
       isMountedWorklet={() => {
@@ -45,19 +46,27 @@ function UnmountWhenGasButtonIsNotInScreen({ placeholder, children }: PropsWithC
   );
 }
 
-function EstimatedGasFee({ sponsored }: { sponsored: boolean }) {
+export function GasFeeRow({ sponsored = false, children }: PropsWithChildren<{ sponsored?: boolean }>) {
   return (
     <Inline alignVertical="center" space="4px">
       <TextIcon color={sponsored ? 'labelQuinary' : 'labelQuaternary'} height={10} size="icon 11px" weight="heavy" width={18}>
         􀵟
       </TextIcon>
+      {children}
+    </Inline>
+  );
+}
+
+function EstimatedGasFee({ sponsored }: { sponsored: boolean }) {
+  return (
+    <GasFeeRow sponsored={sponsored}>
       <UnmountWhenGasButtonIsNotInScreen placeholder={<EstimatedSwapGasFeeSlot text="--" />}>
         <EstimatedSwapGasFee
           color={sponsored ? 'labelQuinary' : 'labelTertiary'}
           style={sponsored ? styles.sponsoredGasFeeText : undefined}
         />
       </UnmountWhenGasButtonIsNotInScreen>
-    </Inline>
+    </GasFeeRow>
   );
 }
 
@@ -68,6 +77,20 @@ function SelectedGas({ isPill, sponsored }: { isPill?: boolean; sponsored?: bool
 
   const buyTokenColor = swapsStore(s => s.outputAsset?.highContrastColor);
 
+  return <SelectedGasView isPill={isPill} sponsored={sponsored} selectedGasSpeed={selectedGasSpeed} buyTokenColor={buyTokenColor} />;
+}
+
+export function SelectedGasView({
+  isPill,
+  sponsored,
+  selectedGasSpeed = GasSpeed.NORMAL,
+  buyTokenColor,
+}: {
+  isPill?: boolean;
+  sponsored?: boolean;
+  selectedGasSpeed?: GasSpeed;
+  buyTokenColor?: ResponseByTheme<string>;
+}) {
   return (
     <Inline alignVertical="center" space={{ custom: 5 }}>
       <Inline alignVertical="center" space="4px">
@@ -130,7 +153,7 @@ const GasMenu = ({
   disabled?: boolean;
   anchorAndroidMenuToRight?: boolean;
 }) => {
-  const { SwapNavigation } = useSwapContext();
+  const { SwapNavigation } = useEvmSwapContext();
 
   const preferredNetwork = swapsStore(s => s.preferredNetwork);
   const chainId = swapsStore(s => s.inputAsset?.chainId || preferredNetwork || ChainId.mainnet);
@@ -203,7 +226,7 @@ const GasMenu = ({
 
 export function ReviewGasButton() {
   const { isDarkMode } = useColorMode();
-  const { SwapNavigation, internalSelectedOutputAsset } = useSwapContext();
+  const { SwapNavigation, internalSelectedOutputAsset } = useEvmSwapContext();
 
   const borderColor = useForegroundColor('separatorSecondary');
 

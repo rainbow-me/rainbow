@@ -4,28 +4,23 @@ import { Box, Text, useColorMode, useForegroundColor } from '@/design-system';
 import { type TextSize } from '@/design-system/typography/typeHierarchy';
 import { opacity } from '@/design-system/utils/opacity';
 import { InnerShadow } from '@/features/polymarket/components/InnerShadow';
-import { type PolymarketPosition } from '@/features/polymarket/types';
 
 export const CheckOrXBadge = memo(function CheckOrXBadge({
   borderWidth,
   fontSize = 'icon 8px',
   size = 16,
-  position,
+  isWin,
 }: {
   borderWidth?: number;
   fontSize?: TextSize;
   size: number;
-  position: PolymarketPosition;
+  isWin: boolean;
 }) {
   const { isDarkMode } = useColorMode();
   const green = useForegroundColor('green');
   const red = useForegroundColor('red');
   const defaultBorderWidth = isDarkMode ? 1 : 2 / 3;
   const resolvedBorderWidth = borderWidth || defaultBorderWidth;
-
-  const isWin = useMemo(() => {
-    return position.redeemable && position.size === position.currentValue;
-  }, [position.redeemable, position.size, position.currentValue]);
 
   const backgroundColor = useMemo(() => {
     const wonGreen = isDarkMode ? '#1F9E39' : green;

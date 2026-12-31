@@ -1,12 +1,13 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, type Insets } from 'react-native';
 
+import isEqual from 'react-fast-compare';
 import Animated, { runOnUI, useAnimatedRef, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 
 import { COIN_ROW_WITH_PADDING_HEIGHT, CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { ListEmpty } from '@/__swaps__/screens/Swap/components/TokenList/ListEmpty';
 import { useSearchCurrencyLists } from '@/__swaps__/screens/Swap/hooks/useSearchCurrencyLists';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
+import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
 import { type AssetToBuySectionId, type SearchAsset, type TokenToBuyListItem } from '@/__swaps__/types/search';
 import { SwapAssetType } from '@/__swaps__/types/swap';
 import { parseSearchAsset } from '@/__swaps__/utils/assets';
@@ -20,9 +21,11 @@ import { palettes } from '@/design-system/color/palettes';
 import { getUniqueId } from '@/entities/assetId';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
 import { equalWorklet } from '@/framework/core/safeMath';
 import * as i18n from '@/languages';
-import { userAssetsStore } from '@/state/assets/userAssets';
+import { getSavedFavoriteId } from '@/resources/favorites';
+import { userAssetsActions } from '@/state/assets/userAssets';
 import { DEVICE_WIDTH } from '@/utils/deviceUtils';
 
 import { EXPANDED_INPUT_HEIGHT } from '../../constants';
@@ -125,19 +128,19 @@ const getFormattedTestId = (name: string, chainId: ChainId) => {
   return `token-to-buy-${name}-${chainId}`.toLowerCase().replace(/\s+/g, '-');
 };
 
-const MemoizedCoinRow = memo(CoinRow, (prevProps, nextProps) => {
-  return prevProps.uniqueId === nextProps.uniqueId && prevProps.isFavorite === nextProps.isFavorite;
-});
+// Rebuilding the list recreates every row's asset, so compare contents instead of references.
+const MemoizedCoinRow = memo(CoinRow, isEqual) as typeof CoinRow;
 
 export const TokenToBuyList = () => {
-  const { internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, outputProgress, setAsset } = useSwapContext();
-  const { results: sections, isLoading } = useSearchCurrencyLists();
+  const { internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, outputProgress, setAsset } =
+    useEvmSwapContext();
+  const { results: sections, isLoading, favorites } = useSearchCurrencyLists();
 
   const [supportedChainsBooleanMap] = useState(() =>
     useBackendNetworksStore
       .getState()
       .getSupportedChainIds()
-      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<ChainId, boolean>)
+      .reduce((acc, chainId) => ({ ...acc, [chainId]: true }), {} as Record<SupportedChainId, boolean>)
   );
 
   const handleSelectToken = useCallback(
@@ -153,7 +156,7 @@ export const TokenToBuyList = () => {
         }
       })();
 
-      const userAsset = userAssetsStore.getState().getUserAsset(token.uniqueId);
+      const userAsset = userAssetsActions.getUserAsset(token.uniqueId);
       const parsedAsset = parseSearchAsset({
         assetWithPrice: undefined,
         searchAsset: token,
@@ -197,25 +200,17 @@ export const TokenToBuyList = () => {
       }
       return (
         <MemoizedCoinRow
-          address={item.address}
-          chainId={item.chainId}
-          colors={item.colors}
+          asset={item}
           hideFavoriteButton={item.sectionId === 'other_networks'}
-          icon_url={item.icon_url}
-          isFavorite={item.favorite ?? false}
+          isFavorite={getSavedFavoriteId(item, favorites) !== undefined}
           isSupportedChain={supportedChainsBooleanMap[item.chainId] ?? false}
-          isVerified={item.isNativeAsset || item.isVerified}
-          mainnetAddress={item.mainnetAddress}
-          name={item.name}
-          onPress={() => handleSelectToken(item)}
+          onPress={handleSelectToken}
           output
-          symbol={item.symbol}
           testID={getFormattedTestId(item.name, item.chainId)}
-          uniqueId={item.uniqueId}
         />
       );
     },
-    [handleSelectToken, supportedChainsBooleanMap]
+    [favorites, handleSelectToken, supportedChainsBooleanMap]
   );
 
   const listFooter = useMemo(() => {
@@ -290,7 +285,7 @@ const TokenToBuySectionHeader = memo(function TokenToBuySectionHeader({ sectionI
 
 const BridgeHeaderIcon = memo(function BridgeHeaderIcon() {
   const { isDarkMode } = useColorMode();
-  const { selectedOutputChainId } = useSwapContext();
+  const { selectedOutputChainId } = useEvmSwapContext();
 
   const iconColor = useAnimatedStyle(() => {
     return {

@@ -5,10 +5,12 @@ import { debounce } from 'lodash';
 import { UserRejectedRequestError } from 'viem';
 
 import { handleDappBrowserConnectionPrompt, handleDappBrowserRequest } from '@/features/dapp-request/utils/requestNavigationHandlers';
-import { getDappMetadata } from '@/features/dapp/resources/dapp';
+import { getCachedDappMetadata, getDappMetadata } from '@/features/dapp/resources/dapp';
 import { getDappHost } from '@/features/dapp/utils/dappUrls';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
+import { getEvmSupportedChainIds } from '@/features/network/utils/evmNetwork';
 import { time } from '@/framework/core/utils/time';
 import { isValidUrl } from '@/framework/core/utils/url';
 import { getProvider } from '@/handlers/web3';
@@ -136,26 +138,25 @@ const messengerProviderRequestFn = async (messenger: Messenger, request: Provide
     });
     return response;
   } else {
-    const dappData = await getDappMetadata({ url: getDappHost(request.meta?.sender.url) });
+    const origin = request.meta?.sender.url || '';
+    const cached = getCachedDappMetadata(getDappHost(origin));
 
     const response = await handleDappBrowserRequest({
-      dappName: dappData?.appName || request.meta?.sender.title || request.meta?.sender.url || '',
-      imageUrl: dappData?.appLogo || '',
+      dappName: cached?.appName || request.meta?.sender.title || origin,
+      imageUrl: cached?.appLogo,
       address: appSession?.address || '',
-      dappUrl: request.meta?.sender.url || '',
+      dappUrl: origin,
       payload: request,
       chainId: appSession?.chainId ? appSession?.chainId : ChainId.mainnet,
     });
+
     return response as object;
   }
 };
 
 const isSupportedChainId = (chainId: number | string) => {
   const numericChainId = BigNumber.from(chainId).toNumber();
-  return !!useBackendNetworksStore
-    .getState()
-    .getSupportedChainIds()
-    .find(chainId => chainId === numericChainId);
+  return !!getEvmSupportedChainIds().find(chainId => chainId === numericChainId);
 };
 const getActiveSession = ({ host }: { host: string }): ActiveSession => {
   const hostSessions = useAppSessionsStore.getState().getActiveSession({ host });
@@ -281,7 +282,7 @@ export const handleProviderRequestApp = ({ messenger, data, meta }: { messenger:
     callbackOptions?: CallbackOptions;
   }): { chainAlreadyAdded: boolean } => {
     const { chainId } = proposedChain;
-    if (useBackendNetworksStore.getState().getDefaultChains()[Number(chainId)]) {
+    if (isEvmChainId(Number(chainId)) && useBackendNetworksStore.getState().getDefaultChains()[Number(chainId)]) {
       // TODO - Open add / switch ethereum chain
       return { chainAlreadyAdded: true };
     } else {
@@ -335,7 +336,7 @@ export const handleProviderRequestApp = ({ messenger, data, meta }: { messenger:
     callbackOptions?: CallbackOptions;
   }) => {
     const { chainId } = proposedChain;
-    const supportedChainId = useBackendNetworksStore.getState().getSupportedChainIds().includes(Number(chainId));
+    const supportedChainId = getEvmSupportedChainIds().includes(Number(chainId));
     if (supportedChainId) {
       const host = getDappHost(callbackOptions?.sender.url) || '';
       const activeSession = getActiveSession({ host });

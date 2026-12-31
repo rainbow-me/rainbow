@@ -313,6 +313,7 @@ export async function walletExecuteRap<T extends RapTypes>(
     hash = firstHash ?? null;
 
     if (typeof baseNonce === 'number') {
+      let lastSuccessfulNonce = baseNonce;
       for (let index = 1; index < actions.length; index++) {
         hash && shouldDelayForNodeAck && (await delay(getNodeAckDelay(parameters.chainId)));
 
@@ -327,11 +328,11 @@ export async function walletExecuteRap<T extends RapTypes>(
           gasParams: parameters?.gasParams,
           gasFeeParamsBySpeed: parameters?.gasFeeParamsBySpeed,
         };
-        const { hash: nextHash, errorMessage: error } = await executeAction(actionParams);
-        // if previous action didn't fail, but the current one did, set the error message
-        if (!errorMessage && error) {
-          errorMessage = error;
+        const { baseNonce: nextNonce, hash: nextHash, errorMessage: error } = await executeAction(actionParams);
+        if (error !== null) {
+          return { errorMessage: error || 'Unknown error', hash, nonce: lastSuccessfulNonce };
         }
+        lastSuccessfulNonce = nextNonce ?? baseNonce + index;
         hash = nextHash ?? hash;
       }
       nonce = baseNonce + actions.length - 1;

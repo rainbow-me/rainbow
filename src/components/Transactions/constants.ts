@@ -115,18 +115,4 @@ export const infoForEventType: { [key: string]: EventInfo } = {
     label: '',
     textColor: 'blue',
   },
-  MALICIOUS: {
-    amountPrefix: '',
-    icon: '􀇿',
-    iconColor: 'red',
-    label: '',
-    textColor: 'red',
-  },
-  WARNING: {
-    amountPrefix: '',
-    icon: '􀇿',
-    iconColor: 'orange',
-    label: '',
-    textColor: 'orange',
-  },
 };

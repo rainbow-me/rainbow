@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { isAddress } from 'viem';
 
-import { fetchENSAddress } from '@/features/ens/resources/addressQuery';
+import { useEnsAddressStore } from '@/features/ens/data/useEnsAddressStore';
+import { ChainId } from '@/features/network/types/backendNetworks';
 import { createQueryKey, queryClient, type QueryConfig, type QueryFunctionArgs, type QueryFunctionResult } from '@/react-query';
 import { getFirstTransactionTimestamp } from '@/utils/ethereumUtils';
 
@@ -27,16 +29,10 @@ export async function firstTransactionTimestampQueryFunction({
 }: QueryFunctionArgs<typeof firstTransactionTimestampQueryKey>) {
   if (!addressOrName) return null;
 
-  let address = addressOrName;
-  if (addressOrName.includes('.eth')) {
-    address = (await fetchENSAddress({ name: addressOrName })) ?? '';
-  }
-
-  let timestamp;
-  if (address) {
-    timestamp = await getFirstTransactionTimestamp(address);
-  }
-  return timestamp ?? null;
+  const address = isAddress(addressOrName)
+    ? addressOrName
+    : await useEnsAddressStore.getState().load({ addressOrName, chainId: ChainId.mainnet });
+  return address ? ((await getFirstTransactionTimestamp(address)) ?? null) : null;
 }
 
 export type FirstTransactionTimestampResult = QueryFunctionResult<typeof firstTransactionTimestampQueryFunction>;

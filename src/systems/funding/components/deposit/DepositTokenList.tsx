@@ -21,6 +21,7 @@ import * as i18n from '@/languages';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
+import { useUserAssetSearchResults } from '@/state/assets/userAssetsSearch';
 import { useAccountAddress } from '@/state/wallets/walletsStore';
 import { DEVICE_WIDTH } from '@/utils/deviceUtils';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
@@ -133,13 +134,13 @@ export function DepositTokenList({ inputProgress, onSelectToken }: DepositTokenL
   );
 }
 
-const MemoizedCoinRow = memo(CoinRow);
+const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
 
 function DepositTokenListCore({ inputProgress, onSelectToken }: DepositTokenListProps) {
   const accountAddress = useAccountAddress();
   const { depositActions, useDepositStore } = useDepositContext();
   const selectedChainId = useDepositStore(state => state.listChainId);
-  const userAssetIds = useUserAssetsStore(state => state.getFilteredUserAssetIds());
+  const userAssetIds = useUserAssetSearchResults();
   const userAssets = useUserAssetsStore(state => state.userAssets);
 
   const searchResults = useMemo(() => {
@@ -158,7 +159,15 @@ function DepositTokenListCore({ inputProgress, onSelectToken }: DepositTokenList
 
   const renderItem = useCallback(
     ({ item }: { item: ParsedSearchAsset }) => {
-      return <MemoizedCoinRow height={COIN_ROW_HEIGHT} onPress={handleSelectToken} output={false} uniqueIdOrAsset={item} />;
+      return (
+        <MemoizedCoinRow
+          asset={item}
+          height={COIN_ROW_HEIGHT}
+          onPress={handleSelectToken}
+          subtitle={item.balance.display}
+          balance={item.native.balance.display}
+        />
+      );
     },
     [handleSelectToken]
   );

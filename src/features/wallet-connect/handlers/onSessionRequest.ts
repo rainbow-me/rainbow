@@ -1,29 +1,32 @@
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 import { formatJsonRpcError } from '@json-rpc-tools/utils';
 import type { SignClientTypes } from '@walletconnect/types';
 
 import { analytics } from '@/analytics';
+import { isSigningMethod } from '@/features/dapp-request/utils/requestMethods';
 import { handleWalletConnectRequest } from '@/features/dapp-request/utils/requestNavigationHandlers';
-import { getRequestDisplayDetails } from '@/features/dapp-request/utils/requests';
-import { fetchDappMetadata } from '@/features/dapp/resources/dapp';
+import { isValidSigningRequest } from '@/features/dapp-request/utils/requestPayload';
+import { getCachedDappMetadata } from '@/features/dapp/resources/dapp';
 import { maybeSignUri } from '@/handlers/imgix';
 import WalletTypes from '@/helpers/walletTypes';
 import * as i18n from '@/languages';
 import { logger, RainbowError } from '@/logger';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
-import store from '@/redux/store';
-import { getWallets, getWalletWithAccount } from '@/state/wallets/walletsStore';
+import { getWalletWithAccount } from '@/state/wallets/walletsStore';
 
 import { showErrorSheet } from '../components/showErrorSheet';
 import { getWalletKitClient } from '../services/client';
 import { maybeGoBackAndClearHasPendingRedirect, setHasPendingDeeplinkPendingRedirect } from '../services/pair';
 import { addNewWalletConnectRequest } from '../stores/walletConnectRequestsStore';
 import { RPCMethod, type WalletconnectRequestData, type WalletconnectResultType } from '../types';
-import { isSupportedMethod, isSupportedSigningMethod, parseRPCParams } from '../utils/rpcParams';
+import { getSessionRequestAccount, isSupportedMethod, isSupportedSigningMethod } from '../utils/rpcParams';
 
 const T = i18n.l.walletconnect;
+
+// JSON-RPC 2.0 "Invalid params"
+const INVALID_PARAMS = -32602;
 
 // For WC v2
 export async function onSessionRequest(event: SignClientTypes.EventArguments['session_request']) {
@@ -53,58 +56,64 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
     });
     return;
   }
-  if (isSupportedMethod(method)) {
-    const isSigningMethod = isSupportedSigningMethod(method);
-    const { address, message } = parseRPCParams({
-      method,
-      params,
+
+  const rejectInvalidRequest = async (reason: string) => {
+    // Dapp input, not an app failure: kept out of error reporting.
+    logger.warn(`[walletConnect]: session_request exited, ${reason}`, { method });
+    analytics.track(analytics.event.wcRequestFailed, { type: 'session_request', reason: `session_request exited, ${reason}` });
+
+    try {
+      await client.respondSessionRequest({
+        topic,
+        response: { id, jsonrpc: '2.0', error: { code: INVALID_PARAMS, message: 'Invalid params' } },
+      });
+    } catch (e) {
+      logger.warn(`[walletConnect]: error rejecting session_request`, { method });
+    }
+
+    showErrorSheet({
+      title: i18n.t(T.errors.generic_title),
+      body: i18n.t(T.errors.request_invalid),
+      sheetHeight: 270,
+      onClose: maybeGoBackAndClearHasPendingRedirect,
     });
-    if (!address) {
-      logger.error(new RainbowError('[walletConnect]: No Address in the RPC Params'));
+  };
+
+  if (isSupportedMethod(method) && isSigningMethod(method)) {
+    const session = Object.values(client.getActiveSessions() || {}).find(s => {
+      return s.topic === topic;
+    });
+
+    // mostly a TS guard, pry won't happen
+    if (!session) {
+      logger.error(new RainbowError(`[walletConnect]: session_request topic was not found`));
+
+      analytics.track(analytics.event.wcRequestFailed, { type: 'session_request', reason: 'session_request topic was not found' });
+
+      await client.respondSessionRequest({
+        topic,
+        response: formatJsonRpcError(id, `Session not found`),
+      });
+
       return;
     }
 
-    const allWallets = getWallets();
+    // Checked before any wallet lookup, so the answer never depends on accounts outside this session.
+    const address = getSessionRequestAccount(method, params, event.params.chainId, session.namespaces.eip155?.accounts ?? []);
+    if (!address) {
+      await rejectInvalidRequest('no account of this session in the RPC params');
+      return;
+    }
 
-    logger.debug(
-      `[walletConnect]: session_request method is supported`,
-      { method, params, address, message },
-      logger.DebugContext.walletconnect
-    );
+    if (!isValidSigningRequest(method, params, address)) {
+      await rejectInvalidRequest('params do not match the signing account');
+      return;
+    }
 
-    if (isSigningMethod) {
+    logger.debug(`[walletConnect]: session_request method is supported`, { method, params, address }, logger.DebugContext.walletconnect);
+
+    if (isSupportedSigningMethod(method)) {
       logger.debug(`[walletConnect]: validating session_request signing method`);
-
-      if (!address || !message) {
-        logger.error(new RainbowError(`[walletConnect]: session_request exited, signing request had no address and/or messsage`), {
-          address,
-          message,
-        });
-
-        analytics.track(analytics.event.wcRequestFailed, {
-          type: 'session_request',
-          reason: 'session_request exited, signing request had no address and/or messsage',
-        });
-
-        await client.respondSessionRequest({
-          topic,
-          response: formatJsonRpcError(id, `Invalid RPC params`),
-        });
-
-        showErrorSheet({
-          title: i18n.t(T.errors.generic_title),
-          body: i18n.t(T.errors.request_invalid),
-          sheetHeight: 270,
-          onClose: maybeGoBackAndClearHasPendingRedirect,
-        });
-        return;
-      }
-
-      // for TS only, should never happen
-      if (!allWallets) {
-        logger.error(new RainbowError(`[walletConnect]: allWallets is null, this should never happen`));
-        return;
-      }
 
       const selectedWallet = getWalletWithAccount(address);
 
@@ -136,35 +145,15 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
       }
     }
 
-    const session = Object.values(client.getActiveSessions() || {}).find(s => {
-      return s.topic === topic;
-    });
-
-    // mostly a TS guard, pry won't happen
-    if (!session) {
-      logger.error(new RainbowError(`[walletConnect]: session_request topic was not found`));
-
-      analytics.track(analytics.event.wcRequestFailed, { type: 'session_request', reason: 'session_request topic was not found' });
-
-      await client.respondSessionRequest({
-        topic,
-        response: formatJsonRpcError(id, `Session not found`),
-      });
-
-      return;
-    }
-
-    const { nativeCurrency } = store.getState().settings;
     const chainId = Number(event.params.chainId.split(':')[1]);
 
     logger.debug(`[walletConnect]: getting session for topic`, { session });
 
     logger.debug(`[walletConnect]: handling request`, {}, logger.DebugContext.walletconnect);
 
-    const displayDetails = await getRequestDisplayDetails(event.params.request, nativeCurrency, chainId);
     const peerMeta = session.peer.metadata;
 
-    const metadata = await fetchDappMetadata({ url: peerMeta.url, status: true });
+    const metadata = getCachedDappMetadata(peerMeta.url);
     const dappName = metadata?.appName || peerMeta.name || i18n.t(i18n.l.walletconnect.unknown_url);
     const dappImage = metadata?.appLogo || peerMeta?.icons?.[0];
 
@@ -175,7 +164,6 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
       dappName,
       dappScheme: 'unused in WC v2', // only used for deeplinks from WC v1
       dappUrl: peerMeta.url || 'Unknown URL',
-      displayDetails,
       imageUrl: maybeSignUri(dappImage, { w: 200 }),
       address,
       chainId,
@@ -228,11 +216,11 @@ export async function onSessionRequest(event: SignClientTypes.EventArguments['se
       });
     }
 
-    showErrorSheet({
-      title: i18n.t(T.errors.generic_title),
-      body: i18n.t(T.errors.request_unsupported_methods),
-      sheetHeight: 250,
-      onClose: maybeGoBackAndClearHasPendingRedirect,
-    });
+    Alert.alert(
+      i18n.t(T.errors.generic_title),
+      i18n.t(T.errors.request_unsupported_methods),
+      [{ text: i18n.t(T.errors.go_back), onPress: () => maybeGoBackAndClearHasPendingRedirect() }],
+      { cancelable: true, onDismiss: maybeGoBackAndClearHasPendingRedirect }
+    );
   }
 }

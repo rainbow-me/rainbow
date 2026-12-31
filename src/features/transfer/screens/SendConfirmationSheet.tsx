@@ -5,6 +5,7 @@ import { AddressZero } from '@ethersproject/constants';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { toChecksumAddress } from 'ethereumjs-util';
 import { isEmpty } from 'lodash';
+import { isAddress } from 'viem';
 
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
 import { ShimmerAnimation } from '@/components/animations/ShimmerAnimation';
@@ -25,12 +26,13 @@ import TouchableBackdrop from '@/components/TouchableBackdrop';
 import { Box, Heading, Inset, Stack, Text, useBackgroundColor, useColorMode } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { AssetType } from '@/entities/assetTypes';
-import { isENSAddressFormat, isValidDomainFormat } from '@/features/address/core/domainFormat';
+import { getNameService } from '@/features/address/core/address';
+import { abbreviateAddress } from '@/features/address/core/formatAddress';
 import { PROFILES } from '@/features/config/constants/experimental';
 import { useExperimentalFlag } from '@/features/config/hooks/experimentalHooks';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 import { ENSCircleIcon } from '@/features/ens/components/ENSCircleIcon';
-import useENSAvatar from '@/features/ens/hooks/useENSAvatar';
+import { useEnsImageStore } from '@/features/ens/data/stores/imageStore';
 import { type ENSProfile } from '@/features/ens/types/profile';
 import {
   estimateENSReclaimGasLimit,
@@ -62,7 +64,6 @@ import { startTimeToSignTracking } from '@/state/performance/performance';
 import { useAccountAddress, useWalletsStore } from '@/state/wallets/walletsStore';
 import { position } from '@/styles';
 import { useTheme } from '@/theme/ThemeContext';
-import { address } from '@/utils/abbreviations';
 import { addressHashedColorIndex, addressHashedEmoji } from '@/utils/profileUtils';
 import promiseUtils from '@/utils/promise';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
@@ -209,6 +210,9 @@ export const SendConfirmationSheet = () => {
 
   const { userAccounts, watchedAccounts } = useUserAccounts();
   const walletNames = useWalletsStore(state => state.walletNames);
+  const shouldLoadAvatar = getNameService(to) === 'ens';
+  const avatar = useEnsImageStore(s => s.get(shouldLoadAvatar ? { name: to, field: 'avatar' } : undefined));
+
   const isSendingToUserAccount = useMemo(() => {
     const found = userAccounts?.find(account => {
       return account.address.toLowerCase() === toAddress?.toLowerCase();
@@ -345,7 +349,7 @@ export const SendConfirmationSheet = () => {
     [amountDetails.nativeAmount, nativeCurrency]
   );
 
-  let color = useColorForAsset(asset);
+  let color = useColorForAsset(assetIsParsedAddressAsset(asset) ? asset : undefined);
 
   if (isUniqueAsset) {
     color = theme.colors.appleBlue;
@@ -406,12 +410,12 @@ export const SendConfirmationSheet = () => {
   let avatarName = removeFirstEmojiFromString(contact?.nickname || existingAccount?.label);
 
   if (!avatarName) {
-    if (isValidDomainFormat(to)) {
+    if (!isAddress(to.trim())) {
       avatarName = to;
     } else if (walletNames?.[to]) {
       avatarName = walletNames[to];
     } else {
-      avatarName = address(to, 4, 6) ?? 'default';
+      avatarName = abbreviateAddress(to, 4, 6) ?? 'default';
     }
   }
 
@@ -419,11 +423,7 @@ export const SendConfirmationSheet = () => {
 
   const avatarColor = existingAccount?.color || contact?.color || addressHashedColorIndex(toAddress);
 
-  const { data: avatar } = useENSAvatar(to, {
-    enabled: isENSAddressFormat(to),
-  });
-
-  const accountImage = profilesEnabled ? avatar?.imageUrl || existingAccount?.image : existingAccount?.image;
+  const accountImage = profilesEnabled ? avatar || existingAccount?.image : existingAccount?.image;
 
   const imageUrl = useMemo(() => {
     if (assetIsUniqueAsset(asset)) {
@@ -510,7 +510,7 @@ export const SendConfirmationSheet = () => {
                       chainId={asset?.chainId}
                       chainSize={20}
                       color={asset?.colors?.primary || asset?.colors?.fallback || undefined}
-                      icon={asset?.icon_url}
+                      icon={asset?.underlyingStock?.iconUrl ?? asset?.icon_url}
                       size={50}
                       symbol={asset?.symbol || ''}
                     />
@@ -548,7 +548,7 @@ export const SendConfirmationSheet = () => {
                     <ContactRowInfoButton
                       item={{
                         address: toAddress,
-                        name: avatarName || address(to, 4, 8),
+                        name: avatarName || abbreviateAddress(to, 4, 8),
                       }}
                       chainId={chainId}
                       scaleTo={0.75}

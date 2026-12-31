@@ -16,20 +16,16 @@ export const ResolvedMarketsList = memo(function ResolvedMarketsList({
 
   return (
     <Box gap={8}>
-      {markets.map(market => {
-        const resolvedOutcomeIndex = market.outcomePrices.findIndex(price => price === '1');
-
-        return (
-          <ResolvedMarketRow
-            key={market.id}
-            accentColor={getColorValueForThemeWorklet(market.color, isDarkMode)}
-            icon={showMarketImages ? market.icon : undefined}
-            title={market.groupItemTitle}
-            volume={market.volume}
-            isWinningOutcome={resolvedOutcomeIndex === 0}
-          />
-        );
-      })}
+      {markets.map(market => (
+        <ResolvedMarketRow
+          key={market.id}
+          accentColor={getColorValueForThemeWorklet(market.color, isDarkMode)}
+          icon={showMarketImages ? market.icon : undefined}
+          title={market.groupItemTitle}
+          volume={market.volume}
+          payout={Number(market.outcomePrices[0])}
+        />
+      ))}
     </Box>
   );
 });

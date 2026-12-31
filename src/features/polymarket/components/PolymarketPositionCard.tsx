@@ -22,7 +22,7 @@ import { formatOutcomePercentage } from '@/features/polymarket/utils/formatOutco
 import { formatPrice } from '@/features/polymarket/utils/formatPrice';
 import { getPositionColors } from '@/features/polymarket/utils/getMarketColor';
 import { getOutcomeDescriptions } from '@/features/polymarket/utils/getOutcomeDescriptions';
-import { getPositionAction, PositionAction } from '@/features/polymarket/utils/getPositionAction';
+import { getPositionAction, getPositionResult, PositionAction } from '@/features/polymarket/utils/getPositionAction';
 import { mulWorklet, subWorklet } from '@/framework/core/safeMath';
 import { formatNumber } from '@/helpers/strings';
 import { greaterThan } from '@/helpers/utilities';
@@ -58,21 +58,18 @@ export const PolymarketPositionCard = memo(function PolymarketPositionCard({
     [accentColor, accentColors.opacity70, isDarkMode]
   );
 
-  const eventTitle = position.market.events[0]?.title ?? '';
+  const event = position.market.events?.[0];
+  const eventTitle = event?.title ?? '';
   const redeemable = position.redeemable;
-  const isWin = redeemable && position.size === position.currentValue;
 
-  const actionButtonType = getPositionAction(position);
-  const actionButtonLabel = useMemo(() => {
-    switch (actionButtonType) {
-      case PositionAction.CLAIM:
-        return i18n.t(i18n.l.predictions.position.claim);
-      case PositionAction.CLEAR:
-        return i18n.t(i18n.l.predictions.position.clear);
-      case PositionAction.CASH_OUT:
-        return i18n.t(i18n.l.predictions.position.cash_out);
-    }
-  }, [actionButtonType]);
+  const action = getPositionAction(position);
+  const result = getPositionResult(position);
+  const isClaim = action === PositionAction.CLAIM;
+  const isWin = result === 'won';
+  const payout = isClaim ? position.currentValue : position.size;
+  const payoutLabel = isWin ? 'won' : isClaim ? 'payout' : 'to_win';
+
+  const actionButtonLabel = useMemo(() => i18n.t(i18n.l.predictions.position[action]), [action]);
 
   const onPressActionButton = useCallback(
     (e?: GestureResponderEvent) => {
@@ -87,14 +84,8 @@ export const PolymarketPositionCard = memo(function PolymarketPositionCard({
     [position]
   );
 
-  const outcomeTokenId = useMemo(() => {
-    const outcomeIndex = position.outcomes.indexOf(position.outcome);
-    const tokenId = position.market.clobTokenIds[outcomeIndex];
-    return tokenId;
-  }, [position.market.clobTokenIds, position.outcomes, position.outcome]);
-
-  const priceTokenId = getPolymarketTokenId(outcomeTokenId, 'buy');
-  const oddsTokenId = getPolymarketTokenId(outcomeTokenId, 'sell');
+  const priceTokenId = redeemable ? undefined : getPolymarketTokenId(position.asset, 'buy');
+  const oddsTokenId = redeemable ? undefined : getPolymarketTokenId(position.asset, 'sell');
 
   const outcomeTitle = useMemo(() => {
     const { subtitle } = getOutcomeDescriptions({
@@ -112,7 +103,6 @@ export const PolymarketPositionCard = memo(function PolymarketPositionCard({
   const livePrice = useLiveTokenValue({
     tokenId: priceTokenId,
     fallback: formatLivePrice(position.curPrice),
-    autoSubscribe: !redeemable,
     format: formatLivePrice,
   });
 
@@ -166,7 +156,7 @@ export const PolymarketPositionCard = memo(function PolymarketPositionCard({
             />
             <Box padding={'12px'}>
               <Box gap={14}>
-                {showEventTitle && (
+                {showEventTitle && event ? (
                   <GradientBorderView
                     borderGradientColors={isDarkMode ? [accentColors.opacity4, accentColors.opacity0] : ['#F0F2F5', opacity('#F0F2F5', 0)]}
                     borderRadius={12}
@@ -186,15 +176,15 @@ export const PolymarketPositionCard = memo(function PolymarketPositionCard({
                         enableFasterImage
                         resizeMode="cover"
                         size={16}
-                        source={{ uri: position.market.events[0].icon }}
+                        source={{ uri: event.icon }}
                         style={{ height: 16, width: 16, borderRadius: 4 }}
                       />
                       <Text size="15pt" weight="bold" color="labelSecondary" numberOfLines={1} style={styles.flex}>
-                        {position.market.events[0].title}
+                        {event.title}
                       </Text>
                     </Box>
                   </GradientBorderView>
-                )}
+                ) : null}
                 <Box paddingHorizontal={'4px'} gap={12}>
                   <Box gap={12}>
                     <Box flexDirection="row" alignItems="center" justifyContent="space-between">
@@ -203,15 +193,16 @@ export const PolymarketPositionCard = memo(function PolymarketPositionCard({
                           {i18n.t(i18n.l.predictions.position.outcome)}
                         </Text>
                       </Box>
-                      {redeemable ? (
+                      {result ? (
                         <Bleed bottom="16px">
-                          <WinOrLossBadge position={position} height={26} borderWidth={isDarkMode ? 2 : 2 / 3} />
+                          <WinOrLossBadge isWin={isWin} height={26} borderWidth={isDarkMode ? 2 : 2 / 3} />
                         </Bleed>
-                      ) : (
+                      ) : null}
+                      {!redeemable ? (
                         <Text size="17pt" weight="bold" color="label">
                           {formatUsd(livePositionValue)}
                         </Text>
-                      )}
+                      ) : null}
                     </Box>
                     <Box flexDirection="row" alignItems="center" justifyContent="space-between" gap={6} style={styles.flex}>
                       <Box flexDirection="row" alignItems="center" gap={6} flexShrink={1}>
@@ -226,11 +217,11 @@ export const PolymarketPositionCard = memo(function PolymarketPositionCard({
                             />
                           </Bleed>
                         )}
-                        {redeemable && (
+                        {result ? (
                           <Bleed vertical="4px">
-                            <CheckOrXBadge position={position} size={16} fontSize="icon 8px" />
+                            <CheckOrXBadge isWin={isWin} size={16} fontSize="icon 8px" />
                           </Bleed>
-                        )}
+                        ) : null}
                         <Text size="17pt" weight="bold" color="label" numberOfLines={1} style={styles.flexShrink}>
                           {outcomeTitle}
                         </Text>
@@ -279,10 +270,10 @@ export const PolymarketPositionCard = memo(function PolymarketPositionCard({
                     </Box>
                     <Box flexDirection="row" alignItems="center" gap={3}>
                       <Text size="15pt" weight="bold" color="labelQuaternary">
-                        {isWin ? i18n.t(i18n.l.predictions.position.won) : i18n.t(i18n.l.predictions.position.to_win)}
+                        {i18n.t(i18n.l.predictions.position[payoutLabel])}
                       </Text>
                       <Text size="15pt" weight="bold" color="labelSecondary">
-                        {formatNumber(position.size, { useOrderSuffix: true, decimals: 2, style: '$' })}
+                        {formatNumber(payout, { useOrderSuffix: true, decimals: 2, style: '$' })}
                       </Text>
                     </Box>
                   </Box>

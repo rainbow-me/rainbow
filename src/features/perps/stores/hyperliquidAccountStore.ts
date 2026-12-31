@@ -23,7 +23,7 @@ type HyperliquidAccountActions = {
 };
 
 type HyperliquidAccountParams = {
-  address: Address;
+  address: Address | null;
 };
 
 type FetchHyperliquidAccountResponse = {
@@ -39,7 +39,7 @@ export const PERPS_EMPTY_ACCOUNT_DATA = Object.freeze({
 });
 
 export const useHyperliquidAccountStore = createQueryStore<
-  FetchHyperliquidAccountResponse,
+  FetchHyperliquidAccountResponse | null,
   HyperliquidAccountParams,
   HyperliquidAccountActions
 >(
@@ -87,9 +87,10 @@ async function refetchHyperliquidStores(): Promise<void> {
 }
 
 async function fetchHyperliquidAccount(
-  _: HyperliquidAccountParams,
+  { address }: HyperliquidAccountParams,
   abortController: AbortController | null
-): Promise<FetchHyperliquidAccountResponse> {
+): Promise<FetchHyperliquidAccountResponse | null> {
+  if (!address) return null;
   const { balance, positions, value } = await getHyperliquidAccountClient().getPerpAccount(abortController?.signal);
   return {
     balance,

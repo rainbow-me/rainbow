@@ -1,4 +1,4 @@
-import { type ExtendedAnimatedAssetWithColors, type ParsedSearchAsset } from '@/__swaps__/types/assets';
+import { type ExtendedAnimatedAssetWithColors, type ParsedSearchAsset, type UniqueId } from '@/__swaps__/types/assets';
 import { type InputKeys, type InputMethods } from '@/__swaps__/types/swap';
 import { getInputValuesForSliderPositionWorklet } from '@/__swaps__/utils/flipAssets';
 import { getDefaultSlippage, parseAssetAndExtend, slippageInBipsToString, trimTrailingZeros } from '@/__swaps__/utils/swaps';
@@ -13,7 +13,7 @@ import { divWorklet, mulWorklet, toFixedWorklet } from '@/framework/core/safeMat
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import store from '@/redux/store';
-import { useUserAssetsStore } from '@/state/assets/userAssets';
+import { userAssetsActions } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useSwapsStore, type SwapsState } from '@/state/swaps/swapsStore';
 import { getIsReadOnlyWallet } from '@/state/wallets/walletsStore';
@@ -40,8 +40,14 @@ export function navigateToSwaps(params: NavigateToSwapsParams = {}): void {
   const chainId = params.inputAsset?.chainId || params.outputAsset?.chainId || store.getState().settings.chainId;
   if (params.gasSpeed && chainId) setSelectedGasSpeed(chainId, params.gasSpeed);
 
-  const inputAsset = getInputAsset(params.inputAsset);
+  const isAlreadyOpen = Navigation.getActiveRouteName() === Routes.SWAP;
+  if (isAlreadyOpen && params.inputAsset === undefined && params.outputAsset === undefined) {
+    Navigation.handleAction(Routes.SWAP, getSwapsNavigationParams());
+    return;
+  }
+
   const outputAsset = getOutputAsset(params.outputAsset);
+  const inputAsset = getInputAsset(params.inputAsset, outputAsset?.uniqueId);
   const inputMethod = getInputMethod({ ...params, inputAsset, outputAsset });
   const focusedInput = params.focusedInput ?? (inputMethod === 'slider' ? 'inputAmount' : inputMethod);
 
@@ -52,14 +58,16 @@ export function navigateToSwaps(params: NavigateToSwapsParams = {}): void {
       ? slippageInBipsToString(+params.slippage)
       : getDefaultSlippage(inputChainId, getRemoteConfig().default_slippage_bips_chainId);
 
-  useSwapsStore.setState(state => ({
-    inputAsset,
-    isSwapsOpen: true,
-    outputAsset,
-    percentageToSell: inputAmounts.percentageToSell,
-    selectedOutputChainId: inputAsset?.chainId ?? state.preferredNetwork ?? state.selectedOutputChainId ?? ChainId.mainnet,
-    slippage,
-  }));
+  if (!isAlreadyOpen) {
+    useSwapsStore.setState(state => ({
+      inputAsset,
+      isSwapsOpen: true,
+      outputAsset,
+      percentageToSell: inputAmounts.percentageToSell,
+      selectedOutputChainId: inputAsset?.chainId ?? state.preferredNetwork ?? state.selectedOutputChainId ?? ChainId.mainnet,
+      slippage,
+    }));
+  }
 
   Navigation.handleAction(Routes.SWAP, {
     ...inputAmounts,
@@ -140,11 +148,12 @@ function isExtendedAssetWithColors(
 }
 
 export function getInputAsset(
-  asset: ExtendedAnimatedAssetWithColors | ParsedSearchAsset | null | undefined
+  asset: ExtendedAnimatedAssetWithColors | ParsedSearchAsset | null | undefined,
+  excludeAssetId?: UniqueId
 ): ExtendedAnimatedAssetWithColors | null {
   if (!asset) {
     const preferredChainId = useSwapsStore.getState().preferredNetwork;
-    const defaultAsset = useUserAssetsStore.getState().getHighestValueAsset({ nativeAsset: 'preferred', preferredChainId });
+    const defaultAsset = userAssetsActions.getHighestValueAsset({ excludeAssetId, nativeAsset: 'preferred', preferredChainId });
     return parseAssetAndExtend({ asset: defaultAsset });
   }
   return isExtendedAssetWithColors(asset) ? asset : parseAssetAndExtend({ asset, insertUserAssetBalance: true });

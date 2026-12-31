@@ -1,7 +1,10 @@
+import { type AddressOrEth } from '@/__swaps__/types/assets';
+import { getUniqueId } from '@/entities/assetId';
 import type { NativeCurrencyKey } from '@/features/currency/types';
 import { convertAmountToNativeDisplay } from '@/features/currency/utils/nativeDisplay';
 
 import {
+  type PositionAsset,
   type PositionsTotals,
   type RainbowBorrow,
   type RainbowDeposit,
@@ -103,8 +106,11 @@ function transformUnderlyingAssets(tokens: PositionToken[] | undefined, currency
     acc.push({
       asset: {
         ...asset,
-        // Avoiding getUniqueId to reduce worklet native module mocking
-        uniqueId: `${asset.address}_${asset.chainId}`,
+        // The API normalizes addresses and forwards token-service deployment maps; protobuf types retain strings.
+        address: asset.address as AddressOrEth,
+        mainnetAddress: (asset.mainnetAddress || undefined) as AddressOrEth | undefined,
+        networks: asset.networks as PositionAsset['networks'],
+        uniqueId: getUniqueId(asset.address, asset.chainId),
         icon_url: iconUrl,
         // Normalize Go date format and filter out Go zero time
         creationDate: normalizeDate(creationDate),
@@ -153,7 +159,7 @@ function transformPools(tokens: PositionToken[], item: PortfolioItem, position: 
   const underlying = transformUnderlyingAssets(tokens, currency);
   if (underlying.length === 0) return [];
 
-  const concentrated = isConcentratedLiquidityProtocol(position.protocolName, position.canonicalProtocolName, position.protocolVersion);
+  const concentrated = isConcentratedLiquidityProtocol(position.canonicalProtocolName, position.protocolVersion);
 
   return [
     {
@@ -182,7 +188,7 @@ function transformLpStakes(
   const underlying = transformUnderlyingAssets(tokens, currency);
   if (underlying.length === 0) return [];
 
-  const concentrated = isConcentratedLiquidityProtocol(position.protocolName, position.canonicalProtocolName, position.protocolVersion);
+  const concentrated = isConcentratedLiquidityProtocol(position.canonicalProtocolName, position.protocolVersion);
   const rangeStatus = calculateLiquidityRangeStatus(underlying, concentrated);
   const allocation = calculateLiquidityAllocation(underlying);
 
@@ -730,9 +736,7 @@ function groupByProtocol(
  * Groups by protocol, calculates totals, applies filters, and sorts by value
  * Adjusts grand totals to account for filtered items
  */
-export function transformPositions(response: ListPositionsResponse, params: PositionsParams): RainbowPositions {
-  const { currency } = params;
-
+export function transformPositions(response: ListPositionsResponse, { currency }: PositionsParams): RainbowPositions {
   if (!response?.result?.positions || response.result.positions.length === 0) {
     const zero = getNativeValue('0', currency);
     return {

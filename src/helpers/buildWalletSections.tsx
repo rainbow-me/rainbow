@@ -1,9 +1,8 @@
 import { createSelector } from 'reselect';
 
-import { type UniqueId } from '@/__swaps__/types/assets';
+import { type ParsedSearchAsset, type UniqueId } from '@/__swaps__/types/assets';
 import { type AssetListType } from '@/components/asset-list/RecyclerAssetList2';
 import { CellType, type CellTypes } from '@/components/asset-list/RecyclerAssetList2/core/ViewTypes';
-import type { ParsedAddressAsset } from '@/entities/tokens';
 import type { UniqueAsset } from '@/entities/uniqueAssets';
 import { type useExperimentalConfig } from '@/features/config/hooks/experimentalHooks';
 import type { NativeCurrencyKey } from '@/features/currency/types';
@@ -16,7 +15,8 @@ import { type Language } from '@/languages';
 import { type ClaimablesStore } from '@/state/claimables/claimables';
 import { type Collection, type CollectionId } from '@/state/nfts/types';
 
-import { buildBriefCoinsList, buildBriefUniqueTokenList } from './assets';
+import { buildBriefCoinsList, buildBriefUniqueTokenList, type CoinListAsset } from './assets';
+import { compareAssetsByNativeBalance } from './compareAssetsByNativeBalance';
 
 const CONTENT_PLACEHOLDER: CellTypes[] = [
   { type: CellType.LOADING_ASSETS, uid: 'loadings-asset-1' },
@@ -51,13 +51,16 @@ const EMPTY_WALLET_CONTENT_WITH_DISCOVER: CellTypes[] = [
 
 const ONLY_NFTS_CONTENT: CellTypes[] = [{ type: CellType.ETH_CARD, uid: 'eth-card' }];
 const EMPTY_ARRAY: CellTypes[] = [];
+const EMPTY_SOLANA_BALANCES: CoinListAsset[] = [];
 
 export type WalletSectionsState = {
-  sortedAssets: ParsedAddressAsset[];
+  sortedAssets: Map<UniqueId, ParsedSearchAsset>;
+  solanaBalances?: CoinListAsset[];
   accountBalanceDisplay: string | undefined;
   hiddenAssets: Set<UniqueId>;
   isCoinListEdited: boolean;
   isLoadingUserAssets: boolean;
+  isLoadingEvmAssets: boolean;
   isLoadingBalance: boolean;
   isReadOnlyWallet: boolean;
   hiddenTokens: string[];
@@ -77,6 +80,7 @@ export type WalletSectionsState = {
   perpsData: PerpsWalletListData;
   polymarketData: PolymarketWalletListData;
   rnbwRewardsEnabled: boolean;
+  cashBalanceEnabled: boolean;
   hasMoreCollections: boolean;
   isShowcaseDataMigrated: boolean;
   isHiddenDataMigrated: boolean;
@@ -85,10 +89,12 @@ export type WalletSectionsState = {
   isDismissedRnbwFeatureCard?: boolean;
 };
 
+const solanaBalancesSelector = (state: WalletSectionsState) => state.solanaBalances ?? EMPTY_SOLANA_BALANCES;
 const sortedAssetsSelector = (state: WalletSectionsState) => state.sortedAssets;
 const accountBalanceDisplaySelector = (state: WalletSectionsState) => state.accountBalanceDisplay;
 const hiddenAssetsSelector = (state: WalletSectionsState) => state.hiddenAssets;
 const isCoinListEditedSelector = (state: WalletSectionsState) => state.isCoinListEdited;
+const isLoadingEvmAssetsSelector = (state: WalletSectionsState) => state.isLoadingEvmAssets;
 const isLoadingUserAssetsSelector = (state: WalletSectionsState) => state.isLoadingUserAssets;
 const isLoadingBalanceSelector = (state: WalletSectionsState) => state.isLoadingBalance;
 const nativeCurrencySelector = (state: WalletSectionsState) => state.nativeCurrency;
@@ -104,6 +110,7 @@ const claimablesSelector = (state: WalletSectionsState) => state.claimables;
 const perpsDataSelector = (state: WalletSectionsState) => state.perpsData;
 const polymarketDataSelector = (state: WalletSectionsState) => state.polymarketData;
 const rnbwRewardsEnabledSelector = (state: WalletSectionsState) => state.rnbwRewardsEnabled;
+const cashBalanceEnabledSelector = (state: WalletSectionsState) => state.cashBalanceEnabled;
 const hasMoreCollectionsSelector = (state: WalletSectionsState) => state.hasMoreCollections;
 const isShowcaseDataMigratedSelector = (state: WalletSectionsState) => state.isShowcaseDataMigrated;
 const isHiddenDataMigratedSelector = (state: WalletSectionsState) => state.isHiddenDataMigrated;
@@ -117,7 +124,6 @@ interface BalanceSectionData {
   headerSection: CellTypes[];
   contentSection: CellTypes[];
   isEmpty: boolean;
-  isLoadingUserAssets: boolean;
 }
 
 interface BriefWalletSectionsResult {
@@ -128,7 +134,6 @@ interface BriefWalletSectionsResult {
 interface BalanceSectionResult {
   headerSection: CellTypes[];
   contentSection: CellTypes[];
-  isLoadingUserAssets: boolean;
   isEmpty: boolean;
 }
 
@@ -145,15 +150,17 @@ const buildBriefWalletSections = (
   perpsData: PerpsWalletListData,
   polymarketData: PolymarketWalletListData,
   rnbwRewardsEnabled: boolean,
+  cashBalanceEnabled: boolean,
+  isLoadingEvmAssets: boolean,
   isDismissedPerpsFeatureCard?: boolean,
   isDismissedPolymarketFeatureCard?: boolean,
   isDismissedRnbwFeatureCard?: boolean
 ): BriefWalletSectionsResult => {
-  const { isEmpty, headerSection, contentSection, isLoadingUserAssets } = balanceSectionData;
+  const { isEmpty, headerSection, contentSection } = balanceSectionData;
 
   // TODO: How to deal with this now that we have perps and polymarket similar data types? Should wait for Christian's wallet list refactor?
-  const positionsSection = withPositionsSection(positions, isLoadingUserAssets);
-  const claimablesSection = withClaimablesSection(claimables, isLoadingUserAssets);
+  const positionsSection = withPositionsSection(positions, isLoadingEvmAssets);
+  const claimablesSection = withClaimablesSection(claimables, isLoadingEvmAssets);
   const perpsSection = withPerpsSection(perpsData);
   const polymarketSection = withPolymarketSection(polymarketData);
   const hasPerpsContent = (perpsData?.hasBalance || perpsData?.hasPositions) && perpsData.enabled;
@@ -164,13 +171,17 @@ const buildBriefWalletSections = (
   // const polymarketFeatureCardSection = shouldShowPolymarketFeatureCard ? withPolymarketFeatureCardSection() : [];
   // NOTE: Only showing RNBW feature card for now. Polymarket logic preserved for future use.
   const featureCardSection = [...rnbwFeatureCardSection];
+  const cashBalanceSection = cashBalanceEnabled ? CASH_BALANCE_SECTION : EMPTY_ARRAY;
   const tokensHeaderSection = withTokensHeaderSection({ contentSection, perpsSection });
+
+  // Sections above are fixed-position and unconditional relative to one another; only the
+  // ordering of perps/polymarket/content below varies by which of them has content to show.
+  const prefixSections = [...headerSection, ...featureCardSection, ...cashBalanceSection];
 
   if (hasPerpsContent && hasPolymarketContent) {
     return {
       briefSectionsData: [
-        ...headerSection,
-        ...featureCardSection,
+        ...prefixSections,
         ...perpsSection,
         ...polymarketSection,
         ...tokensHeaderSection,
@@ -185,8 +196,7 @@ const buildBriefWalletSections = (
   if (hasPerpsContent && !hasPolymarketContent) {
     return {
       briefSectionsData: [
-        ...headerSection,
-        ...featureCardSection,
+        ...prefixSections,
         ...perpsSection,
         ...tokensHeaderSection,
         ...contentSection,
@@ -200,8 +210,7 @@ const buildBriefWalletSections = (
   }
   return {
     briefSectionsData: [
-      ...headerSection,
-      ...featureCardSection,
+      ...prefixSections,
       ...contentSection,
       ...perpsSection,
       ...polymarketSection,
@@ -231,6 +240,13 @@ const withRnbwFeatureCardSection = (): CellTypes[] => {
     },
   ];
 };
+
+const CASH_BALANCE_SECTION: CellTypes[] = [
+  {
+    type: CellType.CASH_BALANCE_HEADER,
+    uid: 'cash-balance-header',
+  },
+];
 
 const withPositionsSection = (positions: RainbowPositions | null, isLoadingUserAssets: boolean): CellTypes[] => {
   if (isLoadingUserAssets || !positions?.positions || Object.keys(positions.positions).length === 0) return [];
@@ -410,7 +426,7 @@ const withTokensHeaderSection = ({
 };
 
 const withBriefBalanceSection = (
-  sortedAssets: ParsedAddressAsset[],
+  sortedAssets: Map<UniqueId, ParsedSearchAsset>,
   isLoadingUserAssets: boolean,
   isLoadingBalance: boolean,
   accountBalanceDisplay: string | undefined,
@@ -419,9 +435,13 @@ const withBriefBalanceSection = (
   pinnedCoins: BooleanMap,
   hiddenAssets: Set<UniqueId>,
   collections: Map<CollectionId, Collection> | null,
-  discoverEnabled: boolean
+  discoverEnabled: boolean,
+  solanaBalances: CoinListAsset[]
 ): BalanceSectionResult => {
-  const { briefAssets } = buildBriefCoinsList(sortedAssets, nativeCurrency, isCoinListEdited, pinnedCoins, hiddenAssets);
+  const assets: Map<UniqueId, CoinListAsset> = solanaBalances.length
+    ? new Map([...sortedAssets.values(), ...solanaBalances].sort(compareAssetsByNativeBalance).map(asset => [asset.uniqueId, asset]))
+    : sortedAssets;
+  const { briefAssets } = buildBriefCoinsList(assets, nativeCurrency, isCoinListEdited, pinnedCoins, hiddenAssets);
 
   const hasTokens = briefAssets?.length;
   const hasNFTs = (collections?.size ?? 0) > 0;
@@ -512,7 +532,6 @@ const withBriefBalanceSection = (
   const result = {
     headerSection: header,
     contentSection: content,
-    isLoadingUserAssets,
     isEmpty,
   };
 
@@ -547,6 +566,7 @@ const briefBalanceSectionSelector = createSelector(
     hiddenAssetsSelector,
     collectionsSelector,
     discoverEnabledSelector,
+    solanaBalancesSelector,
   ],
   withBriefBalanceSection
 );
@@ -560,6 +580,8 @@ export const buildBriefWalletSectionsSelector = createSelector(
     perpsDataSelector,
     polymarketDataSelector,
     rnbwRewardsEnabledSelector,
+    cashBalanceEnabledSelector,
+    isLoadingEvmAssetsSelector,
     isDismissedPerpsFeatureCardSelector,
     isDismissedPolymarketFeatureCardSelector,
     isDismissedRnbwFeatureCardSelector,

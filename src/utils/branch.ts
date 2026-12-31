@@ -37,10 +37,12 @@ export const branchListener = async (handleOpenLinkingURL: (url: string) => void
       handleOpenLinkingURL(uri);
     } else if (isEmpty(params)) {
       // We got absolutely nothing to work with.
-      logger.warn(`[branchListener]: received no params or URI when handling event`, {
-        params,
-        uri,
-      });
+      if (!error) {
+        logger.warn(`[branchListener]: received no params or URI when handling event`, {
+          params,
+          uri,
+        });
+      }
     } else if (params['+non_branch_link']) {
       const nonBranchUrl = params['+non_branch_link'];
 

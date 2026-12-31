@@ -37,10 +37,12 @@ import {
 import { getHighContrastColor } from '@/design-system/color/getHighContrastColor';
 import { type TextColor } from '@/design-system/color/palettes';
 import { opacity } from '@/design-system/utils/opacity';
+import { abbreviateAddress } from '@/features/address/core/formatAddress';
 import { getDappHost } from '@/features/dapp/utils/dappUrls';
 import { ChainImage } from '@/features/network/components/ChainImage';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { getEvmNetworks } from '@/features/network/utils/evmNetwork';
 import { watchingAlert } from '@/features/wallet/utils/watchingAlert';
 import { removeFirstEmojiFromString, returnStringFirstEmoji } from '@/helpers/emojiHandler';
 import { greaterThan } from '@/helpers/utilities';
@@ -57,7 +59,6 @@ import { getWalletWithAccount, setSelectedWallet, useAccountAddress } from '@/st
 import { colors } from '@/styles';
 import { fontWithWidthWorklet } from '@/styles/buildTextStyles';
 import { THICK_BORDER_WIDTH } from '@/styles/constants';
-import { address } from '@/utils/abbreviations';
 import { deviceUtils } from '@/utils/deviceUtils';
 import { addressHashedEmoji } from '@/utils/profileUtils';
 import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
@@ -157,7 +158,7 @@ export const ControlPanel = () => {
             ) : (
               <ListEmojiAvatar address={account.address} color={account.color} emoji={account.emoji} label={account.label} />
             ),
-            label: removeFirstEmojiFromString(account.label) || address(account.address, 6, 4),
+            label: removeFirstEmojiFromString(account.label) || abbreviateAddress(account.address, 6, 4),
             secondaryLabel: wallet.type === WalletTypes.readOnly ? i18n.t(i18n.l.wallet.change_wallet.watching) : balanceText,
             uniqueId: account.address,
             color: colors.avatarBackgrounds[account.color],
@@ -188,7 +189,7 @@ export const ControlPanel = () => {
   const { testnetsEnabled } = store.getState().settings;
 
   const allNetworkItems = useMemo(() => {
-    return Object.values(useBackendNetworksStore.getState().getDefaultChains())
+    return getEvmNetworks()
       .filter(({ testnet }) => testnetsEnabled || !testnet)
       .map(chain => {
         return {
@@ -315,8 +316,12 @@ const AccentColorSetter = ({
 }) => {
   const { isDarkMode } = useColorMode();
 
-  const accountColor = usePersistentDominantColorFromImage(selectedWallet?.imageUrl) || selectedWallet?.color || globalColors.blue60;
-  const highContrastAccentColor = useMemo(() => getHighContrastColor(accountColor, isDarkMode), [accountColor, isDarkMode]);
+  const imageColor = usePersistentDominantColorFromImage(selectedWallet?.imageUrl);
+  const walletColor = selectedWallet?.color;
+  const highContrastAccentColor = useMemo(
+    () => getHighContrastColor(imageColor, isDarkMode) ?? getHighContrastColor(walletColor, isDarkMode) ?? globalColors.blue60,
+    [imageColor, isDarkMode, walletColor]
+  );
 
   useSyncSharedValue({
     sharedValue: animatedAccentColor,

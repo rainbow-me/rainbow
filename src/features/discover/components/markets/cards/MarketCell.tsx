@@ -78,7 +78,6 @@ export const MarketCell = memo(function MarketCell({ item, onPress }: { item: Ma
             <MarketIcon
               accentColor={item.accentColor}
               badgeBorderColor={tokenCardColors.badgeBorderColor}
-              badgePosition="top-right"
               badgeShadowColor={isDarkMode ? globalColors.grey100 : item.accentColor}
               badgeShadowOpacity={tokenCardColors.badgeShadowOpacity}
               badgeTextColor={leverageBadgeTextColor}

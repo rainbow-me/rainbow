@@ -1,6 +1,7 @@
 import { type HDNode } from '@ethersproject/hdnode';
 
 import { type EthereumAddress } from '@/entities/wallet';
+import { type SolanaAddress } from '@/features/solana/core/address';
 import { type HardwareKey } from '@/features/wallet/core/hardwareWalletKey';
 import { type EthereumPrivateKey, type EthereumWalletSeed } from '@/features/wallet/core/walletDerivation';
 import { type EthereumWalletType } from '@/helpers/walletTypes';
@@ -74,3 +75,8 @@ export interface MigratedSecretsResult {
 }
 
 export const DEFAULT_WALLET_NAME = 'My Wallet';
+
+// Additive Solana records; legacy wallet and keychain types above retain their contracts.
+export type AccountProfile = Omit<RainbowAccount, 'address' | 'ens'> & { walletId: RainbowWallet['id'] };
+export type AccountRef = Pick<AccountProfile, 'walletId' | 'index'>;
+export type AccountPrivateKeyData = { address: SolanaAddress; privateKey: string; format: 'ed25519-seed-base58'; version: 1 };

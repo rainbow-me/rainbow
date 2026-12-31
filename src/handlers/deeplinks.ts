@@ -1,7 +1,7 @@
 import { type useMobileWalletProtocolHost } from '@coinbase/mobile-wallet-protocol-host';
 import { parseUri } from '@walletconnect/utils';
 import URL from 'url-parse';
-import { isAddress } from 'viem';
+import { getAddress, isAddress } from 'viem';
 
 import { navigateToSwaps, type NavigateToSwapsParams } from '@/__swaps__/screens/Swap/navigateToSwaps';
 import { searchVerifiedTokens, TokenLists } from '@/__swaps__/screens/Swap/resources/search/searchV2';
@@ -12,27 +12,28 @@ import { analytics } from '@/analytics';
 import { showWalletConnectToast } from '@/components/toasts/WalletConnectToast';
 import { getUniqueId } from '@/entities/assetId';
 import { FiatProviderName } from '@/entities/f2c';
-import { isENSAddressFormat } from '@/features/address/core/domainFormat';
+import { isValidAddressOrDomain } from '@/features/address/data/resolveAddress';
+import { useEnsNameStore } from '@/features/ens/data/useEnsNameStore';
 import { GasSpeed } from '@/features/gas/types/gasSpeed';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
+import { getEvmChainIdByName } from '@/features/network/utils/evmNetwork';
 import { startSendFromEthereumUrl } from '@/features/transfer/utils/startSendFromEthereumUrl';
 import { pair as pairWalletConnect, setHasPendingDeeplinkPendingRedirect } from '@/features/wallet-connect/services/pair';
-import { checkIsValidAddressOrDomain } from '@/helpers/validators';
 import { logger } from '@/logger';
 import { type InitialRoute } from '@/navigation/initialRoute';
 import Navigation from '@/navigation/Navigation';
 import Routes from '@/navigation/routesNames';
 import store from '@/redux/store';
 import { fetchExternalToken } from '@/resources/assets/externalAssetsQuery';
-import { userAssetsStore } from '@/state/assets/userAssets';
+import { userAssetsActions } from '@/state/assets/userAssets';
 import { getWalletReady, getWallets, setSelectedWallet } from '@/state/wallets/walletsStore';
 import { delay } from '@/utils/delay';
-import { getAddressAndChainIdFromUniqueId } from '@/utils/ethereumUtils';
-import { fetchReverseRecordWithRetry } from '@/utils/profileUtils';
+import { getAddressAndChainIdFromUniqueId } from '@/utils/getAddressAndChainIdFromUniqueId';
 
 interface DeeplinkHandlerProps extends Pick<ReturnType<typeof useMobileWalletProtocolHost>, 'handleRequestUrl' | 'sendFailureToClient'> {
   url: string;
-  initialRoute: InitialRoute;
+  initialRoute: InitialRoute | null;
 }
 
 /*
@@ -109,10 +110,9 @@ export default async function handleDeeplink({ url, initialRoute, handleRequestU
         } else if (networkLabel === 'zksync') {
           networkLabel = 'zksync-era';
         }
-        const chainId = useBackendNetworksStore.getState().getChainsIdByName()[networkLabel];
-        const uniqueId = getUniqueId(address, chainId);
-
-        if (address && chainId && uniqueId) {
+        const chainId = getEvmChainIdByName(networkLabel);
+        if (address && chainId) {
+          const uniqueId = getUniqueId(address, chainId);
           const currency = store.getState().settings.nativeCurrency;
           const asset = await fetchExternalToken({ address, chainId, currency });
 
@@ -233,10 +233,15 @@ export default async function handleDeeplink({ url, initialRoute, handleRequestU
          * here.
          */
         if (addressOrENS) {
-          const isValid = await checkIsValidAddressOrDomain(addressOrENS);
+          const isValid = await isValidAddressOrDomain(addressOrENS);
 
           if (isValid) {
-            const ensName = isENSAddressFormat(addressOrENS) ? addressOrENS : await fetchReverseRecordWithRetry(addressOrENS);
+            const ensName = isAddress(addressOrENS)
+              ? await useEnsNameStore
+                  .getState()
+                  .load(getAddress(addressOrENS))
+                  .catch(() => null)
+              : addressOrENS;
             return Navigation.handleAction(Routes.PROFILE_SHEET, {
               address: ensName || addressOrENS,
               fromRoute: 'Deeplink',
@@ -338,11 +343,11 @@ const querySwapAsset = async (uniqueId: string | undefined): Promise<ParsedSearc
   if (!uniqueId) return undefined;
 
   const { address, chainId } = getAddressAndChainIdFromUniqueId(uniqueId);
-  const supportedSwapChainIds = useBackendNetworksStore.getState().getSwapSupportedChainIds();
+  const supportedSwapChainIds = useBackendNetworksStore.getState().getSwapSupportedChainIds().filter(isEvmChainId);
   if (!supportedSwapChainIds.includes(parseInt(chainId.toString(), 10))) return undefined;
   if (address !== 'eth' && address.length !== 42) return undefined;
 
-  const userAsset = userAssetsStore.getState().getUserAsset(uniqueId) || undefined;
+  const userAsset = userAssetsActions.getUserAsset(uniqueId) || undefined;
 
   const searchResults = await searchVerifiedTokens({ query: address.toLowerCase(), chainId, list: TokenLists.Verified }, null);
 

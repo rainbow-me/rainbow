@@ -1,38 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet } from 'react-native';
+import React, { memo, useEffect } from 'react';
 
-import Animated from 'react-native-reanimated';
-import { ScreenCornerRadius } from 'react-native-screen-corner-radius';
-
-import { ExchangeRateBubble } from '@/__swaps__/screens/Swap/components/ExchangeRateBubble';
-import { FlipButton } from '@/__swaps__/screens/Swap/components/FlipButton';
-import { SliderAndKeyboard } from '@/__swaps__/screens/Swap/components/SliderAndKeyboard';
-import { SwapBackground } from '@/__swaps__/screens/Swap/components/SwapBackground';
-import { SwapBottomPanel } from '@/__swaps__/screens/Swap/components/SwapBottomPanel';
-import { SwapInputAsset } from '@/__swaps__/screens/Swap/components/SwapInputAsset';
-import { SwapNavbar } from '@/__swaps__/screens/Swap/components/SwapNavbar';
-import { SwapOutputAsset } from '@/__swaps__/screens/Swap/components/SwapOutputAsset';
-import { SwapAssetType } from '@/__swaps__/types/swap';
 import { parseAssetAndExtend } from '@/__swaps__/utils/swaps';
-import { AbsolutePortalRoot } from '@/components/AbsolutePortal';
-import { Page } from '@/components/layout';
-import { navbarHeight } from '@/components/navbar/Navbar';
-import { DecoyScrollView } from '@/components/sheet/DecoyScrollView';
-import { Box } from '@/design-system';
 import { clearCustomGasSettings } from '@/features/gas/hooks/useCustomGas';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { useDelayedMount } from '@/hooks/useDelayedMount';
-import { userAssetsStore } from '@/state/assets/userAssets';
-import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
+import { userAssetsActions } from '@/state/assets/userAssets';
+import { userAssetsSearchActions } from '@/state/assets/userAssetsSearch';
 import { useSponsoredSwapStore } from '@/state/swaps/sponsoredSwapStore';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
-import safeAreaInsetValues from '@/utils/safeAreaInsetValues';
 
-import { NavigateToSwapSettingsTrigger } from './components/NavigateToSwapSettingsTrigger';
-import { ReviewButton } from './components/ReviewButton';
-import { SwapWarning } from './components/SwapWarning';
-import { SwapProvider, useSwapContext } from './providers/swap-provider';
-import { SyncSwapStateAndSharedValues } from './providers/SyncSwapStateAndSharedValues';
+import { SwapScreenLayout } from './components/SwapScreenLayout';
+import { SwapProvider } from './providers/swap-provider';
 import { useSwapsSearchStore } from './resources/search/searchV2';
 
 /** README
@@ -72,35 +49,23 @@ import { useSwapsSearchStore } from './resources/search/searchV2';
  * tldr, ⚡️ it's fast ⚡️
  */
 
-export function SwapScreen() {
-  useCleanupOnUnmount();
-  return (
-    <SwapProvider>
-      <Box as={Page} style={styles.rootViewBackground} testID="swap-screen" width="full">
-        <SwapBackground />
-        <Box alignItems="center" height="full" paddingTop={{ custom: safeAreaInsetValues.top + (navbarHeight - 12) + 29 }} width="full">
-          <SwapInputAsset />
-          <FlipButton />
-          <SwapOutputAsset />
-          <SliderAndKeyboardAndBottomControls />
-          <ExchangeRateBubbleAndWarning />
-        </Box>
-        <SwapNavbar />
-      </Box>
-      <DecoyScrollView />
-      <AbsolutePortalRoot />
-      <NavigateToSwapSettingsTrigger />
-      <WalletAddressObserver />
-      <SyncSwapStateAndSharedValues />
-    </SwapProvider>
-  );
-}
+export const SwapScreen = memo(
+  function SwapScreen() {
+    useCleanupOnUnmount();
+    return (
+      <SwapProvider>
+        <SwapScreenLayout />
+      </SwapProvider>
+    );
+  },
+  () => true
+);
 
 const useCleanupOnUnmount = () => {
   useEffect(() => {
     return () => {
       const preferredChainId = useSwapsStore.getState().preferredNetwork;
-      const defaultInputAsset = userAssetsStore.getState().getHighestValueAsset({ nativeAsset: 'preferred', preferredChainId });
+      const defaultInputAsset = userAssetsActions.getHighestValueAsset({ nativeAsset: 'preferred', preferredChainId });
 
       useSwapsStore.setState(state => {
         const didInputAssetChange = state.inputAsset?.uniqueId !== defaultInputAsset?.uniqueId;
@@ -116,104 +81,10 @@ const useCleanupOnUnmount = () => {
       });
 
       useSwapsSearchStore.setState(state => (state.searchQuery.length ? { searchQuery: '' } : state));
-      userAssetsStore.setState(state =>
-        state.filter === 'all' && !state.inputSearchQuery.length ? state : { filter: 'all', inputSearchQuery: '' }
-      );
+      userAssetsSearchActions.reset();
       useSponsoredSwapStore.setState({ queryCache: {} });
 
       clearCustomGasSettings();
     };
   }, []);
 };
-
-const WalletAddressObserver = () => {
-  const { hasEnoughFundsForGas, setAsset } = useSwapContext();
-  const accountAddress = userAssetsStoreManager(state => state.address);
-  const lastAccountAddress = useRef(accountAddress);
-
-  const setNewInputAsset = useCallback(() => {
-    const { filter, getHighestValueAsset } = userAssetsStore.getState();
-    const preferredChainId = useSwapsStore.getState().preferredNetwork;
-
-    if (filter !== 'all') userAssetsStore.setState({ filter: 'all' });
-
-    setAsset({
-      asset: getHighestValueAsset({ nativeAsset: 'preferred', preferredChainId }),
-      didWalletChange: true,
-      type: SwapAssetType.inputAsset,
-    });
-  }, [setAsset]);
-
-  useEffect(() => {
-    if (accountAddress !== lastAccountAddress.current) {
-      hasEnoughFundsForGas.value = undefined;
-      lastAccountAddress.current = accountAddress;
-      setNewInputAsset();
-    }
-  }, [accountAddress, hasEnoughFundsForGas, setNewInputAsset]);
-
-  return null;
-};
-
-const areBothAssetsPrefilled = () => {
-  const { inputAsset, outputAsset } = useSwapsStore.getState();
-  return !!inputAsset && !!outputAsset;
-};
-
-const SliderAndKeyboardAndBottomControls = () => {
-  const [skipDelayedMount] = useState(() => areBothAssetsPrefilled());
-  const shouldMount = useDelayedMount({ skipDelayedMount });
-
-  const { AnimatedSwapStyles } = useSwapContext();
-
-  if (!shouldMount) {
-    return null;
-  }
-
-  return (
-    <Box as={Animated.View} style={[StyleSheet.absoluteFill, AnimatedSwapStyles.bottomControlsStyle]}>
-      <SliderAndKeyboard />
-      <SwapBottomPanel />
-    </Box>
-  );
-};
-
-const ExchangeRateBubbleAndWarning = () => {
-  const { AnimatedSwapStyles } = useSwapContext();
-  const isDegenModeEnabled = useSwapsStore(s => s.degenMode);
-
-  return (
-    <Box
-      as={Animated.View}
-      alignItems="center"
-      justifyContent="center"
-      paddingVertical={'20px'}
-      paddingHorizontal={'24px'}
-      style={[styles.swapWarningAndExchangeWrapper, AnimatedSwapStyles.hideWhileReviewingOrConfiguringGas]}
-    >
-      <Box flexDirection="row" justifyContent="space-between" width="full">
-        <Box as={Animated.View} style={AnimatedSwapStyles.removeWhenNoPriceImpact}>
-          <SwapWarning />
-        </Box>
-        <Box as={Animated.View} style={AnimatedSwapStyles.removeWhenPriceImpact}>
-          <ExchangeRateBubble />
-        </Box>
-        {isDegenModeEnabled && <ReviewButton />}
-      </Box>
-    </Box>
-  );
-};
-
-export const styles = StyleSheet.create({
-  rootViewBackground: {
-    borderTopLeftRadius: Platform.OS === 'android' ? 20 : ScreenCornerRadius,
-    borderTopRightRadius: Platform.OS === 'android' ? 20 : ScreenCornerRadius,
-    borderBottomLeftRadius: Platform.OS === 'android' ? 0 : ScreenCornerRadius,
-    borderBottomRightRadius: Platform.OS === 'android' ? 0 : ScreenCornerRadius,
-    flex: 1,
-    overflow: 'hidden',
-  },
-  swapWarningAndExchangeWrapper: {
-    position: 'relative',
-  },
-});

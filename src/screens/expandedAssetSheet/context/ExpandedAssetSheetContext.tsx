@@ -3,13 +3,13 @@ import React, { createContext, useContext, useMemo } from 'react';
 import chroma from 'chroma-js';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 
-import { type UniqueId } from '@/__swaps__/types/assets';
+import { type AddressOrEth, type UniqueId } from '@/__swaps__/types/assets';
 import { extractColorValueForColors } from '@/__swaps__/utils/swaps';
 import { type EnrichedExchangeAsset } from '@/components/ExchangeAssetList';
 import { useColorMode } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
 import { getUniqueId } from '@/entities/assetId';
-import type { ParsedAddressAsset } from '@/entities/tokens';
+import type { ParsedAddressAsset, UnderlyingStock } from '@/entities/tokens';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { type ChainId } from '@/features/network/types/backendNetworks';
 import { time } from '@/framework/core/utils/time';
@@ -18,7 +18,9 @@ import { isNativeAsset } from '@/handlers/assets';
 import useAccountAsset from '@/hooks/useAccountAsset';
 import useAdditionalAssetData, { type TokenMetadata } from '@/hooks/useAdditionalAssetData';
 import useColorForAsset from '@/hooks/useColorForAsset';
+import * as i18n from '@/languages';
 import { useExternalToken, type FormattedExternalAsset } from '@/resources/assets/externalAssetsQuery';
+import { getAssetClassification, type AssetClassification } from '@/screens/expandedAssetSheet/utils/assetClassification';
 import { useSuperTokenStore } from '@/screens/token-launcher/state/rainbowSuperTokenStore';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useTheme } from '@/theme/ThemeContext';
@@ -29,8 +31,11 @@ export enum SectionId {
   BRIDGE = 'bridge',
   CLAIM = 'claim',
   HISTORY = 'history',
+  PERP = 'perp',
   HOLDERS = 'holders',
   ABOUT = 'about',
+  TOKEN_DETAILS = 'tokenDetails',
+  COMPANY_DESCRIPTION = 'companyDescription',
   DETAILS = 'details',
 }
 
@@ -40,8 +45,11 @@ const DEFAULT_SECTIONS_STATE: Record<SectionId, boolean> = {
   [SectionId.BRIDGE]: true,
   [SectionId.CLAIM]: true,
   [SectionId.HISTORY]: true,
+  [SectionId.PERP]: true,
   [SectionId.HOLDERS]: true,
   [SectionId.ABOUT]: true,
+  [SectionId.TOKEN_DETAILS]: true,
+  [SectionId.COMPANY_DESCRIPTION]: true,
   [SectionId.DETAILS]: true,
 };
 
@@ -64,14 +72,21 @@ export interface AssetAccentColors {
   surface: string;
   surfaceSecondary: string;
 }
+/** A token known only from a listing; the sheet fetches the rest */
+export type ListingParamAsset = Pick<Token, 'address' | 'decimals' | 'name' | 'symbol'> & {
+  chainId: ChainId;
+  color?: string;
+  underlyingStock?: UnderlyingStock;
+};
+
 // We can receive a variety of assets as param depending on where we navigated from
-export type ExpandedSheetParamAsset = ParsedAddressAsset | FormattedExternalAsset | EnrichedExchangeAsset | Token;
+export type ExpandedSheetParamAsset = ParsedAddressAsset | FormattedExternalAsset | EnrichedExchangeAsset | Token | ListingParamAsset;
 
 export type BasicAsset = Pick<
   Token,
   'decimals' | 'iconUrl' | 'name' | 'networks' | 'symbol' | 'colors' | 'price' | 'transferable' | 'creationDate'
 > & {
-  address: string;
+  address: AddressOrEth;
   chainId: ChainId;
   uniqueId: UniqueId;
   network: string;
@@ -85,11 +100,19 @@ type ExpandedAssetSheetContextType = {
   basicAsset: ExpandedSheetAsset;
   accountAsset: ParsedAddressAsset | undefined;
   assetMetadata: TokenMetadata | null | undefined;
+  assetClassification: AssetClassification | undefined;
+  /**
+   * The name and icon the sheet shows instead of the token's own, and its label: the token metadata's classification,
+   * or, until it arrives or if it fails, the stock already known from the wallet's balances or route param, so a stock doesn't change on load
+   */
+  displayClassification: Pick<AssetClassification, 'header' | 'label'> | undefined;
   expandedSections: SharedValue<Record<SectionId, boolean>>;
   hideClaimSection: boolean;
   isOwnedAsset: boolean;
   isLoadingMetadata: boolean;
   isRainbowToken: boolean;
+  /** The perp market the opener linked the stock to, for use until the token metadata classifies the token */
+  stockPerpSymbol: string | undefined;
 };
 
 type ExpandedAssetSheetContextProviderProps = {
@@ -98,6 +121,7 @@ type ExpandedAssetSheetContextProviderProps = {
   chainId: ChainId;
   children: React.ReactNode;
   hideClaimSection: boolean;
+  stockPerpSymbol: string | undefined;
 };
 
 const ExpandedAssetSheetContext = createContext<ExpandedAssetSheetContextType | undefined>(undefined);
@@ -116,6 +140,7 @@ export function ExpandedAssetSheetContextProvider({
   chainId,
   children,
   hideClaimSection = false,
+  stockPerpSymbol,
 }: ExpandedAssetSheetContextProviderProps) {
   const nativeCurrency = userAssetsStoreManager(state => state.currency);
   const { isDarkMode } = useColorMode();
@@ -146,11 +171,11 @@ export function ExpandedAssetSheetContextProvider({
   // This is constructed so that rendering is not delayed by the external asset fetch
   const basicAsset = useMemo(() => {
     const chainName = useBackendNetworksStore.getState().getChainsName()[chainId];
-    const assetColors = 'color' in asset && asset.color ? { primary: asset.color } : asset.colors;
+    const assetColors = 'color' in asset && asset.color ? { primary: asset.color } : 'colors' in asset ? asset.colors : undefined;
 
     const base: BasicAsset = {
       chainId,
-      address,
+      address: address as AddressOrEth,
       uniqueId: assetUniqueId,
       network: chainName,
       name: asset.name,
@@ -203,7 +228,6 @@ export function ExpandedAssetSheetContextProvider({
     } satisfies ExpandedSheetAsset;
   }, [externalAsset, basicAsset, rainbowSuperToken]);
 
-  // @ts-expect-error: the field with a type difference is not used & irrelevant to the hook (price)
   const assetColor = useColorForAsset(fullAsset);
 
   const { data: metadata, isLoading: isLoadingMetadata } = useAdditionalAssetData({
@@ -226,6 +250,20 @@ export function ExpandedAssetSheetContextProvider({
   }, [rainbowSuperToken, metadata]);
 
   const isRainbowToken = superMetadata?.rainbow ?? false;
+
+  const chainLabel = useBackendNetworksStore(state => state.getChainsLabel()[chainId]);
+  const assetClassification = useMemo(
+    () => getAssetClassification(superMetadata?.asset, { name: fullAsset.name, symbol: fullAsset.symbol, chainId, chainLabel }),
+    [superMetadata?.asset, fullAsset.name, fullAsset.symbol, chainId, chainLabel]
+  );
+
+  const underlyingStock = accountAsset?.underlyingStock ?? ('underlyingStock' in asset ? asset.underlyingStock : undefined);
+  const displayClassification = useMemo(
+    () =>
+      assetClassification ??
+      (underlyingStock ? { header: underlyingStock, label: i18n.t(i18n.l.expanded_state.asset_type.stock_label) } : undefined),
+    [assetClassification, underlyingStock]
+  );
 
   const accentColors: AssetAccentColors = useMemo(() => {
     const background = isDarkMode
@@ -271,11 +309,14 @@ export function ExpandedAssetSheetContextProvider({
         basicAsset: fullAsset,
         accountAsset,
         assetMetadata: superMetadata,
+        assetClassification,
+        displayClassification,
         expandedSections,
         hideClaimSection,
         isOwnedAsset,
         isLoadingMetadata,
         isRainbowToken,
+        stockPerpSymbol,
       }}
     >
       {children}

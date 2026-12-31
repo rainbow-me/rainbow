@@ -8,7 +8,7 @@ import { analytics } from '@/analytics';
 import Alert from '@/components/alerts/Alert';
 import { hideWalletConnectToast } from '@/components/toasts/WalletConnectToast';
 import { fetchDappMetadata } from '@/features/dapp/resources/dapp';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
+import { getEvmSupportedChainIds } from '@/features/network/utils/evmNetwork';
 import { events } from '@/handlers/appEvents';
 import { maybeSignUri } from '@/handlers/imgix';
 import * as i18n from '@/languages';
@@ -82,7 +82,7 @@ export async function onSessionProposal(proposal: WalletKitTypes.SessionProposal
 
     // we already checked for eip155 namespace above
     const chainIds = chains?.map(chain => parseInt(chain.split('eip155:')[1]));
-    const supportedChainIds = useBackendNetworksStore.getState().getSupportedChainIds();
+    const supportedChainIds = getEvmSupportedChainIds();
     const chainIdsToUse = chainIds.filter(chainId => supportedChainIds.includes(chainId));
 
     const peerMeta = proposer.metadata;

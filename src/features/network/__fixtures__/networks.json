@@ -1,0 +1,215 @@
+{
+  "networks": [
+    {
+      "id": "1",
+      "name": "mainnet",
+      "label": "Ethereum",
+      "colors": {
+        "light": "#25292E",
+        "dark": "#E0E8FF"
+      },
+      "icons": {
+        "badgeURL": "https://rainbowme-res.cloudinary.com/image/upload/v1737789166/networks/mainnet/badge_large3x.png"
+      },
+      "internal": false,
+      "testnet": false,
+      "opStack": false,
+      "defaultExplorer": {
+        "url": "https://etherscan.io",
+        "label": "Etherscan",
+        "transactionURL": "https://etherscan.io/tx/",
+        "tokenURL": "https://etherscan.io/token/"
+      },
+      "defaultRPC": {
+        "enabledDevices": [
+          "APP",
+          "BX"
+        ],
+        "url": "https://rpc.rainbow.me/v1/1/"
+      },
+      "gasUnits": {
+        "basic": {
+          "approval": "55000",
+          "swap": "200000",
+          "swapPermit": "400000",
+          "eoaTransfer": "21000",
+          "tokenTransfer": "50000"
+        },
+        "wrapped": {
+          "wrap": "31000",
+          "unwrap": "40000"
+        }
+      },
+      "nativeAsset": {
+        "address": "eth",
+        "name": "Ethereum",
+        "symbol": "ETH",
+        "decimals": 18,
+        "iconURL": "https://rainbowme-res.cloudinary.com/image/upload/v1668565116/assets/smartchain/0x2170ed0880ac9a755fd29b2688956bd959f933f8.png",
+        "colors": {
+          "primary": "#E8EAF5",
+          "fallback": "#C5C5C8",
+          "shadow": ""
+        }
+      },
+      "nativeWrappedAsset": {
+        "address": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "name": "Wrapped Ether",
+        "symbol": "WETH",
+        "decimals": 18,
+        "iconURL": "https://rainbowme-res.cloudinary.com/image/upload/v1668633499/assets/ethereum/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2.png",
+        "colors": {
+          "primary": "#25292E",
+          "fallback": "#787B7E",
+          "shadow": ""
+        }
+      },
+      "enabledServices": {
+        "meteorology": {
+          "enabled": true
+        },
+        "notifications": {
+          "enabled": false
+        },
+        "swap": {
+          "enabled": true,
+          "swap": true,
+          "swapExactOutput": false,
+          "bridge": true,
+          "bridgeExactOutput": false
+        },
+        "addys": {
+          "approvals": true,
+          "transactions": true,
+          "assets": true,
+          "positions": true,
+          "interactionsWith": true
+        },
+        "tokenSearch": {
+          "enabled": true
+        },
+        "nftProxy": {
+          "enabled": false
+        },
+        "sponsorship": {
+          "enabled": false
+        },
+        "simulation": {
+          "enabled": true,
+          "bulk": true
+        },
+        "launcher": {
+          "v1": {
+            "enabled": false,
+            "contractAddress": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "1399811149",
+      "name": "solana",
+      "label": "Solana",
+      "colors": {
+        "light": "#000100",
+        "dark": "#373737"
+      },
+      "icons": {
+        "badgeURL": "https://rainbowme-res.cloudinary.com/image/upload/v1737789166/networks/solana/badge_large3x.png"
+      },
+      "internal": false,
+      "testnet": false,
+      "opStack": false,
+      "defaultExplorer": {
+        "url": "https://solscan.io",
+        "label": "Solscan",
+        "transactionURL": "https://solscan.io/tx/",
+        "tokenURL": "https://solscan.io/token/"
+      },
+      "defaultRPC": {
+        "enabledDevices": [
+          "APP"
+        ],
+        "url": "https://rpc.rainbow.me/v1/1399811149/"
+      },
+      "gasUnits": {
+        "basic": {
+          "approval": "55000",
+          "swap": "350000",
+          "swapPermit": "400000",
+          "eoaTransfer": "21000",
+          "tokenTransfer": "50000"
+        },
+        "wrapped": {
+          "wrap": "100000",
+          "unwrap": "150000"
+        }
+      },
+      "nativeAsset": {
+        "address": "So11111111111111111111111111111111111111111",
+        "name": "Solana",
+        "symbol": "SOL",
+        "decimals": 9,
+        "iconURL": "https://rainbowme-res.cloudinary.com/image/upload/assets/solana/So11111111111111111111111111111111111111111.png",
+        "colors": {
+          "primary": "#000100",
+          "fallback": "#373737",
+          "shadow": "#25E6B2"
+        }
+      },
+      "nativeWrappedAsset": {
+        "address": "So11111111111111111111111111111111111111112",
+        "name": "Wrapped SOL",
+        "symbol": "WSOL",
+        "decimals": 9,
+        "iconURL": "https://rainbowme-res.cloudinary.com/image/upload/assets/solana/So11111111111111111111111111111111111111112.png",
+        "colors": {
+          "primary": "#000100",
+          "fallback": "#373737",
+          "shadow": "#25E6B2"
+        }
+      },
+      "enabledServices": {
+        "meteorology": {
+          "enabled": false
+        },
+        "notifications": {
+          "enabled": false
+        },
+        "swap": {
+          "enabled": true,
+          "swap": true,
+          "swapExactOutput": false,
+          "bridge": true,
+          "bridgeExactOutput": false
+        },
+        "addys": {
+          "approvals": false,
+          "transactions": false,
+          "assets": false,
+          "positions": false,
+          "interactionsWith": false
+        },
+        "tokenSearch": {
+          "enabled": false
+        },
+        "nftProxy": {
+          "enabled": false
+        },
+        "sponsorship": {
+          "enabled": false
+        },
+        "simulation": {
+          "enabled": false,
+          "bulk": false
+        },
+        "launcher": {
+          "v1": {
+            "enabled": false,
+            "contractAddress": ""
+          }
+        }
+      }
+    }
+  ]
+}

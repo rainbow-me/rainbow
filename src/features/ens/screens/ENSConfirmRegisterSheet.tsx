@@ -10,6 +10,7 @@ import { HoldToAuthorizeButton } from '@/components/buttons';
 import { ImgixImage } from '@/components/images';
 import { SheetActionButtonRow, SlackSheet } from '@/components/sheet';
 import { AccentColorProvider, Box, Heading, Inset, Row, Rows, Stack, Text } from '@/design-system';
+import { abbreviateName } from '@/features/address/core/formatAddress';
 import { GasSpeedButton } from '@/features/gas/components/GasSpeedButton';
 import { ChainId, Network } from '@/features/network/types/backendNetworks';
 import { time } from '@/framework/core/utils/time';
@@ -24,7 +25,6 @@ import { useNftsStore } from '@/state/nfts/nfts';
 import { useAccountProfileInfo } from '@/state/wallets/walletsStore';
 import { ReviewPromptAction } from '@/storage/schema';
 import { colors } from '@/styles';
-import { abbreviateEnsForDisplay } from '@/utils/abbreviations';
 import { handleReviewPromptAction } from '@/utils/reviewAlert';
 
 import { CommitContent } from '../components/registration/CommitContent';
@@ -34,11 +34,12 @@ import { avatarMetadataAtom } from '../components/registration/RegistrationAvata
 import { RenewContent } from '../components/registration/RenewContent';
 import { WaitCommitmentConfirmationContent } from '../components/registration/WaitCommitmentConfirmationContent';
 import { WaitENSConfirmationContent } from '../components/registration/WaitENSConfirmationContent';
-import useENSModifiedRegistration from '../hooks/useENSModifiedRegistration';
-import useENSRegistration from '../hooks/useENSRegistration';
+import { useEnsRegistrationStore } from '../data/stores/registrationStore';
+import { useENSRegistration } from '../hooks/useENSRegistration';
 import { useENSRegistrationActionHandler, type ActionTypes } from '../hooks/useENSRegistrationActionHandler';
-import useENSRegistrationCosts from '../hooks/useENSRegistrationCosts';
+import { useENSRegistrationCosts } from '../hooks/useENSRegistrationCosts';
 import useENSRegistrationForm from '../hooks/useENSRegistrationForm';
+import { useENSRegistrationImage } from '../hooks/useENSRegistrationImage';
 import useENSRegistrationStepHandler from '../hooks/useENSRegistrationStepHandler';
 import useENSSearch from '../hooks/useENSSearch';
 import { ENS_NFT_CONTRACT_ADDRESS } from '../references';
@@ -95,11 +96,8 @@ function TransactionActionRow({
 
 export function ENSConfirmRegisterSheet() {
   const { params } = useRoute<RouteProp<RootStackParamList, typeof Routes.ENS_CONFIRM_REGISTER_SHEET>>();
-  const { name: ensName, mode } = useENSRegistration();
-  const {
-    changedRecords,
-    images: { avatarUrl: initialAvatarUrl },
-  } = useENSModifiedRegistration();
+  const { name: ensName, mode, changedRecords } = useENSRegistration();
+  const initialAvatarUrl = useENSRegistrationImage('avatar');
   const { isSmallPhone } = useDimensions();
 
   const [accentColor, setAccentColor] = useRecoilState(accentColorAtom);
@@ -118,14 +116,15 @@ export function ENSConfirmRegisterSheet() {
 
   const { navigate, goBack } = useNavigation();
 
-  const { blurFields, values } = useENSRegistrationForm();
+  const { values } = useENSRegistrationForm();
   const accountProfile = useAccountProfileInfo();
 
   const avatarUrl = initialAvatarUrl || values.avatar;
 
   const name = ensName?.replace(ENS_DOMAIN, '');
   const { data: registrationData } = useENSSearch({
-    name,
+    name: mode === REGISTRATION_MODES.CREATE || mode === REGISTRATION_MODES.RENEW ? name : '',
+    yearsDuration: duration,
   });
 
   const [sendReverseRecord, setSendReverseRecord] = useState(
@@ -138,22 +137,19 @@ export function ENSConfirmRegisterSheet() {
     yearsDuration: duration,
   });
 
-  const { data: registrationCostsData } = useENSRegistrationCosts({
+  const registrationCostsData = useENSRegistrationCosts({
     name: ensName,
     rentPrice: registrationData?.rentPrice,
     sendReverseRecord,
     step,
     yearsDuration: duration,
   });
-  const { clearCurrentRegistrationName } = useENSRegistration();
 
   const goToProfileScreen = useCallback(() => {
-    InteractionManager.runAfterInteractions(() => {
-      goBack();
-      setTimeout(() => {
-        navigate(Routes.PROFILE_SCREEN);
-      }, 100);
+    goBack();
+    navigate(Routes.PROFILE_SCREEN);
 
+    InteractionManager.runAfterInteractions(() => {
       // revalidate nft data for ens collection
       const ensCollectionId = `${Network.mainnet}_${ENS_NFT_CONTRACT_ADDRESS}`;
       useNftsStore.getState().fetchNftCollection(ensCollectionId, true);
@@ -306,16 +302,15 @@ export function ENSConfirmRegisterSheet() {
   useFocusEffect(
     useCallback(() => {
       Keyboard.dismiss();
-      blurFields();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
   );
 
   useEffect(
     () => () => {
-      if (step === REGISTRATION_STEPS.RENEW || step === REGISTRATION_STEPS.SET_NAME) clearCurrentRegistrationName();
+      if (step === REGISTRATION_STEPS.RENEW || step === REGISTRATION_STEPS.SET_NAME) useEnsRegistrationStore.getState().clear();
     },
-    [clearCurrentRegistrationName, step]
+    [step]
   );
 
   return (
@@ -360,7 +355,7 @@ export function ENSConfirmRegisterSheet() {
                   )}
                   <Inset horizontal="30px (Deprecated)">
                     <Heading align="center" numberOfLines={1} color="primary (Deprecated)" size="26px / 30px (Deprecated)" weight="heavy">
-                      {abbreviateEnsForDisplay(ensName, 15)}
+                      {abbreviateName(ensName, 15)}
                     </Heading>
                   </Inset>
                   <Text color="accent" size="16px / 22px (Deprecated)" testID={`ens-confirm-register-label-${step}`} weight="heavy">

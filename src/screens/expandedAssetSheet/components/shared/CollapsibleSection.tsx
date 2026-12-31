@@ -10,12 +10,13 @@ import { useExpandedAssetSheetContext, type SectionId } from '../../context/Expa
 interface CollapsibleSectionProps {
   content: React.ReactNode;
   icon: string;
+  iconComponent?: React.ReactNode;
   id: SectionId;
   primaryText: string;
   secondaryText?: string;
 }
 
-export function CollapsibleSection({ content, icon, id, primaryText, secondaryText }: CollapsibleSectionProps) {
+export function CollapsibleSection({ content, icon, iconComponent, id, primaryText, secondaryText }: CollapsibleSectionProps) {
   const { expandedSections } = useExpandedAssetSheetContext();
 
   const expanded = useDerivedValue(() => {
@@ -36,6 +37,7 @@ export function CollapsibleSection({ content, icon, id, primaryText, secondaryTe
     <CollapsibleSectionBase
       content={content}
       icon={icon}
+      iconComponent={iconComponent}
       primaryText={primaryText}
       secondaryText={secondaryText}
       expanded={expanded}

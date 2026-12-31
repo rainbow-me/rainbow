@@ -13,14 +13,16 @@ import Animated, {
 
 import { caretConfig, SLIDER_COLLAPSED_HEIGHT, SLIDER_HEIGHT } from '@/__swaps__/screens/Swap/constants';
 import { NavigationSteps } from '@/__swaps__/screens/Swap/hooks/useSwapNavigation';
-import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-provider';
 import { type InputKeys } from '@/__swaps__/types/swap';
 import { getColorValueForThemeWorklet } from '@/__swaps__/utils/swaps';
 import { Box, useColorMode } from '@/design-system';
 import { IS_TEST } from '@/env';
 import { equalWorklet } from '@/framework/core/safeMath';
 
+import { useSwapContext } from '../providers/swap-context';
+
 export function SwapInputValuesCaret({ inputCaretType, disabled }: { inputCaretType: InputKeys; disabled?: SharedValue<boolean> }) {
+  const state = useSwapContext();
   const { isDarkMode } = useColorMode();
   const {
     configProgress,
@@ -32,7 +34,7 @@ export function SwapInputValuesCaret({ inputCaretType, disabled }: { inputCaretT
     outputProgress,
     SwapInputController,
     sliderPressProgress,
-  } = useSwapContext();
+  } = state;
 
   const inputMethod = SwapInputController.inputMethod;
   const inputValues = SwapInputController.inputValues;
