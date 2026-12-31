@@ -271,16 +271,17 @@ export async function prepareSwapTrade(
       requestedGasless = false;
       return prepare();
     });
-    const { solanaMessage: message } = takeRouteReviewDetails(prepared.executionId);
-    if (!message) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
-    const cost = prepared.review.gasless
-      ? { networkFee: 0n, accountReserve: 0n }
-      : await getSolanaNetworkCost({
-          rpc: getSolanaRpc(),
-          wallet: account.address,
-          message,
-          nativeInput: inputAsset.isNativeAsset ? input : 0n,
-        });
+    let cost = { networkFee: 0n, accountReserve: 0n };
+    if (!prepared.review.gasless) {
+      const { solanaMessage: message } = takeRouteReviewDetails(prepared.executionId);
+      if (!message) throw new Error('Unable to estimate the Solana network fee. Review a fresh quote.');
+      cost = await getSolanaNetworkCost({
+        rpc: getSolanaRpc(),
+        wallet: account.address,
+        message,
+        nativeInput: inputAsset.isNativeAsset ? input : 0n,
+      });
+    }
     const hasEnoughFundsForGas = await hasFundsForNetworkFee({ account, inputAsset, input, ...cost });
     trade = {
       sourceChain: 'solana',

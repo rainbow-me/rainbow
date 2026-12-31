@@ -88,7 +88,7 @@ export function configureSolanaMvpSdk(): RelayServiceClient {
                 ? (getBase64Decoder().decode(step.transaction.messageBytes) as TransactionMessageBytesBase64)
                 : undefined,
           });
-          // A rejected SDK preflight never consumes its review facts; bound abandoned preparations.
+          // Rejected preparations and gasless Solana quotes never consume their review facts, so bound them.
           if (routeReviewDetails.size > 8) {
             const oldest = routeReviewDetails.keys().next().value;
             if (oldest) routeReviewDetails.delete(oldest);
