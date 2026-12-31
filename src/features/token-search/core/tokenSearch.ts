@@ -196,16 +196,6 @@ export function getTokenSearchItems(result: TokenSearchResult): TokenSearchItem[
   return (result.sections ?? []).flatMap(section => (SECTION_TYPES.has(section.type) ? (section.items ?? []) : []));
 }
 
-/** Maps every result in display order, each opened on `chainId` when deployed there. */
-function toSearchAssets(result: TokenSearchResult, nativeAssetByChain: NativeAssetByChain, chainId: ChainId): SearchAsset[] {
-  const assets: SearchAsset[] = [];
-  for (const item of getTokenSearchItems(result)) {
-    const asset = toSearchAsset(item, nativeAssetByChain, chainId);
-    if (asset) assets.push(asset);
-  }
-  return assets;
-}
-
 /** Maps every supported deployment to its own result on its chain, in the order the backend lists them: one row per chain. */
 export function toSwapSearchAssetDeployments(
   item: TokenSearchItem,
@@ -219,52 +209,9 @@ export function toSwapSearchAssetDeployments(
   return parsed ? parsed.instances.map(instance => toDeploymentAsset(parsed, instance)) : [];
 }
 
-/** Results deployed on `chainId`, opened there and split by verification. */
-export function toChainSearchResults(
-  result: TokenSearchResult,
-  chainId: ChainId,
-  nativeAssetByChain: NativeAssetByChain
-): ChainSearchResults {
-  const results: ChainSearchResults = { verified: [], unverified: [] };
-  for (const asset of toSearchAssets(result, nativeAssetByChain, chainId)) {
-    if (asset.chainId !== chainId) continue;
-    (asset.isVerified ? results.verified : results.unverified).push(asset);
-  }
-  return results;
-}
-
 // The backend reports unknown decimals as 0, and an amount can't be quoted in a token with no decimals. Native coins
 // take the app's decimals.
 const isQuotable = ({ decimals }: { decimals: number }) => decimals > 0;
-
-/**
- * Verified results not deployed on `chainId` that exactly match `query`: by symbol or name, or, for an address query,
- * by the address of any of their deployments. Each one opens on its first deployment that can be quoted.
- */
-export function toCrosschainSearchResults(
-  result: TokenSearchResult,
-  query: string,
-  chainId: ChainId,
-  nativeAssetByChain: NativeAssetByChain
-): SearchAsset[] {
-  // As the backend reads it: a `$TICKER` is the ticker
-  const normalizedQuery = query.trim().replace(/^\$/, '').toLowerCase();
-  const assets: SearchAsset[] = [];
-  for (const item of getTokenSearchItems(result)) {
-    const parsed = parseToken(item, instance => parseInstance(instance, nativeAssetByChain));
-    if (!parsed) continue;
-    const selected = parsed.instances.find(isQuotable) ?? parsed.instances[0];
-    assets.push(toDeploymentAsset(parsed, selected));
-  }
-  return assets.filter(
-    asset =>
-      asset.isVerified &&
-      asset.networks[chainId] === undefined &&
-      (asset.symbol.toLowerCase() === normalizedQuery ||
-        asset.name.toLowerCase() === normalizedQuery ||
-        Object.values(asset.networks).some(network => isLowerCaseMatch(normalizedQuery, network?.address)))
-  );
-}
 
 export const SWAP_MAX_VERIFIED_RESULTS = 24;
 export const SWAP_MAX_UNVERIFIED_RESULTS = 6;

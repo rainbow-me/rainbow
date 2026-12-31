@@ -65,13 +65,12 @@ import {
   subWorklet,
   sumWorklet,
   toFixedWorklet,
-  truncateToDecimals,
 } from '@/framework/core/safeMath';
 import { getSizedImageUrl } from '@/handlers/imgix';
 import { type useAnimatedInterval } from '@/hooks/reanimated/useAnimatedInterval';
 import * as i18n from '@/languages';
 import { type RapSwapActionParameters } from '@/raps/references';
-import { getAssetBalance, useAssetBalance } from '@/resources/assets/assetBalance';
+import { getAssetBalance } from '@/resources/assets/assetBalance';
 import { userAssetsActions } from '@/state/assets/userAssets';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
 import { useStoreSharedValue } from '@/state/internal/hooks/useStoreSharedValue';
@@ -272,6 +271,7 @@ export function useSwapController() {
     currentCurrency,
     solanaAddress,
     isSwapping,
+    goBackOnSwapSubmit: initialValues.goBackOnSwapSubmit,
     onRetry: () => refreshSdkQuote(),
   });
   const { invalidate: invalidateSdkPreparation, canExecute: canExecuteSdkSwap, submit: submitSdkSwap, quoteAdapter: sdkQuoteAdapter } = sdk;
@@ -290,20 +290,19 @@ export function useSwapController() {
   const { onError: onEvmQuoteError } = evmQuoteAdapter;
   const quoteAdapter: SwapQuoteAdapter<SelectedSwapAsset, Quote | CrosschainQuote | SdkSwapQuote> = {
     enabled: quoteEnabled,
-    request: params =>
-      usesSdk.value
-        ? sdkQuoteAdapter.request(params)
-        : evmQuoteAdapter.request({ ...params, inputAsset: evmInputAsset, outputAsset: evmOutputAsset }),
+    request: params => {
+      // Read the selected assets directly, since the values derived from them can lag behind a selection.
+      const input = params.inputAsset.value;
+      const output = params.outputAsset.value;
+      return input && output && isEvmSwapAsset(input) && isEvmSwapAsset(output)
+        ? evmQuoteAdapter.request({ ...params, inputAsset: { value: input }, outputAsset: { value: output } })
+        : sdkQuoteAdapter.request(params);
+    },
     getPrice: (asset, _quote, side) => {
       'worklet';
       if (usesSdk.value) return getSdkQuotePrice(asset, _quote, side);
       const currentQuote = _quote.value;
       return getQuotePrice(asset, { value: currentQuote && !('executionId' in currentQuote) ? currentQuote : null }, side);
-    },
-    normalizeSliderAmount: (amount, asset) => {
-      'worklet';
-      // Trimmed so a full slider equals maxSwappableAmount, which updateMaxSwappableAmount relies on.
-      return usesSdk.value ? trimTrailingZeros(truncateToDecimals(String(amount), asset.decimals)) : amount;
     },
     onApplied: data => {
       if (data && 'executionId' in data) sdkQuoteAdapter.onApplied(data);
@@ -505,7 +504,7 @@ export function useSwapController() {
     isQuoteStale,
     outputAsset: internalSelectedOutputAsset,
     outputNativePrice,
-    quote,
+    quote: runtimeQuote,
     swapInfo,
   });
 
@@ -532,29 +531,6 @@ export function useSwapController() {
       }
     }
   );
-
-  const selectedInput = swapsStore(state => state.inputAsset);
-  const selectedOutput = swapsStore(state => state.outputAsset);
-  const inputHolding = useAssetBalance(isSdkRoute ? selectedInput : null);
-  const outputHolding = useAssetBalance(isSdkRoute ? selectedOutput : null);
-  useEffect(() => {
-    if (!isSdkRoute) return;
-    runOnUI(() => {
-      for (const [selected, expectedAsset, holding] of [
-        [internalSelectedInputAsset, selectedInput, inputHolding],
-        [internalSelectedOutputAsset, selectedOutput, outputHolding],
-      ] as const) {
-        const asset = selected.value;
-        if (!asset || asset.uniqueId !== expectedAsset?.uniqueId) continue;
-        selected.value = {
-          ...asset,
-          balance: holding?.balance ?? { amount: '0', display: `0 ${asset.symbol}` },
-          maxSwappableAmount: holding?.balance.amount ?? '0',
-          nativePrice: holding?.nativePrice,
-        };
-      }
-    })();
-  }, [isSdkRoute, selectedInput, selectedOutput, inputHolding, outputHolding, internalSelectedInputAsset, internalSelectedOutputAsset]);
 
   // Hold back gas from Max when the wallet pays the network fee in the token being sold. As in SyncSwapStateAndSharedValues, the
   // reserve is 1.5x the fee and only moves when the fee leaves 0.5x-1.5x, so refreshed quotes don't keep changing the amount.
@@ -719,18 +695,13 @@ export function useSwapController() {
         sliderXPosition: shouldResetSlider ? SLIDER_WIDTH * resetPercentage : sliderXPosition.value,
       });
 
-      const normalizedAmount =
-        usesSdk.value && internalSelectedInputAsset.value
-          ? trimTrailingZeros(truncateToDecimals(String(inputAmount), internalSelectedInputAsset.value.decimals))
-          : inputAmount;
       inputValues.modify(values => ({
         ...values,
-        inputAmount: normalizedAmount,
-        inputNativeValue: usesSdk.value ? mulWorklet(normalizedAmount, inputNativePrice.value) : inputNativeValue,
+        inputAmount,
+        inputNativeValue,
       }));
     },
     [
-      usesSdk,
       inputMethod,
       inputNativePrice,
       internalSelectedInputAsset,
@@ -848,12 +819,7 @@ export function useSwapController() {
         }
 
         let newSlippage: string | undefined;
-        if (
-          didInputAssetChange &&
-          currentInputChainId !== SOLANA_CHAIN_ID &&
-          previousInputChainId !== SOLANA_CHAIN_ID &&
-          currentInputChainId !== previousInputChainId
-        ) {
+        if (didInputAssetChange && currentInputChainId !== previousInputChainId) {
           const previousDefaultSlippage = getDefaultSlippageWorklet(previousInputChainId || ChainId.mainnet, SLIPPAGE_CONFIG);
 
           // If the user has not overridden the default slippage, update it
@@ -863,14 +829,11 @@ export function useSwapController() {
           }
         }
 
-        if (didFlipAssets && usesSdk.value && internalSelectedInputAsset.value) {
-          const inputAmount = truncateToDecimals(String(inputValues.value.inputAmount), internalSelectedInputAsset.value.decimals);
-          inputValues.modify(values => ({ ...values, inputAmount, inputNativeValue: mulWorklet(inputAmount, inputNativePrice.value) }));
-          lastTypedInput.value = 'inputAmount';
-        }
         updateInputValues({ didFlipAssets, didInputAssetChange, didOutputAssetChange, percentageToSell });
 
-        if (previousUsesSdk !== usesSdk.value) {
+        const nextUsesSdk =
+          internalSelectedInputAsset.value?.chainId === SOLANA_CHAIN_ID || internalSelectedOutputAsset.value?.chainId === SOLANA_CHAIN_ID;
+        if (previousUsesSdk !== nextUsesSdk) {
           runtimeQuote.value = null;
           hasEnoughFundsForGas.value = undefined;
         }
@@ -1274,7 +1237,7 @@ function extendSelectedAsset(
     ...asset,
     ...getSwapAssetColors(asset),
     balance: holding?.balance ?? { amount: '0', display: `0 ${asset.symbol}` },
-    maxSwappableAmount: holding?.balance.amount ?? '0',
+    maxSwappableAmount: trimTrailingZeros(holding?.balance.amount ?? '0'),
     nativePrice: holding?.nativePrice,
   };
 }

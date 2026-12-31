@@ -50,6 +50,7 @@ const mocks = vi.hoisted(() => ({
   feeRequest: vi.fn(),
   minimumBalance: vi.fn(),
   solanaMessage: '',
+  takeRouteReviewDetails: vi.fn(),
   rpcUrl: undefined as string | undefined,
   gasless: true,
   sponsorship: 'full' as RouteSponsorship,
@@ -96,11 +97,7 @@ vi.mock('./solanaRpc', () => ({
 }));
 vi.mock('./mvpSdk', async original => ({
   ...(await original<typeof import('./mvpSdk')>()),
-  takeRouteReviewDetails: () => ({
-    solanaMessage: mocks.solanaMessage,
-    willDelegate: mocks.willDelegate,
-    walletTransactions: mocks.walletTransactions,
-  }),
+  takeRouteReviewDetails: mocks.takeRouteReviewDetails,
 }));
 vi.mock('react-native-dotenv', () => ({
   RAINBOW_RELAY_API_KEY: 'test',
@@ -196,6 +193,11 @@ beforeEach(() => {
   mocks.fee.mockResolvedValue({ value: 5000n });
   mocks.minimumBalance.mockResolvedValue(MINIMUM_BALANCE);
   mocks.solanaMessage = getBase64Decoder().decode(messageBytes);
+  mocks.takeRouteReviewDetails.mockImplementation(() => ({
+    solanaMessage: mocks.solanaMessage,
+    willDelegate: mocks.willDelegate,
+    walletTransactions: mocks.walletTransactions,
+  }));
   mocks.balance.mockResolvedValue({ value: 13_686_013n });
   mocks.relayExecute.mockResolvedValue({ status: 'PENDING', updatedAtMs: 1 });
   mocks.execute.mockImplementation(prepared => submitToRelay(prepared.executionId));
@@ -459,6 +461,40 @@ describe('normal swap UI SDK entry points', () => {
     mocks.balance.mockResolvedValue({ value: 999999n });
     pendingTransactionsActions.clearPendingTransactions();
     await expect(prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('Insufficient SOL');
+  });
+  it('rechecks SOL funds before signing a sponsored swap', async () => {
+    mocks.balance.mockResolvedValue({ value: 1_000_000n });
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
+    const sign = vi.fn().mockResolvedValue(new Uint8Array(64));
+    vi.mocked(withSolanaSigner).mockImplementation(async (_account, operation) =>
+      operation({ address: address(account.address), signTransactionMessage: sign })
+    );
+    mocks.execute.mockImplementation(async (_prepared, client) => {
+      await client.signer.signTransactionMessage({ cluster: 'mainnet', messageBytes });
+      return submitToRelay();
+    });
+    mocks.balance.mockResolvedValue({ value: 999_999n });
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Insufficient SOL');
+    expect(mocks.execute).toHaveBeenCalledOnce();
+    expect(sign).not.toHaveBeenCalled();
+    expect(mocks.relayExecute).not.toHaveBeenCalled();
+  });
+  it.each(['base-eth', 'sol'] as const)('rejects a %s quote at its exact expiry before unlocking the wallet', async input => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[input], TEST_SWAP_ASSETS['bonk'], '0.001');
+    vi.setSystemTime(Number(trade.prepared.review.expiresAt) * 1000);
+    await expect(executeMvpTrade(trade)).rejects.toThrow('Quote expired');
+    expect(loadWallet).not.toHaveBeenCalled();
+    expect(withSolanaSigner).not.toHaveBeenCalled();
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
+  it('needs the cached Solana message only when the wallet pays the network fee', async () => {
+    mocks.takeRouteReviewDetails.mockImplementation(() => {
+      throw new Error('Missing review details');
+    });
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001');
+    expect(trade).toMatchObject({ networkFee: 0n, accountReserve: 0n });
+    mocks.gasless = false;
+    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['sol'], TEST_SWAP_ASSETS['bonk'], '0.001')).rejects.toThrow('Missing review details');
   });
   it('does not fall back to wallet-paid fees for unrelated errors', async () => {
     mocks.prepare.mockRejectedValueOnce(new Error('Route unavailable'));

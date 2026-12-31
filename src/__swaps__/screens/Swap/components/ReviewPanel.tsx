@@ -10,7 +10,6 @@ import Animated, {
   withDelay,
   withSpring,
 } from 'react-native-reanimated';
-import { formatUnits } from 'viem';
 
 import { AnimatedChainImage } from '@/__swaps__/screens/Swap/components/AnimatedChainImage';
 import { ReviewGasButton } from '@/__swaps__/screens/Swap/components/GasButton';
@@ -276,7 +275,7 @@ export function ReviewPanel() {
 
   const sdkMinimum = trade?.prepared.review.output.minimumAmount;
   const sdkMinimumDisplay =
-    sdkMinimum === undefined || !trade ? unknown : `${formatUnits(sdkMinimum, trade.outputAsset.decimals)} ${trade.outputAsset.symbol}`;
+    sdkMinimum === undefined || !trade ? unknown : convertRawAmountToBalanceWorklet(sdkMinimum.toString(), trade.outputAsset).display;
   const minReceivedOrMaxSoldValue = useDerivedValue(() => {
     if (isSdkRoute) return sdkMinimumDisplay;
     const isInputBasedTrade = lastTypedInput.value === 'inputAmount' || lastTypedInput.value === 'inputNativeValue';

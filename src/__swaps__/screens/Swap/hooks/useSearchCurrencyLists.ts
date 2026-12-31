@@ -46,6 +46,7 @@ export function useSearchCurrencyLists() {
   const tokenSearchV2Results = useSwapTokenSearchV2Results();
   // Undefined means the new search is inactive; loading must not show legacy or another chain’s defaults.
   const showTokenSearchV2 = tokenSearchV2Results !== undefined;
+  const didTokenSearchV2Fail = useSwapTokenSearchStore(state => state.getStatus('isError'));
   const verifiedAssets = showTokenSearchV2
     ? { results: tokenSearchV2Results?.verified, crosschainResults: tokenSearchV2Results?.crosschain }
     : toChainId === SOLANA_CHAIN_ID
@@ -63,23 +64,32 @@ export function useSearchCurrencyLists() {
     state => getBridgedAsset(state.inputAsset, state.selectedOutputChainId ?? ChainId.mainnet),
     isUniqueIdEqual
   );
-  const query = useSwapsSearchStore(state => state.searchQuery.trim());
+  const query = useSwapsSearchStore(state => {
+    const query = state.searchQuery.trim();
+    // Solana addresses are case-sensitive
+    return isSolanaAddress(query) ? query : query.toLowerCase();
+  });
   const popularAssets = isEvmChainId(toChainId) ? cachedPopularAssets : undefined;
 
+  const solanaEnabled = !!useSolanaBalancesAddress();
+  const isChainDisabled = toChainId === SOLANA_CHAIN_ID && !solanaEnabled;
+
   const getRecentSwapsByChain = useSwapsStore(state => state.getRecentSwapsByChain);
-  const recentSwaps = useMemo(() => getRecentSwapsByChain(toChainId), [getRecentSwapsByChain, toChainId]);
+  const recentSwaps = useMemo(
+    () => (isChainDisabled ? [] : getRecentSwapsByChain(toChainId)),
+    [getRecentSwapsByChain, isChainDisabled, toChainId]
+  );
 
   const [isContractSearch, keys] = useMemo(() => {
     const isContract = isAddress(query) || isSolanaAddress(query);
     return [isContract, isContract ? ADDRESS_SEARCH_KEY : NAME_SYMBOL_SEARCH_KEYS];
   }, [query]);
 
-  const solanaEnabled = !!useSolanaBalancesAddress();
   const unfilteredFavorites = useMemo(() => {
-    if (toChainId === SOLANA_CHAIN_ID && !solanaEnabled) return undefined;
+    if (isChainDisabled) return undefined;
     const filtered: SwapTokenListAsset[] = getFavoriteAssets(favorites, toChainId);
     return filtered.length ? filtered : undefined;
-  }, [favorites, toChainId, solanaEnabled]);
+  }, [favorites, isChainDisabled, toChainId]);
 
   const filteredBridgeAsset = useMemo(() => {
     if (!bridgedInputAsset) return null;
@@ -115,7 +125,6 @@ export function useSearchCurrencyLists() {
 
   const data = useDeepCompareMemo(() => {
     return {
-      isLoading: false,
       results: buildListSectionsData({
         combinedData: {
           bridgeAsset: filteredBridgeAsset,
@@ -162,7 +171,7 @@ export function useSearchCurrencyLists() {
     analytics.track(analytics.event.tokenList, params);
   }, [data.results, toChainId]);
 
-  return { ...data, favorites };
+  return { ...data, favorites, isLoading: tokenSearchV2Results === null && !didTokenSearchV2Fail };
 }
 
 function getBridgedAsset(inputAsset: SelectedSwapAsset | ParsedSearchAsset | null, toChainId: SupportedChainId): SwapTokenListAsset | null {

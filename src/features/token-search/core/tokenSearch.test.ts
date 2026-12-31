@@ -1,14 +1,13 @@
 import { type Address } from 'viem';
 import { describe, expect, it } from 'vitest';
 
+import { getSwapSearchResults } from '@/__swaps__/screens/Swap/resources/search/supportedTokenSearch';
 import { type SearchAsset } from '@/__swaps__/types/search';
 import { ChainId } from '@/features/network/types/backendNetworks';
 
 import {
   getTokenSearchItems,
   needsCrosschainSwapSearch,
-  toChainSearchResults,
-  toCrosschainSearchResults,
   toSearchAsset,
   toSwapSearchAssetDeployments,
   toSwapSearchResults,
@@ -289,13 +288,13 @@ describe('swap results', () => {
   };
 
   it('splits results deployed on the output chain by verification, in display order, opened on that chain', () => {
-    const { verified, unverified } = toChainSearchResults(result, ChainId.bsc, NATIVE_ASSET_BY_CHAIN);
+    const { verified, unverified } = getSwapSearchResults(result, ChainId.bsc, NATIVE_ASSET_BY_CHAIN, false);
     expect(verified.map(asset => [asset.symbol, asset.chainId, asset.address, asset.decimals])).toEqual([
       ['USDC', ChainId.bsc, USDC_BSC, 18],
     ]);
     expect(unverified).toEqual([]);
 
-    const onBase = toChainSearchResults(result, ChainId.base, NATIVE_ASSET_BY_CHAIN);
+    const onBase = getSwapSearchResults(result, ChainId.base, NATIVE_ASSET_BY_CHAIN, false);
     expect(onBase.verified.map(asset => asset.symbol)).toEqual(['USDC', 'USDBC']);
     expect(onBase.unverified.map(asset => asset.symbol)).toEqual(['USDCX', 'USDC2']);
   });
@@ -306,11 +305,13 @@ describe('swap results', () => {
     { name: 'name', query: 'usd coin (bridged)', expected: ['USDC.E'] },
     { name: 'address of any deployment', query: '0x' + '4'.repeat(40), expected: ['USDC.E'] },
   ])('keeps verified results on other chains that exactly match by $name', ({ query, expected }) => {
-    expect(toCrosschainSearchResults(result, query, ChainId.base, NATIVE_ASSET_BY_CHAIN).map(asset => asset.symbol)).toEqual(expected);
+    expect(getSwapSearchResults(result, ChainId.base, NATIVE_ASSET_BY_CHAIN, false, query).crosschain.map(asset => asset.symbol)).toEqual(
+      expected
+    );
   });
 
   it('matches a pasted address against a deployment other than the one the result opens', () => {
-    const results = toCrosschainSearchResults(result, USDC_MAINNET, ChainId.polygon, NATIVE_ASSET_BY_CHAIN);
+    const results = getSwapSearchResults(result, ChainId.polygon, NATIVE_ASSET_BY_CHAIN, false, USDC_MAINNET).crosschain;
     expect(results.map(asset => [asset.symbol, asset.chainId, asset.address])).toEqual([['USDC', ChainId.base, USDC_BASE]]);
   });
 
@@ -323,13 +324,13 @@ describe('swap results', () => {
         },
       ],
     };
-    const results = toCrosschainSearchResults(noDecimalsFirst, 'usdc', ChainId.polygon, NATIVE_ASSET_BY_CHAIN);
+    const results = getSwapSearchResults(noDecimalsFirst, ChainId.polygon, NATIVE_ASSET_BY_CHAIN, false, 'usdc').crosschain;
     expect(results.map(asset => [asset.chainId, asset.address, asset.decimals])).toEqual([[ChainId.base, USDC_BASE, 6]]);
   });
 
   it('excludes cross-chain results deployed on the output chain', () => {
-    expect(toCrosschainSearchResults(result, USDC_BSC, ChainId.bsc, NATIVE_ASSET_BY_CHAIN)).toEqual([]);
-    expect(toCrosschainSearchResults(result, 'usdc', ChainId.bsc, NATIVE_ASSET_BY_CHAIN).map(asset => asset.address)).toEqual([
+    expect(getSwapSearchResults(result, ChainId.bsc, NATIVE_ASSET_BY_CHAIN, false, USDC_BSC).crosschain).toEqual([]);
+    expect(getSwapSearchResults(result, ChainId.bsc, NATIVE_ASSET_BY_CHAIN, false, 'usdc').crosschain.map(asset => asset.address)).toEqual([
       '0x' + '3'.repeat(40),
     ]);
   });
@@ -439,7 +440,7 @@ describe('swap search rules', () => {
         },
       ],
     };
-    const onChain = toChainSearchResults(result, ChainId.base, NATIVE_ASSET_BY_CHAIN);
+    const onChain = getSwapSearchResults(result, ChainId.base, NATIVE_ASSET_BY_CHAIN, false);
 
     const results = toSwapSearchResults({ onChain, crosschain: [asset('NODEC_C', { decimals: 0 })], query: 'usdc', isAddressQuery: false });
 
