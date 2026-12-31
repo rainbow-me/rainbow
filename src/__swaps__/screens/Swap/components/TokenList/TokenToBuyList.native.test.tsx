@@ -14,20 +14,25 @@ type Row = { asset: SearchAsset; isFavorite: boolean };
 const mocks = vi.hoisted(() => ({
   list: { isLoading: false, results: [] as unknown[], favorites: {} },
   renderRow: vi.fn<(props: Row) => null>(() => null),
+  renderChains: vi.fn(() => null),
+  renderEmpty: vi.fn(() => null),
   swapContext: { outputProgress: { value: 0 } },
 }));
 
 vi.mock('react-native-reanimated', () => ({
   default: {
     FlatList: ({
+      ListEmptyComponent,
       data,
       keyExtractor,
       renderItem,
     }: {
+      ListEmptyComponent: ReactNode;
       data: TokenToBuyListItem[];
       keyExtractor: (item: TokenToBuyListItem) => string;
       renderItem: (info: { item: TokenToBuyListItem }) => ReactNode;
-    }) => data.map(item => <React.Fragment key={keyExtractor(item)}>{renderItem({ item })}</React.Fragment>),
+    }) =>
+      data.length ? data.map(item => <React.Fragment key={keyExtractor(item)}>{renderItem({ item })}</React.Fragment>) : ListEmptyComponent,
     View: () => null,
   },
   useAnimatedRef: () => ({ current: null }),
@@ -35,13 +40,12 @@ vi.mock('react-native-reanimated', () => ({
   useDerivedValue: () => ({}),
 }));
 vi.mock('@/__swaps__/screens/Swap/components/CoinRow', () => ({ COIN_ROW_WITH_PADDING_HEIGHT: 56, CoinRow: mocks.renderRow }));
-vi.mock('@/__swaps__/screens/Swap/components/TokenList/ChainSelection', () => ({ ChainSelection: () => null }));
-vi.mock('@/__swaps__/screens/Swap/components/TokenList/ListEmpty', () => ({ ListEmpty: () => null }));
+vi.mock('@/__swaps__/screens/Swap/components/TokenList/ChainSelection', () => ({ ChainSelection: mocks.renderChains }));
+vi.mock('@/__swaps__/screens/Swap/components/TokenList/ListEmpty', () => ({ ListEmpty: mocks.renderEmpty }));
 vi.mock('@/__swaps__/screens/Swap/constants', () => ({ EXPANDED_INPUT_HEIGHT: 100 }));
 vi.mock('@/__swaps__/screens/Swap/hooks/useSearchCurrencyLists', () => ({ useSearchCurrencyLists: () => mocks.list }));
-vi.mock('@/__swaps__/screens/Swap/providers/evm-swap-provider', () => ({ useEvmSwapContext: () => mocks.swapContext }));
+vi.mock('@/__swaps__/screens/Swap/providers/swap-context', () => ({ useSwapContext: () => mocks.swapContext }));
 vi.mock('@/__swaps__/screens/Swap/resources/search/searchV2', () => ({ useSwapsSearchStore: {} }));
-vi.mock('@/__swaps__/utils/assets', () => ({ parseSearchAsset: vi.fn() }));
 vi.mock('@/__swaps__/utils/swaps', () => ({ getChainColorWorklet: vi.fn() }));
 vi.mock('@/components/AnimatedComponents/AnimatedTextIcon', () => ({ AnimatedTextIcon: () => null }));
 vi.mock('@/components/animations/animationConfigs', () => ({ TIMING_CONFIGS: {} }));
@@ -50,7 +54,6 @@ vi.mock('@/design-system', () => ({ Box: ({ children }: { children: ReactNode })
 vi.mock('@/features/network/stores/backendNetworksStore', () => ({
   useBackendNetworksStore: { getState: () => ({ getSupportedChainIds: () => [1] }) },
 }));
-vi.mock('@/state/assets/userAssets', () => ({ userAssetsActions: {} }));
 vi.mock('@/utils/deviceUtils', () => ({ DEVICE_WIDTH: 300 }));
 
 const renderer = await vi.importActual<ReactNativeType>('react-native/Libraries/Renderer/implementations/ReactNativeRenderer-dev');
@@ -93,6 +96,7 @@ async function showList(tokens: SearchAsset[], favorites: SearchAsset[] = []) {
 const tokens = Array.from({ length: 20 }, (_, index) => token(index + 1));
 
 beforeEach(async () => {
+  mocks.renderEmpty.mockClear();
   await showList(tokens);
 });
 
@@ -116,4 +120,12 @@ it.each([
   ['icon', { icon_url: 'https://example.com/new.png' }, { name: 'Token 3', icon: 'https://example.com/new.png' }],
 ])('renders only the row whose %s changed', async (_field, change, expected) => {
   expect(await showList(tokens.with(2, { ...tokens[2], ...change }))).toEqual([{ ...expected, isFavorite: false }]);
+});
+
+it.each([true, false])('keeps the chain selector while loading, and only reports no results once loaded (loading: %s)', async isLoading => {
+  mocks.renderChains.mockClear();
+  mocks.list = { isLoading, results: [], favorites: {} };
+  await act(async () => renderer.render(<TokenToBuyList />, 154, undefined, undefined));
+  expect(mocks.renderChains).toHaveBeenCalled();
+  expect(mocks.renderEmpty).toHaveBeenCalledTimes(isLoading ? 0 : 1);
 });

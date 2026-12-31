@@ -6,12 +6,12 @@ import { useNavigation } from '@/navigation/Navigation';
 import { useRoute } from '@/navigation/RouteContext';
 import type Routes from '@/navigation/routesNames';
 
-import { useEvmSwapContext } from '../providers/evm-swap-provider';
+import { useSwapContext } from '../providers/swap-context';
 
 export const SwapRouteParamsObserver = () => {
   const route = useRoute<typeof Routes.SWAP>();
   const { setParams } = useNavigation<typeof Routes.SWAP>();
-  const { setAsset, SwapNavigation } = useEvmSwapContext();
+  const { setAsset, SwapNavigation } = useSwapContext();
 
   useOnChange(() => {
     setAsset(

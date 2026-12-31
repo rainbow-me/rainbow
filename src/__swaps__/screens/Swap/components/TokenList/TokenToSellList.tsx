@@ -1,21 +1,19 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { InteractionManager, StyleSheet, type Insets } from 'react-native';
 
-import Animated, { runOnUI, useAnimatedRef, useAnimatedStyle, useDerivedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedRef, useAnimatedStyle, useDerivedValue } from 'react-native-reanimated';
 
 import { COIN_ROW_WITH_PADDING_HEIGHT, CoinRow } from '@/__swaps__/screens/Swap/components/CoinRow';
 import { ListEmpty } from '@/__swaps__/screens/Swap/components/TokenList/ListEmpty';
-import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
-import type { ParsedSearchAsset } from '@/__swaps__/types/assets';
-import { SwapAssetType } from '@/__swaps__/types/swap';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
+import { useSwapHoldings, useSwapHoldingSearchResults } from '@/__swaps__/screens/Swap/resources/swapUserAssets';
+import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { analytics } from '@/analytics';
 import { NAVBAR_HEIGHT_WITH_PADDING } from '@/components/navbar/constants';
 import { TOKEN_SEARCH_FOCUSED_INPUT_HEIGHT } from '@/components/token-search/constants';
-import { getUniqueId } from '@/entities/assetId';
 import { useDelayedMount } from '@/hooks/useDelayedMount';
 import * as i18n from '@/languages';
-import { useUserAssetsStore } from '@/state/assets/userAssets';
-import { userAssetsSearchActions, useUserAssetSearchResults } from '@/state/assets/userAssetsSearch';
+import { userAssetsSearchActions } from '@/state/assets/userAssetsSearch';
 import { swapsStore } from '@/state/swaps/swapsStore';
 import { DEVICE_WIDTH } from '@/utils/deviceUtils';
 
@@ -51,27 +49,16 @@ export const TokenToSellList = () => {
 const MemoizedCoinRow = memo(CoinRow) as typeof CoinRow;
 
 const TokenToSellListComponent = () => {
-  const { inputProgress, internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, setAsset } =
-    useEvmSwapContext();
+  const { inputProgress, selectListAsset } = useSwapContext();
 
-  const userAssetIds = useUserAssetSearchResults();
-  const userAssets = useUserAssetsStore(state => state.userAssets);
+  const userAssetIds = useSwapHoldingSearchResults();
+  const userAssets = useSwapHoldings();
 
   const handleSelectToken = useCallback(
-    (token: ParsedSearchAsset | null) => {
+    (token: SwapTokenListAsset | null) => {
       if (!token) return;
 
-      runOnUI(() => {
-        if (internalSelectedOutputAsset.value && getUniqueId(token.address, token.chainId) !== internalSelectedInputAsset.value?.uniqueId) {
-          isQuoteStale.value = 1;
-          isFetching.value = true;
-        }
-      })();
-
-      setAsset({
-        type: SwapAssetType.inputAsset,
-        asset: token,
-      });
+      selectListAsset(token, false);
 
       const inputSearchQuery = userAssetsSearchActions.getSearchQuery();
       setTimeout(() => {
@@ -86,7 +73,7 @@ const TokenToSellListComponent = () => {
         });
       }, 200);
     },
-    [internalSelectedInputAsset, internalSelectedOutputAsset, isFetching, isQuoteStale, setAsset]
+    [selectListAsset]
   );
 
   const animatedListPadding = useAnimatedStyle(() => {

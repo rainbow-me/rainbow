@@ -4,7 +4,7 @@ import { type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useDerivedValue, withSpring } from 'react-native-reanimated';
 
 import { SwapWarningType } from '@/__swaps__/screens/Swap/hooks/useSwapWarning';
-import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import { AnimatedText, Box } from '@/design-system';
 import { type SharedOrDerivedValueText } from '@/design-system/components/Text/AnimatedText';
@@ -17,7 +17,7 @@ export const SwapWarning = () => {
     SwapWarning: { swapWarning },
     isFetching,
     isQuoteStale,
-  } = useEvmSwapContext();
+  } = useSwapContext();
 
   const warningTitle = useDerivedValue(() => {
     if (swapWarning.value.type === SwapWarningType.none) {

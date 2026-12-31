@@ -19,7 +19,7 @@ const SUBMISSION_CALLBACKS = new Map<RelayExecutionId, () => void>();
 // shortcut: the preview SDK hides wallet steps; retain review facts until it exposes them on PreparedRouteExecution.
 const routeReviewDetails = new Map<
   RelayExecutionId,
-  { walletTransactions: WalletTransaction[]; solanaMessage?: TransactionMessageBytesBase64 }
+  { willDelegate: boolean; walletTransactions: WalletTransaction[]; solanaMessage?: TransactionMessageBytesBase64 }
 >();
 
 export function onSolanaMvpSubmission(executionId: RelayExecutionId, callback: () => void): () => void {
@@ -82,6 +82,7 @@ export function configureSolanaMvpSdk(): RelayServiceClient {
         if (request.intent.kind === 'asset-route') {
           const step = prepared.walletProgram[0];
           routeReviewDetails.set(prepared.executionId, {
+            willDelegate: prepared.walletProgram.some(step => step.kind === 'signAuthorization'),
             walletTransactions: prepared.walletProgram.flatMap(step => (step.kind === 'sendTransaction' ? [step.transaction] : [])),
             solanaMessage:
               step?.kind === 'signTransaction'

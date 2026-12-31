@@ -2,7 +2,8 @@ import { createQueryStore } from '@storesjs/stores';
 import { TOKEN_SEARCH_URL } from 'react-native-dotenv';
 
 import { type SearchAsset } from '@/__swaps__/types/search';
-import { type ChainId } from '@/features/network/types/backendNetworks';
+import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { time } from '@/framework/core/utils/time';
 import { RainbowFetchClient } from '@/framework/data/http/rainbowFetch';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
@@ -44,7 +45,12 @@ export const usePopularTokensStore = createQueryStore<SearchAsset[], PopularToke
     enabled: false,
     fetcher: popularTokensQueryFunction,
     cacheTime: time.days(1),
-    params: { chainId: $ => $(useSwapsStore).selectedOutputChainId },
+    params: {
+      chainId: $ => {
+        const chainId = $(useSwapsStore).selectedOutputChainId;
+        return isEvmChainId(chainId) ? chainId : ChainId.mainnet;
+      },
+    },
     staleTime: time.minutes(15),
   },
 

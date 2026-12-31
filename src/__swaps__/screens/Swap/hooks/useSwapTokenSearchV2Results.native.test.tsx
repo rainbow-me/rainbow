@@ -7,6 +7,9 @@ import { useSwapsSearchStore, useSwapTokenSearchStore } from '@/__swaps__/screen
 import { TOKEN_SEARCH_V2 } from '@/features/config/constants/experimental';
 import { useExperimentalConfigStore } from '@/features/config/stores/experimentalConfigStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { SOLANA_CHAIN_ID, SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
+import { useSolanaBalancesAddress } from '@/features/solana/data/solanaBalancesStore';
 import { type TokenSearchItem } from '@/features/token-search/core/tokenSearch';
 import { fetchTokenSearch } from '@/features/token-search/data/tokenSearch';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
@@ -32,7 +35,7 @@ const searchTokens = vi.mocked(fetchTokenSearch);
 let failingQueries: string[] = [];
 let shown: string | null | undefined;
 
-function token(symbol: string): TokenSearchItem {
+function token(symbol: string, chainId: SupportedChainId): TokenSearchItem {
   return {
     id: symbol,
     token: {
@@ -40,7 +43,15 @@ function token(symbol: string): TokenSearchItem {
       name: symbol,
       iconUrl: 'https://example.com/icon.png',
       verification: 'VERIFICATION_STATUS_VERIFIED',
-      instances: [{ assetId: `eip155:8453/erc20:0x${symbol.charCodeAt(0).toString(16).padStart(40, '0')}`, decimals: 18 }],
+      instances: [
+        {
+          assetId:
+            chainId === SOLANA_CHAIN_ID
+              ? `${SOLANA_MAINNET_CHAIN}/token:JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN`
+              : `eip155:${chainId}/erc20:0x${symbol.charCodeAt(0).toString(16).padStart(40, '0')}`,
+          decimals: 18,
+        },
+      ],
     },
   };
 }
@@ -62,9 +73,15 @@ async function type(searchQuery: string, expected: string | null | undefined) {
 
 beforeEach(() => {
   failingQueries = [];
-  searchTokens.mockImplementation(async ({ query }) => {
+  searchTokens.mockReset();
+  useSwapTokenSearchStore.setState({ queryCache: {} });
+  searchTokens.mockImplementation(async ({ query, chainIds }) => {
     if (failingQueries.includes(query)) throw new Error('offline');
-    return { sections: [{ type: 'SECTION_TYPE_TOP', items: [token(query.toUpperCase())] }] };
+    return {
+      sections: [
+        { type: 'SECTION_TYPE_TOP', items: [token(query.toUpperCase() || `DEFAULT-${chainIds?.[0]}`, chainIds?.[0] ?? ChainId.base)] },
+      ],
+    };
   });
   useExperimentalConfigStore.getState().setFlag(TOKEN_SEARCH_V2, true);
   useSwapsStore.setState({ selectedOutputChainId: ChainId.base });
@@ -86,10 +103,10 @@ it('keeps the last results shown when an edited query fails, including results s
   await type('usdcz', 'USDC');
 });
 
-it('shows no results when the first query after the field was cleared fails', async () => {
+it('loads defaults again when the field is cleared and isolates a failed first typed query', async () => {
   failingQueries = ['pepe'];
   await type('usdc', 'USDC');
-  await type('', undefined);
+  await type('', 'DEFAULT-8453');
   await type('pepe', null);
 });
 
@@ -99,4 +116,68 @@ it('shows no results from another output chain when a search fails after switchi
   await act(async () => useSwapsStore.setState({ selectedOutputChainId: ChainId.arbitrum }));
   await vi.waitFor(() => expect(useSwapTokenSearchStore.getState().getStatus('isError')).toBe(true));
   await vi.waitFor(() => expect(shown).toBeNull());
+});
+
+vi.mock('@/features/solana/data/solanaBalancesStore', async () => {
+  const { createBaseStore } = await import('@storesjs/stores');
+  return { useSolanaBalancesAddress: createBaseStore<string | null>(() => null) };
+});
+
+it('never shows another chain while loading and returns to a populated cached default', async () => {
+  await type('', 'DEFAULT-8453');
+  searchTokens.mockImplementation(() => new Promise(() => {}));
+  await act(async () => useSwapsStore.setState({ selectedOutputChainId: ChainId.arbitrum }));
+  expect(shown).toBeNull();
+  await act(async () => useSwapsSearchStore.setState({ searchQuery: 'eth' }));
+  expect(shown).toBeNull();
+  await act(async () => {
+    useSwapsSearchStore.setState({ searchQuery: '' });
+    useSwapsStore.setState({ selectedOutputChainId: ChainId.base });
+  });
+  await vi.waitFor(() => expect(shown).toBe('DEFAULT-8453'));
+});
+
+it.each([false, true])(
+  'retains the matching cached default (empty: %s) during a failed refresh and replaces it on success',
+  async empty => {
+    await type('', 'DEFAULT-8453');
+    searchTokens.mockResolvedValue(
+      empty ? {} : { sections: [{ type: 'SECTION_TYPE_TOKENS', items: [token('CACHED', ChainId.arbitrum)] }] }
+    );
+    await act(async () => useSwapsStore.setState({ selectedOutputChainId: ChainId.arbitrum }));
+    await vi.waitFor(() =>
+      expect(
+        useSwapTokenSearchStore.getState().getCacheEntry({ query: '', chainId: ChainId.arbitrum, includeSolana: false })?.data
+      ).toBeTruthy()
+    );
+    expect(shown).toBe(empty ? null : 'CACHED');
+    await act(async () => useSwapsStore.setState({ selectedOutputChainId: ChainId.base }));
+    await vi.waitFor(() => expect(shown).toBe('DEFAULT-8453'));
+    searchTokens.mockRejectedValue(new Error('offline'));
+    await act(async () => useSwapsStore.setState({ selectedOutputChainId: ChainId.arbitrum }));
+    expect(shown).toBe(empty ? null : 'CACHED');
+    await act(async () => {
+      await useSwapTokenSearchStore.getState().fetch(undefined, { force: true });
+    });
+    expect(useSwapTokenSearchStore.getState().getStatus('isError')).toBe(true);
+    expect(shown).toBe(empty ? null : 'CACHED');
+    searchTokens.mockResolvedValue({ sections: [{ type: 'SECTION_TYPE_TOKENS', items: [token('FRESH', ChainId.arbitrum)] }] });
+    await act(async () => {
+      await useSwapTokenSearchStore.getState().fetch(undefined, { force: true });
+    });
+    expect(shown).toBe('FRESH');
+  }
+);
+
+it('separates Solana availability and restores EVM defaults when returning', async () => {
+  await type('', 'DEFAULT-8453');
+  await act(async () => {
+    useSolanaBalancesAddress.setState('enabled');
+    useSwapsStore.setState({ selectedOutputChainId: SOLANA_CHAIN_ID });
+  });
+  await vi.waitFor(() => expect(shown).toBe(`DEFAULT-${SOLANA_CHAIN_ID}`));
+  await act(async () => useSolanaBalancesAddress.setState(null));
+  expect(shown).toBeUndefined();
+  await act(async () => useSwapsStore.setState({ selectedOutputChainId: ChainId.base }));
+  await vi.waitFor(() => expect(shown).toBe('DEFAULT-8453'));
 });

@@ -18,12 +18,12 @@ import { SwapCoinIconTextFallback } from './SwapCoinIconTextFallback';
 
 export const AnimatedSwapCoinIcon = memo(function AnimatedSwapCoinIcon({
   assetType,
-  size = 32,
+  size = 36,
   chainSize = size / 2,
   showBadge = true,
 }: {
   assetType: 'input' | 'output';
-  size?: number;
+  size?: 16 | 36;
   chainSize?: number;
   showBadge?: boolean;
 }) {
@@ -35,7 +35,7 @@ export const AnimatedSwapCoinIcon = memo(function AnimatedSwapCoinIcon({
   const didErrorForUniqueId = useSharedValue<string | undefined>(undefined);
 
   // Shield animated props from unnecessary updates to avoid flicker
-  const coinIconUrl = useDerivedValue(() => asset.value?.icon_url || '');
+  const coinIconUrl = useDerivedValue(() => asset.value?.swapIconUrls?.[size] || '');
 
   const animatedIconSource = useAnimatedProps(() => {
     return {
@@ -49,7 +49,7 @@ export const AnimatedSwapCoinIcon = memo(function AnimatedSwapCoinIcon({
 
   const visibility = useDerivedValue(() => {
     const showEmptyState = !asset.value?.uniqueId;
-    const showFallback = !showEmptyState && (didErrorForUniqueId.value === asset.value?.uniqueId || !asset.value?.icon_url);
+    const showFallback = !showEmptyState && (didErrorForUniqueId.value === asset.value?.uniqueId || !coinIconUrl.value);
     const showCoinIcon = !showFallback && !showEmptyState;
 
     return { showCoinIcon, showEmptyState, showFallback };

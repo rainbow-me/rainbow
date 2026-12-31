@@ -39,7 +39,7 @@ import { colors } from '@/styles';
 import { type ResponseByTheme } from '@/theme/types';
 import { ETH_ADDRESS, type CrosschainQuote, type Quote, type QuoteError, type QuoteParams, type Source } from '@rainbow-me/swaps';
 
-import { type ExtendedAnimatedAssetWithColors, type ParsedSearchAsset } from '../types/assets';
+import { type ExtendedAnimatedAssetWithColors, type ParsedSearchAsset, type SelectedSwapAsset } from '../types/assets';
 import { type InputKeys } from '../types/swap';
 import { valueBasedDecimalFormatter } from './decimalFormatter';
 
@@ -514,8 +514,8 @@ export const parseAssetAndExtend = ({
 };
 
 export function getQuotePrice(
-  asset: SharedValue<ExtendedAnimatedAssetWithColors | null>,
-  quote: SharedValue<Quote | CrosschainQuote | QuoteError | null>,
+  asset: { readonly value: Pick<SelectedSwapAsset, 'address' | 'chainId'> | null },
+  quote: { readonly value: Quote | CrosschainQuote | QuoteError | null },
   type: 'input' | 'output'
 ): number | null {
   'worklet';

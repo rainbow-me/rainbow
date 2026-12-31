@@ -13,6 +13,7 @@ import Animated, {
 
 import { AnimatedChainImage } from '@/__swaps__/screens/Swap/components/AnimatedChainImage';
 import { ReviewGasButton } from '@/__swaps__/screens/Swap/components/GasButton';
+import { useSdkSwapNetworkFee } from '@/__swaps__/screens/Swap/hooks/useSdkSwapNetworkFee';
 import { NavigationSteps } from '@/__swaps__/screens/Swap/hooks/useSwapNavigation';
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
@@ -37,6 +38,7 @@ import { useEstimatedGasTime } from '@/features/gas/hooks/useEstimatedGasTime';
 import { useSelectedGasSpeed } from '@/features/gas/hooks/useSelectedGas';
 import { backendNetworksActions } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isEvmChainId } from '@/features/network/types/supportedChainId';
 import { convertRawAmountToBalance, convertRawAmountToBalanceWorklet, handleSignificantDecimals, multiply } from '@/helpers/utilities';
 import * as i18n from '@/languages';
 import { useNavigation } from '@/navigation/Navigation';
@@ -48,7 +50,7 @@ import { THICK_BORDER_WIDTH } from '@/styles/constants';
 import { type CrosschainQuote, type Quote, type QuoteError } from '@rainbow-me/swaps';
 
 import { REVIEW_SHEET_ROW_HEIGHT } from '../constants';
-import { useEvmSwapContext } from '../providers/evm-swap-provider';
+import { useSwapContext } from '../providers/swap-context';
 import { EstimatedSwapGasFee, EstimatedSwapGasFeeSlot } from './EstimatedSwapGasFee';
 import { UnmountOnAnimatedReaction } from './UnmountOnAnimatedReaction';
 
@@ -57,7 +59,7 @@ const MAXIMUM_SOLD_LABEL = i18n.t(i18n.l.expanded_state.swap_details_v2.maximum_
 
 const RainbowFee = () => {
   const { isDarkMode } = useColorMode();
-  const { isFetching, isQuoteStale, quote } = useEvmSwapContext();
+  const { isFetching, isQuoteStale, quote } = useSwapContext();
 
   const unknownLabel = i18n.t(i18n.l.swap.unknown);
   const index = useSharedValue(0);
@@ -129,7 +131,7 @@ function EstimatedArrivalTime() {
 
 export const SlippageRow = () => {
   const { navigate } = useNavigation();
-  const { SwapSettings } = useEvmSwapContext();
+  const { SwapSettings } = useSwapContext();
 
   const labelTertiary = useForegroundColor('labelTertiary');
   const separator = useForegroundColor('separator');
@@ -247,8 +249,17 @@ export const SlippageRow = () => {
 
 export function ReviewPanel() {
   const { isDarkMode } = useColorMode();
-  const { configProgress, lastTypedInput, internalSelectedInputAsset, internalSelectedOutputAsset, quote } = useEvmSwapContext();
-  const shouldShowGasRow = !useIsSponsoredSwap();
+  const {
+    sdk: { trade },
+    isSdkRoute,
+    configProgress,
+    lastTypedInput,
+    internalSelectedInputAsset,
+    internalSelectedOutputAsset,
+    quote,
+  } = useSwapContext();
+  const evmSponsored = useIsSponsoredSwap();
+  const shouldShowGasRow = isSdkRoute || !evmSponsored;
 
   const separator = useForegroundColor('separator');
 
@@ -262,7 +273,11 @@ export function ReviewPanel() {
     return isInputBasedTrade ? MINIMUM_RECEIVED_LABEL : MAXIMUM_SOLD_LABEL;
   });
 
+  const sdkMinimum = trade?.prepared.review.output.minimumAmount;
+  const sdkMinimumDisplay =
+    sdkMinimum === undefined || !trade ? unknown : convertRawAmountToBalanceWorklet(sdkMinimum.toString(), trade.outputAsset).display;
   const minReceivedOrMaxSoldValue = useDerivedValue(() => {
+    if (isSdkRoute) return sdkMinimumDisplay;
     const isInputBasedTrade = lastTypedInput.value === 'inputAmount' || lastTypedInput.value === 'inputNativeValue';
     if (!quote.value || (quote.value as QuoteError)?.error) {
       return unknown;
@@ -360,13 +375,33 @@ export function ReviewPanel() {
             </Column>
 
             <Column width="content">
-              <RainbowFee />
+              {isSdkRoute ? (
+                <Text color="labelSecondary" size="15pt" weight="bold">
+                  {/* The SDK doesn't expose the Rainbow fee yet, and the user pays it even when gas is free. */}
+                  {unknown}
+                </Text>
+              ) : (
+                <RainbowFee />
+              )}
             </Column>
           </Columns>
 
           <Separator color={{ custom: opacity(separator, 0.03) }} thickness={THICK_BORDER_WIDTH} />
 
-          <SlippageRow />
+          {isSdkRoute ? (
+            <Inline alignVertical="center" alignHorizontal="justify" horizontalSpace="10px" wrap={false}>
+              <Text color="labelTertiary" weight="semibold" size="15pt">
+                {i18n.t(i18n.l.modal.tx_confirm_recipient)}
+              </Text>
+              <Box style={{ flex: 1 }}>
+                <Text align="right" color="labelSecondary" size="13pt" weight="bold" numberOfLines={2}>
+                  {trade ? (isEvmChainId(trade.outputAsset.chainId) ? trade.account.sourceEvmAddress : trade.account.address) : unknown}
+                </Text>
+              </Box>
+            </Inline>
+          ) : (
+            <SlippageRow />
+          )}
 
           {shouldShowGasRow && (
             <>
@@ -382,21 +417,24 @@ export function ReviewPanel() {
 
 function ReviewGasRow() {
   const { navigate } = useNavigation();
-  const { configProgress } = useEvmSwapContext();
+  const { configProgress, isSdkRoute } = useSwapContext();
+  const { willDelegate: sdkWillDelegate } = useSdkSwapNetworkFee();
   const labelTertiary = useForegroundColor('labelTertiary');
 
   const openGasExplainer = useCallback(async () => {
     const chainsNativeAsset = backendNetworksActions.getChainsNativeAsset();
     const chainId = swapsStore.getState().inputAsset?.chainId ?? ChainId.mainnet;
     const nativeAsset = chainsNativeAsset[chainId];
-    const decision = await willExecuteDelegation({ address: getAccountAddress(), chainId });
+    const { willDelegate } = isSdkRoute
+      ? { willDelegate: sdkWillDelegate }
+      : await willExecuteDelegation({ address: getAccountAddress(), chainId });
 
     navigate(Routes.EXPLAIN_SHEET, {
       chainId,
-      type: decision.willDelegate ? 'smart_wallet_activation' : 'gas',
+      type: willDelegate ? 'smart_wallet_activation' : 'gas',
       nativeAsset,
     });
-  }, [navigate]);
+  }, [isSdkRoute, navigate, sdkWillDelegate]);
 
   return (
     <Inline horizontalSpace="10px" alignVertical="center" alignHorizontal="justify" wrap={false}>
@@ -421,13 +459,13 @@ function ReviewGasRow() {
             >
               <Inline horizontalSpace="4px">
                 <EstimatedGasFee />
-                <EstimatedArrivalTime />
+                {!isSdkRoute && <EstimatedArrivalTime />}
               </Inline>
             </UnmountOnAnimatedReaction>
           </Inline>
 
           <Inline wrap={false} alignHorizontal="left" alignVertical="center" horizontalSpace="4px">
-            <GasLabel />
+            {isSdkRoute ? <GasLabel willDelegate={sdkWillDelegate} /> : <EvmGasLabel />}
             <Text align="center" color={{ custom: opacity(labelTertiary, 0.24) }} size="icon 13px" weight="semibold">
               􀅴
             </Text>
@@ -435,18 +473,22 @@ function ReviewGasRow() {
         </Stack>
       </ButtonPressAnimation>
 
-      <Inline alignVertical="center" horizontalSpace="8px">
-        <ReviewGasButton />
-      </Inline>
+      {!isSdkRoute && (
+        <Inline alignVertical="center" horizontalSpace="8px">
+          <ReviewGasButton />
+        </Inline>
+      )}
     </Inline>
   );
 }
 
-function GasLabel() {
+function EvmGasLabel() {
   const accountAddress = useAccountAddress();
   const inputChainId = useSwapsStore(s => s.inputAsset?.chainId ?? ChainId.mainnet);
-  const willDelegate = useWillExecuteDelegation(accountAddress, inputChainId);
+  return <GasLabel willDelegate={useWillExecuteDelegation(accountAddress, inputChainId)} />;
+}
 
+function GasLabel({ willDelegate }: { willDelegate: boolean }) {
   return (
     <Text color="labelTertiary" size="13pt" weight="bold">
       {willDelegate ? i18n.t(i18n.l.expanded_state.swap_details_v2.smart_wallet_activation_fee) : i18n.t(i18n.l.gas.network_fee)}

@@ -2,7 +2,7 @@ import { Contract } from '@ethersproject/contracts';
 import { Wallet } from '@ethersproject/wallet';
 import { getBase64Decoder } from '@solana/codecs-strings';
 import { type TransactionMessageBytesBase64 } from '@solana/transactions';
-import { getAddress, parseUnits, type Address, type PublicClient } from 'viem';
+import { getAddress, parseUnits, type Address, type EstimateFeesPerGasReturnType, type PublicClient } from 'viem';
 
 import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { createDelegationPublicClient } from '@/features/delegation/utils/calls';
@@ -191,22 +191,45 @@ async function hasFundsForNetworkFee({
 }
 
 /**
- * The most the wallet can pay for these transactions, using the same gas and fee fallbacks as the SDK when it sends them.
+ * What the wallet pays for these transactions, using the quote's gas values and the same fallbacks as the SDK when it sends them.
  * Leaves out the L1 data fee on rollups, which is small and unknown until the transaction is sent.
  */
-async function getMaxEvmNetworkFee(account: Address, publicClient: PublicClient, transactions: WalletTransaction[]): Promise<bigint> {
-  const fees = await Promise.all(
-    transactions.map(async ({ to, data, value, gas, maxFeePerGas }, index) => {
+async function getEvmNetworkCost(
+  account: Address,
+  publicClient: PublicClient,
+  transactions: WalletTransaction[]
+): Promise<Pick<PreparedSwap, 'networkFee' | 'estimatedNetworkFee'>> {
+  if (!transactions.length) return { networkFee: 0n, estimatedNetworkFee: 0n };
+  // Only the displayed estimate needs the base fee. Without it, show the maximum like EVM swaps do.
+  const baseFeePerGas = await publicClient.getBlock().then(
+    block => block.baseFeePerGas,
+    () => null
+  );
+  // Loaded once, and only if the quote leaves out a fee.
+  let fallbackFees: Promise<EstimateFeesPerGasReturnType<'eip1559'>> | undefined;
+  const getFallbackFees = () => (fallbackFees ??= publicClient.estimateFeesPerGas());
+  const costs = await Promise.all(
+    transactions.map(async ({ to, data, value, gas, maxFeePerGas, maxPriorityFeePerGas }, index) => {
       // The SDK would send the approval and then refuse the swap, so don't offer a route that can't finish.
       if (index > 0 && gas === undefined) throw new Error('The swap provider did not estimate gas for every transaction.');
-      const [gasLimit, feePerGas] = await Promise.all([
+      const [gasLimit, maxFee, priorityFee] = await Promise.all([
         gas ?? publicClient.estimateGas({ account, to, data, value }).then(estimate => (estimate * 120n) / 100n),
-        maxFeePerGas ?? publicClient.estimateFeesPerGas().then(estimate => estimate.maxFeePerGas),
+        maxFeePerGas ?? getFallbackFees().then(estimate => estimate.maxFeePerGas),
+        // Like the base fee, this only affects the displayed estimate.
+        maxPriorityFeePerGas ??
+          getFallbackFees().then(
+            estimate => estimate.maxPriorityFeePerGas,
+            () => null
+          ),
       ]);
-      return gasLimit * feePerGas;
+      const expectedFee = baseFeePerGas == null || priorityFee == null ? maxFee : baseFeePerGas + priorityFee;
+      return { max: gasLimit * maxFee, estimated: gasLimit * (expectedFee < maxFee ? expectedFee : maxFee) };
     })
   );
-  return fees.reduce((total, fee) => total + fee, 0n);
+  return {
+    networkFee: costs.reduce((total, cost) => total + cost.max, 0n),
+    estimatedNetworkFee: costs.reduce((total, cost) => total + cost.estimated, 0n),
+  };
 }
 
 export async function prepareSwapTrade(
@@ -238,11 +261,17 @@ export async function prepareSwapTrade(
       destination,
       sponsorship: useBackendNetworksStore.getState().isSponsorshipEligible(sourceAsset.chainId) ? 'preferred' : undefined,
     });
-    const { walletTransactions } = takeRouteReviewDetails(prepared.executionId);
+    const { willDelegate, walletTransactions } = takeRouteReviewDetails(prepared.executionId);
     // The review only shows a network fee when the route isn't gasless.
     if (prepared.review.gasless && walletTransactions.length) throw new Error('The quote requires an unexpected network fee.');
-    const networkFee = await getMaxEvmNetworkFee(evmAddress, publicClient, walletTransactions);
-    const hasEnoughFundsForGas = await hasFundsForNetworkFee({ account, inputAsset, input, networkFee, accountReserve: 0n });
+    const cost = await getEvmNetworkCost(evmAddress, publicClient, walletTransactions);
+    const hasEnoughFundsForGas = await hasFundsForNetworkFee({
+      account,
+      inputAsset,
+      input,
+      networkFee: cost.networkFee,
+      accountReserve: 0n,
+    });
     trade = {
       sourceChain: 'evm',
       account,
@@ -251,9 +280,10 @@ export async function prepareSwapTrade(
       input,
       requestedGasless: false,
       prepared,
-      networkFee,
+      ...cost,
       accountReserve: 0n,
       hasEnoughFundsForGas,
+      willDelegate,
     };
   } else {
     const prepare = (gasless?: true) =>
@@ -292,6 +322,7 @@ export async function prepareSwapTrade(
       requestedGasless,
       prepared,
       ...cost,
+      estimatedNetworkFee: cost.networkFee,
       hasEnoughFundsForGas,
     };
   }

@@ -3,15 +3,16 @@ import { useCallback, useMemo } from 'react';
 import { useAnimatedReaction, useDerivedValue, useSharedValue, type DerivedValue, type SharedValue } from 'react-native-reanimated';
 
 import { highPriceImpactThreshold, severePriceImpactThreshold } from '@/__swaps__/screens/Swap/constants';
-import { type ExtendedAnimatedAssetWithColors } from '@/__swaps__/types/assets';
+import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
 import { type InputValues } from '@/__swaps__/types/swap';
 import { getCrossChainTimeEstimateWorklet, getQuoteServiceTimeWorklet } from '@/__swaps__/utils/swaps';
 import { useForegroundColor } from '@/design-system';
 import { convertAmountToNativeDisplayWorklet } from '@/features/currency/utils/nativeDisplay';
+import { type SwapQuote } from '@/features/solana/ui/useSolanaSwapExecution';
 import { divWorklet, greaterThanOrEqualToWorklet, mulWorklet, subWorklet } from '@/framework/core/safeMath';
 import * as i18n from '@/languages';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
-import { type CrosschainQuote, type Quote, type QuoteError } from '@rainbow-me/swaps';
+import { type CrosschainQuote, type QuoteError } from '@rainbow-me/swaps';
 
 export enum SwapWarningType {
   unknown = 'unknown',
@@ -34,12 +35,12 @@ export interface SwapWarning {
 }
 
 type UsePriceImpactWarningProps = {
-  inputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
+  inputAsset: SharedValue<SelectedSwapAsset | null>;
   inputNativePrice: DerivedValue<number>;
   inputValues: SharedValue<InputValues>;
-  outputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
+  outputAsset: SharedValue<SelectedSwapAsset | null>;
   outputNativePrice: DerivedValue<number>;
-  quote: SharedValue<Quote | CrosschainQuote | QuoteError | null>;
+  quote: SharedValue<SwapQuote | QuoteError | null>;
   isFetching: SharedValue<boolean>;
   isQuoteStale: SharedValue<number>;
   swapInfo: DerivedValue<{
@@ -69,8 +70,8 @@ const I18N_WARNINGS = {
 };
 
 function quoteContainsAsset(
-  asset: SharedValue<ExtendedAnimatedAssetWithColors | null>,
-  quote: SharedValue<Quote | CrosschainQuote | QuoteError | null>,
+  asset: SharedValue<SelectedSwapAsset | null>,
+  quote: SharedValue<SwapQuote | QuoteError | null>,
   type: 'input' | 'output'
 ): boolean {
   'worklet';
@@ -78,6 +79,9 @@ function quoteContainsAsset(
 
   const currentAsset = asset.value;
   const currentQuote = quote.value;
+  if (currentQuote && 'executionId' in currentQuote) {
+    return currentAsset?.uniqueId === (type === 'input' ? currentQuote.inputAssetId : currentQuote.outputAssetId);
+  }
   const quoteExists = !!currentQuote && !('error' in currentQuote) && assetKey in currentQuote && !!currentQuote[assetKey]?.chainId;
   if (!quoteExists || !currentAsset) return false;
 
@@ -94,9 +98,9 @@ function isValidQuote({
   outputAsset,
   quote,
 }: {
-  inputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
-  outputAsset: SharedValue<ExtendedAnimatedAssetWithColors | null>;
-  quote: SharedValue<Quote | CrosschainQuote | QuoteError | null>;
+  inputAsset: SharedValue<SelectedSwapAsset | null>;
+  outputAsset: SharedValue<SelectedSwapAsset | null>;
+  quote: SharedValue<SwapQuote | QuoteError | null>;
 }): boolean {
   'worklet';
   return (
@@ -150,7 +154,7 @@ export const useSwapWarning = ({
   );
 
   const getWarning = useCallback(
-    (inputNativePrice: number, outputNativePrice: number, quote: Quote | CrosschainQuote | QuoteError | null) => {
+    (inputNativePrice: number, outputNativePrice: number, quote: SwapQuote | QuoteError | null) => {
       'worklet';
       if (isQuoteStale.value) return noWarning;
 
@@ -225,7 +229,7 @@ export const useSwapWarning = ({
   const hasQuotePrices = useDerivedValue(() => {
     const inputPrice = quote.value && 'sellTokenAsset' in quote.value;
     const outputPrice = quote.value && 'buyTokenAsset' in quote.value;
-    return !!(inputPrice && outputPrice) || (quote.value && 'error' in quote.value);
+    return !!(inputPrice && outputPrice) || (quote.value && ('error' in quote.value || 'executionId' in quote.value));
   });
 
   useAnimatedReaction(

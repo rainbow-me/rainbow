@@ -11,7 +11,7 @@ import * as i18n from '@/languages';
 import { swapsStore } from '@/state/swaps/swapsStore';
 
 import { EXPANDED_INPUT_HEIGHT } from '../../constants';
-import { useEvmSwapContext } from '../../providers/evm-swap-provider';
+import { useSwapContext } from '../../providers/swap-context';
 import { BUY_LIST_HEADER_HEIGHT, SELL_LIST_HEADER_HEIGHT } from './constants';
 
 type ListEmptyProps = {
@@ -20,7 +20,7 @@ type ListEmptyProps = {
 };
 
 export const ListEmpty = memo(function ListEmpty({ action = 'swap', output = false }: ListEmptyProps) {
-  const { inputProgress, outputProgress } = useEvmSwapContext();
+  const { inputProgress, outputProgress } = useSwapContext();
 
   const isL2 = useMemo(() => {
     return output ? isL2Chain({ chainId: swapsStore.getState().selectedOutputChainId }) : false;

@@ -20,7 +20,6 @@ vi.mock('react-native-reanimated', () => ({
       data.map(item => <React.Fragment key={item}>{renderItem({ item })}</React.Fragment>),
     View: () => null,
   },
-  runOnUI: (fn: unknown) => fn,
   useAnimatedRef: () => ({ current: null }),
   useAnimatedStyle: () => ({}),
   useDerivedValue: () => ({}),
@@ -29,19 +28,17 @@ vi.mock('@/__swaps__/screens/Swap/components/CoinRow', () => ({ COIN_ROW_WITH_PA
 vi.mock('@/__swaps__/screens/Swap/components/TokenList/ChainSelection', () => ({ ChainSelection: () => null }));
 vi.mock('@/__swaps__/screens/Swap/components/TokenList/ListEmpty', () => ({ ListEmpty: () => null }));
 vi.mock('@/__swaps__/screens/Swap/constants', () => ({ EXPANDED_INPUT_HEIGHT: 100 }));
-vi.mock('@/__swaps__/screens/Swap/providers/evm-swap-provider', () => ({ useEvmSwapContext: () => ({}) }));
+vi.mock('@/__swaps__/screens/Swap/providers/swap-context', () => ({ useSwapContext: () => ({}) }));
+vi.mock('@/__swaps__/screens/Swap/resources/swapUserAssets', () => ({
+  useSwapHoldings: () => mocks.userAssets,
+  useSwapHoldingSearchResults: () => [mocks.asset.uniqueId],
+}));
 vi.mock('@/analytics', () => ({ analytics: {} }));
 vi.mock('@/components/navbar/constants', () => ({ NAVBAR_HEIGHT_WITH_PADDING: 50 }));
 vi.mock('@/components/token-search/constants', () => ({ TOKEN_SEARCH_FOCUSED_INPUT_HEIGHT: 50 }));
 vi.mock('@/hooks/useDelayedMount', () => ({ useDelayedMount: () => true }));
 vi.mock('@/languages', () => ({ t: () => '', l: { exchange: {} } }));
-vi.mock('@/state/assets/userAssets', () => ({
-  useUserAssetsStore: (selector: (state: object) => unknown) => selector({ userAssets: mocks.userAssets }),
-}));
-vi.mock('@/state/assets/userAssetsSearch', () => ({
-  userAssetsSearchActions: {},
-  useUserAssetSearchResults: () => [mocks.asset.uniqueId],
-}));
+vi.mock('@/state/assets/userAssetsSearch', () => ({ userAssetsSearchActions: {} }));
 vi.mock('@/state/swaps/swapsStore', () => ({ swapsStore: { getState: () => ({}) } }));
 vi.mock('@/utils/deviceUtils', () => ({ DEVICE_WIDTH: 300 }));
 

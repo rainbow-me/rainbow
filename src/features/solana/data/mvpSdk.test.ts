@@ -68,8 +68,8 @@ it('retains the exact source message by execution ID without changing the prepar
   mocks.prepare.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
   expect(await relay.prepare(request)).toBe(first);
   expect(await relay.prepare(request)).toBe(second);
-  expect(takeRouteReviewDetails(secondId)).toEqual({ walletTransactions: [], solanaMessage: 'BAUG' });
-  expect(takeRouteReviewDetails(firstId)).toEqual({ walletTransactions: [], solanaMessage: 'AQID' });
+  expect(takeRouteReviewDetails(secondId)).toEqual({ willDelegate: false, walletTransactions: [], solanaMessage: 'BAUG' });
+  expect(takeRouteReviewDetails(firstId)).toEqual({ willDelegate: false, walletTransactions: [], solanaMessage: 'AQID' });
   expect(() => takeRouteReviewDetails(firstId)).toThrow('Unable to complete');
 });
 
@@ -81,7 +81,7 @@ it('retains only review facts and bounds abandoned preparations', async () => {
   const evmId = `0x${'03'.repeat(32)}` as const;
   mocks.prepare.mockResolvedValueOnce({ executionId: evmId, walletProgram: [{ kind: 'signTypedData' }] });
   await relay.prepare(request);
-  expect(takeRouteReviewDetails(evmId)).toEqual({ walletTransactions: [] });
+  expect(takeRouteReviewDetails(evmId)).toEqual({ willDelegate: false, walletTransactions: [] });
   for (let i = 1; i <= 9; i++) {
     mocks.prepare.mockResolvedValueOnce({
       executionId: `0x${String(i).padStart(64, '0')}`,
@@ -91,8 +91,27 @@ it('retains only review facts and bounds abandoned preparations', async () => {
   }
   expect(() => takeRouteReviewDetails(`0x${'1'.padStart(64, '0')}`)).toThrow('Unable to complete');
   expect(takeRouteReviewDetails(`0x${'9'.padStart(64, '0')}`)).toEqual({
+    willDelegate: false,
     walletTransactions: [],
     solanaMessage: 'CQ==',
+  });
+});
+
+it.each([true, false])('reports activation only when the prepared wallet program requests it: %s', activates => {
+  configureSolanaMvpSdk();
+  const relay = vi.mocked(configure).mock.calls[0][0].relayService;
+  if (!relay) throw new Error('Missing relay');
+  const request = { intent: { kind: 'asset-route' } } as Parameters<typeof relay.prepare>[0];
+  const id = `0x${'04'.repeat(32)}` as const;
+  const prepared = {
+    executionId: id,
+    walletProgram: activates ? [{ kind: 'signAuthorization' }, { kind: 'signTypedData' }] : [{ kind: 'signTypedData' }],
+  };
+  mocks.prepare.mockResolvedValueOnce(prepared);
+  return relay.prepare(request).then(result => {
+    expect(result).toBe(prepared);
+    expect(takeRouteReviewDetails(id)).toEqual({ willDelegate: activates, walletTransactions: [] });
+    expect(() => takeRouteReviewDetails(id)).toThrow('Unable to complete');
   });
 });
 

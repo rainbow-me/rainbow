@@ -13,7 +13,8 @@ import {
 
 import { pulsingConfig, sliderConfig } from '@/__swaps__/screens/Swap/constants';
 import { useSwapEstimatedGasFee } from '@/__swaps__/screens/Swap/hooks/useEstimatedGasFee';
-import { useEvmSwapContext } from '@/__swaps__/screens/Swap/providers/evm-swap-provider';
+import { useSdkSwapNetworkFee } from '@/__swaps__/screens/Swap/hooks/useSdkSwapNetworkFee';
+import { useSwapContext } from '@/__swaps__/screens/Swap/providers/swap-context';
 import { TIMING_CONFIGS } from '@/components/animations/animationConfigs';
 import { AnimatedText, useForegroundColor, type TextProps } from '@/design-system';
 import { opacity } from '@/design-system/utils/opacity';
@@ -37,7 +38,17 @@ export function EstimatedSwapGasFeeSlot({
   const label = useDerivedValue(() => text);
   return <GasFeeText align={align} color={color} label={label} size={size} style={style} tabularNumbers={tabularNumbers} weight={weight} />;
 }
-export function EstimatedSwapGasFee({ align, color, gasSettings, size, style, tabularNumbers, weight }: EstimatedSwapGasFeeProps) {
+
+export function EstimatedSwapGasFee(props: EstimatedSwapGasFeeProps) {
+  const { isSdkRoute } = useSwapContext();
+  return isSdkRoute ? <SdkEstimatedSwapGasFee {...props} /> : <EvmEstimatedSwapGasFee {...props} />;
+}
+
+function SdkEstimatedSwapGasFee(props: EstimatedSwapGasFeeProps) {
+  return <EstimatedSwapGasFeeSlot {...props} text={useSdkSwapNetworkFee().networkFee} />;
+}
+
+function EvmEstimatedSwapGasFee({ align, color, gasSettings, size, style, tabularNumbers, weight }: EstimatedSwapGasFeeProps) {
   const estimatedGasFee = useSwapEstimatedGasFee(gasSettings) || '--';
   return (
     <EstimatedSwapGasFeeSlot
@@ -63,7 +74,7 @@ const GasFeeText = memo(function GasFeeText({
 }: { label: SharedValue<string> } & Pick<TextProps, 'align' | 'color' | 'size' | 'weight' | 'tabularNumbers'> & {
     style?: StyleProp<TextStyle>;
   }) {
-  const { isFetching } = useEvmSwapContext();
+  const { isFetching } = useSwapContext();
 
   const textColor = useForegroundColor(color);
   const labelTertiary = useForegroundColor('labelTertiary');

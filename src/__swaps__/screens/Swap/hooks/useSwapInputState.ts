@@ -38,9 +38,9 @@ import { type QuoteError } from '@rainbow-me/swaps';
 import { type SwapsParams } from '../navigateToSwaps';
 import { NavigationSteps } from './useSwapNavigation';
 
-export type SwapInputAsset = Pick<
+export type SwapInputAsset = { uniqueId: string } & Pick<
   ExtendedAnimatedAssetWithColors,
-  'uniqueId' | 'decimals' | 'maxSwappableAmount' | 'nativePrice' | 'price' | 'type'
+  'decimals' | 'maxSwappableAmount' | 'nativePrice' | 'price' | 'type'
 >;
 export type SwapInputInitialValues = Pick<SwapsParams, 'inputAmount' | 'inputNativeValue' | 'percentageToSell' | 'inputMethod'> & {
   inputAsset: SwapInputAsset | null;
@@ -48,15 +48,15 @@ export type SwapInputInitialValues = Pick<SwapsParams, 'inputAmount' | 'inputNat
 };
 export type SwapQuoteResult<QuoteData> = {
   data: QuoteData | QuoteError | null;
-  inputAmount?: number;
-  outputAmount?: number;
+  inputAmount?: InputValues['inputAmount'];
+  outputAmount?: InputValues['outputAmount'];
   inputPrice?: number | null;
   outputPrice?: number | null;
 };
 export type SwapQuoteAdapter<Asset extends SwapInputAsset, QuoteData extends object> = {
   request: (params: {
-    inputAsset: SharedValue<Asset | null>;
-    outputAsset: SharedValue<Asset | null>;
+    inputAsset: { readonly value: Asset | null };
+    outputAsset: { readonly value: Asset | null };
     inputAmount: InputValues['inputAmount'];
     outputAmount: InputValues['outputAmount'];
     lastTypedInput: InputKeys;
@@ -66,11 +66,19 @@ export type SwapQuoteAdapter<Asset extends SwapInputAsset, QuoteData extends obj
     quote: SharedValue<QuoteData | QuoteError | null>,
     side: 'input' | 'output'
   ) => number | null;
+  isCurrent?: (data: QuoteData | QuoteError | null) => boolean;
+  onDiscarded?: (data: QuoteData | QuoteError | null) => void;
+  enabled?: { readonly value: boolean };
   onApplied: (data: QuoteData | QuoteError | null) => void;
   onReceived: (data: QuoteData | QuoteError | null, inputAsset: Asset | null, outputAsset: Asset | null) => void;
   onError: (
     data: QuoteData | QuoteError | null,
-    context: { inputAsset: Asset | null; outputAsset: Asset | null; inputAmount: number | undefined; outputAmount: number | undefined }
+    context: {
+      inputAsset: Asset | null;
+      outputAsset: Asset | null;
+      inputAmount: InputValues['inputAmount'] | undefined;
+      outputAmount: InputValues['outputAmount'] | undefined;
+    }
   ) => void;
 };
 
@@ -135,6 +143,8 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
   sliderXPosition: SharedValue<number>;
   quoteAdapter: SwapQuoteAdapter<Asset, QuoteData>;
 }) {
+  const { enabled, getPrice, isCurrent, onError } = quoteAdapter;
+  const discardQuote = useCallback((data: QuoteData | QuoteError | null) => quoteAdapter.onDiscarded?.(data), [quoteAdapter]);
   const inputValues = useSharedValue<InputValues>(applyInitialInputValues(initialValues));
   const inputMethod = useSharedValue<InputMethods>(initialValues.inputMethod || 'slider');
   const isMounted = useRef(true);
@@ -151,16 +161,12 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
   });
 
   const inputNativePrice = useDerivedValue(() => {
-    const quotePrice =
-      quoteAdapter.getPrice(internalSelectedInputAsset, quote, 'input') ||
-      quoteAdapter.getPrice(internalSelectedInputAsset, quote, 'output');
+    const quotePrice = getPrice(internalSelectedInputAsset, quote, 'input') || getPrice(internalSelectedInputAsset, quote, 'output');
     return quotePrice || internalSelectedInputAsset.value?.nativePrice || internalSelectedInputAsset.value?.price?.value || 0;
   });
 
   const outputNativePrice = useDerivedValue(() => {
-    const quotePrice =
-      quoteAdapter.getPrice(internalSelectedOutputAsset, quote, 'output') ||
-      quoteAdapter.getPrice(internalSelectedOutputAsset, quote, 'input');
+    const quotePrice = getPrice(internalSelectedOutputAsset, quote, 'output') || getPrice(internalSelectedOutputAsset, quote, 'input');
     return quotePrice || internalSelectedOutputAsset.value?.nativePrice || internalSelectedOutputAsset.value?.price?.value || 0;
   });
 
@@ -288,7 +294,11 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
       isQuoteStale.value = 0;
 
       // This ensures that after a quote has been applied, if neither token list is expanded, we resume quote fetching interval timer
-      if (inputProgress.value <= NavigationSteps.INPUT_ELEMENT_FOCUSED && outputProgress.value <= NavigationSteps.INPUT_ELEMENT_FOCUSED) {
+      if (
+        enabled?.value !== false &&
+        inputProgress.value <= NavigationSteps.INPUT_ELEMENT_FOCUSED &&
+        outputProgress.value <= NavigationSteps.INPUT_ELEMENT_FOCUSED
+      ) {
         quoteFetchingInterval.restart();
       }
 
@@ -311,7 +321,7 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
         }));
       }
     },
-    [inputProgress, inputValues, isFetching, isQuoteStale, lastTypedInput, outputProgress]
+    [enabled, inputProgress, inputValues, isFetching, isQuoteStale, lastTypedInput, outputProgress]
   );
 
   const setQuote = useCallback(
@@ -325,15 +335,19 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
       quoteFetchingInterval,
     }: {
       data: QuoteData | QuoteError | null;
-      inputAmount: number | undefined;
+      inputAmount: InputValues['inputAmount'] | undefined;
       inputPrice: number | undefined | null;
       originalQuoteParams: RequestNewQuoteParams;
-      outputAmount: number | undefined;
+      outputAmount: InputValues['outputAmount'] | undefined;
       outputPrice: number | undefined | null;
       quoteFetchingInterval: ReturnType<typeof useAnimatedInterval>;
     }) => {
       'worklet';
       // Check whether the quote has been superseded by new user input so we don't introduce conflicting updates
+      if (isCurrent && !isCurrent(data)) {
+        runOnJS(discardQuote)(data);
+        return;
+      }
       const isLastTypedInputStillValid = originalQuoteParams.lastTypedInput === lastTypedInput.value;
 
       // Check whether the selected assets are still the same
@@ -350,6 +364,7 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
       const hasQuoteBeenSuperseded = !(isLastTypedInputStillValid && areSelectedAssetsStillValid && areInputAmountsStillValid);
 
       if (hasQuoteBeenSuperseded) {
+        runOnJS(discardQuote)(data);
         // If the quote has been superseded, isQuoteStale and isFetching should already be correctly set in response
         // to the newer input, as long as the inputs aren't empty, so we handle the empty inputs case and then return,
         // discarding the result of the superseded quote.
@@ -366,7 +381,7 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
 
       if (!data || 'error' in data) {
         resetFetchingStatus({ fromError: true, quoteFetchingInterval });
-        quoteAdapter.onError(data, {
+        onError(data, {
           inputAsset: internalSelectedInputAsset.value,
           outputAsset: internalSelectedOutputAsset.value,
           inputAmount,
@@ -421,7 +436,9 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
       resetFetchingStatus,
       sliderXPosition,
       updateQuoteStore,
-      quoteAdapter,
+      discardQuote,
+      isCurrent,
+      onError,
     ]
   );
 
@@ -450,7 +467,10 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
         outputAmount,
         lastTypedInput: lastTypedInputParam,
       });
-      if (!isMounted.current) return;
+      if (!isMounted.current) {
+        if (result) discardQuote(result.data);
+        return;
+      }
       if (!result) {
         runOnUI(resetFetchingStatus)({ fromError: true, quoteFetchingInterval });
         return;
@@ -484,7 +504,7 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
       equalWorklet(inputValues.value.outputNativeValue, '0');
 
     // If both inputs are 0 or the assets aren't set, return early
-    if (!internalSelectedInputAsset.value || !internalSelectedOutputAsset.value || areAllInputsZero) {
+    if (!internalSelectedInputAsset.value || !internalSelectedOutputAsset.value || areAllInputsZero || enabled?.value === false) {
       if (isQuoteStale.value !== 0) isQuoteStale.value = 0;
       if (isFetching.value) isFetching.value = false;
       return;
