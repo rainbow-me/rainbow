@@ -42,7 +42,7 @@ import { getDappHost } from '@/features/dapp/utils/dappUrls';
 import { ChainImage } from '@/features/network/components/ChainImage';
 import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { getEvmNetworks } from '@/features/network/utils/evmNetwork';
+import { getEvmNetworks, getEvmSupportedChainIds } from '@/features/network/utils/evmNetwork';
 import { watchingAlert } from '@/features/wallet/utils/watchingAlert';
 import { removeFirstEmojiFromString, returnStringFirstEmoji } from '@/helpers/emojiHandler';
 import { greaterThan } from '@/helpers/utilities';
@@ -239,7 +239,10 @@ export const ControlPanel = () => {
   const handleConnect = useCallback(async () => {
     const activeTabHost = getDappHost(activeTabUrl || '');
     const address = selectedWalletId.value;
-    const chainId = Number(selectedNetworkId.value);
+    // Disconnecting keeps the previous session's network selected, even one we don't support.
+    const selectedChainId = Number(selectedNetworkId.value);
+    const chainId = getEvmSupportedChainIds().includes(selectedChainId) ? selectedChainId : ChainId.mainnet;
+    selectedNetworkId.value = String(chainId);
 
     addSession({
       host: activeTabHost || '',
