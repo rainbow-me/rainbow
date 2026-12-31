@@ -1317,13 +1317,12 @@ describe('unsponsored SDK swaps', () => {
     await advance();
     current.SwapNavigation.handleSwapAction();
     render();
-    const next = quote();
+    const next = walletPaid(TEST_SWAP_ASSETS['base-eth'], FEE);
     next.prepared.executionId = 'payer-not-shown-yet';
-    next.prepared.review.sponsorship = 'none';
     mocks.prepare.mockImplementation(async () => next);
     // The quote refreshes and the UI thread keeps going, but React has not rendered the new quote.
     await vi.advanceTimersByTimeAsync(12400);
-    expect(current.sdk.trade?.prepared.review.sponsorship).toBe('full');
+    expect(current.sdk.trade?.prepared.review.gasless).toBe(true);
     expect(current.confirmButtonProps.value.disabled).toBe(false);
     current.SwapNavigation.handleSwapAction();
     await advance(0);
@@ -1337,9 +1336,8 @@ describe('unsponsored SDK swaps', () => {
     current.SwapNavigation.handleSwapAction();
     render();
     expect(current.configProgress.value).toBe(4);
-    const next = quote();
-    next.prepared.executionId = 'unsponsored';
-    next.prepared.review.sponsorship = 'none';
+    const next = walletPaid(TEST_SWAP_ASSETS['base-eth'], FEE);
+    next.prepared.executionId = 'wallet-paid';
     mocks.prepare.mockImplementation(async () => next);
     await advance(12000);
     expect(current.configProgress.value).toBe(0);
@@ -1353,10 +1351,7 @@ describe('unsponsored SDK swaps', () => {
     expect(mocks.execute).toHaveBeenCalledExactlyOnceWith(next);
   });
 
-  it('keeps the review open when gas comes out of the quote before and after a refresh', async () => {
-    const unsponsored = quote();
-    unsponsored.prepared.review.sponsorship = 'none';
-    mocks.prepare.mockImplementation(async () => unsponsored);
+  it('keeps the review open when only the sponsorship of a gasless swap changes', async () => {
     mount();
     await advance();
     current.SwapNavigation.handleSwapAction();
