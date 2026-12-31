@@ -32,7 +32,9 @@ const mockRewardsFetch = vi.fn<(params?: unknown, options?: unknown) => Promise<
 const mockPositionsFetch = vi.fn<(params?: unknown, options?: unknown) => Promise<null>>(async () => null);
 const mockUserAssetsFetch = vi.fn<(params?: unknown, options?: unknown) => Promise<null>>(async () => null);
 
-const mockSolanaBalancesFetch = vi.fn<() => Promise<{ balances: Map<string, unknown> } | null>>(async () => null);
+const mockSolanaBalancesFetch = vi.fn<(params?: unknown, options?: unknown) => Promise<{ balances: Map<string, unknown> } | null>>(
+  async () => null
+);
 vi.mock('@/features/solana/data/solanaBalancesStore', () => ({
   useSolanaBalancesStore: { getState: () => ({ fetch: mockSolanaBalancesFetch }) },
 }));
@@ -591,6 +593,7 @@ describe('watchAssetUpdates', () => {
       }),
     ]);
     expect(mockUserAssetsFetch).toHaveBeenCalledWith(undefined, { force: true });
+    expect(mockSolanaBalancesFetch).not.toHaveBeenCalled();
     expect(mockPositionsFetch).toHaveBeenCalledWith(undefined, { force: true });
     expect(mockClaimablesFetch).toHaveBeenCalledWith(undefined, { force: true });
     expect(mockRewardsFetch).toHaveBeenCalledWith(undefined, { force: true });
@@ -653,6 +656,61 @@ describe('watchAssetUpdates', () => {
       '/assets/GetAssetUpdates',
       expect.objectContaining({ params: expect.objectContaining({ chainIds: '8453', forcedTokens: `${BASE_TOKEN_ADDRESS}:8453` }) })
     );
+  });
+
+  it('refreshes Solana balances when a Solana watch times out', async () => {
+    watchSolanaSell();
+    vi.advanceTimersByTime(31_000);
+    await pollWatchedTransactions();
+
+    expect(useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS]).toBeUndefined();
+    expect(mockSolanaBalancesFetch).toHaveBeenCalledTimes(1);
+    expect(mockSolanaBalancesFetch).toHaveBeenCalledWith(undefined, { force: true });
+    expect(mockUserAssetsFetch).toHaveBeenCalledWith(undefined, { force: true });
+  });
+
+  it('applies the EVM side of a swap while the Solana request is still running', async () => {
+    seedUserAssets([
+      buildParsedSearchAsset({
+        address: BASE_TOKEN_ADDRESS,
+        balanceAmount: '0',
+        chainId: 8453,
+        name: 'Token A',
+        network: 'Base',
+        symbol: 'TKNA',
+      }),
+    ]);
+    const { changes } = buildAssetUpdateTransaction();
+    watchSolanaSell([{ ...changes[0], direction: TransactionDirection.IN }]);
+    const solanaResponse = createDeferred<{ balances: Map<string, unknown> } | null>();
+    mockSolanaBalancesFetch.mockReturnValueOnce(solanaResponse.promise);
+    mockGetAssetUpdates.mockResolvedValueOnce({
+      data: {
+        result: {
+          [`${BASE_TOKEN_ADDRESS}:8453`]: buildUserAsset({
+            address: BASE_TOKEN_ADDRESS,
+            chainId: 8453,
+            name: 'Token A',
+            network: 'Base',
+            quantity: '1000000000000000000',
+            symbol: 'TKNA',
+            value: '1',
+          }),
+        },
+      },
+    });
+
+    const poll = pollWatchedTransactions();
+    await vi.advanceTimersByTimeAsync(0);
+    const readBaseBalance = () =>
+      useUserAssetsStore.getState(TEST_ADDRESS).userAssets.get(getUniqueId(BASE_TOKEN_ADDRESS, 8453))?.balance.amount;
+    expect(readBaseBalance()).toBe('1');
+
+    // The Solana request failed, so the watch stays open and the EVM balance stays applied.
+    solanaResponse.resolve(null);
+    await poll;
+    expect(readBaseBalance()).toBe('1');
+    expect(useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS]).toHaveLength(1);
   });
 });
 
