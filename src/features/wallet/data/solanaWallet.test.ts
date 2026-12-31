@@ -175,6 +175,7 @@ describe('additive Solana wallet lifecycle', () => {
     publishSolanaAccount(record);
     const bytes = decodeSolanaKey(key, key.address);
     vi.mocked(readSolanaKey).mockResolvedValue(bytes);
+    const { accountAddress } = state;
     let retained: SolanaSigner | undefined;
     const messageBytes = new Uint8Array([1, 2]);
     await withSolanaSigner(record, async signer => {
@@ -186,6 +187,8 @@ describe('additive Solana wallet lifecycle', () => {
       await expect(signer.signTransactionMessage({ cluster: SolanaCluster.Mainnet, messageBytes })).rejects.toThrow();
     });
     expect(bytes.every(byte => byte === 0)).toBe(true);
+    // Select the right account again, so only the ended scope can reject this request.
+    state.accountAddress = accountAddress;
     await expect(retained!.signTransactionMessage({ cluster: SolanaCluster.Mainnet, messageBytes })).rejects.toThrow();
   });
 });

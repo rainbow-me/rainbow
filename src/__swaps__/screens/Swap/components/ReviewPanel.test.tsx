@@ -51,7 +51,7 @@ vi.mock('@/components/buttons/GestureHandlerButton', () => ({ GestureHandlerButt
 vi.mock('@/features/delegation/utils/willDelegate', () => ({ useWillExecuteDelegation: vi.fn(), willExecuteDelegation: vi.fn() }));
 vi.mock('@/features/gas/hooks/useEstimatedGasTime', () => ({ useEstimatedGasTime: vi.fn() }));
 vi.mock('@/features/gas/hooks/useSelectedGas', () => ({ useSelectedGasSpeed: vi.fn() }));
-vi.mock('@/helpers/utilities', () => ({}));
+vi.mock('@/helpers/utilities', () => ({ convertRawAmountToBalanceWorklet: () => ({ display: '' }) }));
 vi.mock('@/navigation/Navigation', () => ({ useNavigation: vi.fn() }));
 vi.mock('@/state/swaps/swapsStore', () => ({ swapsStore: {}, useSwapsStore: vi.fn() }));
 vi.mock('@/state/wallets/walletsStore', () => ({ getAccountAddress: vi.fn(), useAccountAddress: vi.fn() }));

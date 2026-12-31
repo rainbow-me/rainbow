@@ -55,8 +55,8 @@ export type SwapQuoteResult<QuoteData> = {
 };
 export type SwapQuoteAdapter<Asset extends SwapInputAsset, QuoteData extends object> = {
   request: (params: {
-    inputAsset: SharedValue<Asset | null>;
-    outputAsset: SharedValue<Asset | null>;
+    inputAsset: { readonly value: Asset | null };
+    outputAsset: { readonly value: Asset | null };
     inputAmount: InputValues['inputAmount'];
     outputAmount: InputValues['outputAmount'];
     lastTypedInput: InputKeys;
@@ -66,7 +66,6 @@ export type SwapQuoteAdapter<Asset extends SwapInputAsset, QuoteData extends obj
     quote: SharedValue<QuoteData | QuoteError | null>,
     side: 'input' | 'output'
   ) => number | null;
-  normalizeSliderAmount?: (amount: InputValues['inputAmount'], asset: Asset) => InputValues['inputAmount'];
   isCurrent?: (data: QuoteData | QuoteError | null) => boolean;
   onDiscarded?: (data: QuoteData | QuoteError | null) => void;
   enabled?: { readonly value: boolean };
@@ -144,7 +143,7 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
   sliderXPosition: SharedValue<number>;
   quoteAdapter: SwapQuoteAdapter<Asset, QuoteData>;
 }) {
-  const { enabled, getPrice, isCurrent, onError, normalizeSliderAmount } = quoteAdapter;
+  const { enabled, getPrice, isCurrent, onError } = quoteAdapter;
   const discardQuote = useCallback((data: QuoteData | QuoteError | null) => quoteAdapter.onDiscarded?.(data), [quoteAdapter]);
   const inputValues = useSharedValue<InputValues>(applyInitialInputValues(initialValues));
   const inputMethod = useSharedValue<InputMethods>(initialValues.inputMethod || 'slider');
@@ -729,13 +728,10 @@ export function useSwapInputState<Asset extends SwapInputAsset, QuoteData extend
                   sliderXPosition: current.sliderXPosition,
                 });
 
-                const normalizedAmount = normalizeSliderAmount
-                  ? normalizeSliderAmount(inputAmount, internalSelectedInputAsset.value)
-                  : inputAmount;
                 inputValues.modify(values => ({
                   ...values,
-                  inputAmount: normalizedAmount,
-                  inputNativeValue: normalizeSliderAmount ? mulWorklet(normalizedAmount, inputNativePrice.value) : inputNativeValue,
+                  inputAmount,
+                  inputNativeValue,
                 }));
               }
             }

@@ -191,13 +191,11 @@ export const TokenToBuyList = () => {
 
   const animatedRef = useAnimatedRef<Animated.FlatList<TokenToBuyListItem>>();
 
-  if (isLoading) return null;
-
   return (
     <Box style={styles.list} testID={'token-to-buy-list'}>
       <ChainSelection animatedRef={animatedRef} output />
       <Animated.FlatList
-        ListEmptyComponent={<ListEmpty output />}
+        ListEmptyComponent={isLoading ? null : <ListEmpty output />}
         ListFooterComponent={listFooter}
         contentContainerStyle={styles.contentContainer}
         data={sections}

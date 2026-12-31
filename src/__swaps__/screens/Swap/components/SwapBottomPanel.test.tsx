@@ -62,7 +62,6 @@ vi.mock('../providers/swap-context', () => ({
     configProgress: state.progress,
     confirmButtonProps: state.button,
     confirmButtonIconStyle: {},
-    internalSelectedOutputAsset: { value: null },
     quoteFetchingInterval: { start: state.start, stop: state.stop },
   }),
 }));
@@ -87,6 +86,7 @@ vi.mock('@/languages', async () => ({ t: (key: string) => key, l: (await import(
 vi.mock('@/logger', () => ({ logger: { error: vi.fn() }, RainbowError: Error }));
 vi.mock('@/navigation/Navigation', () => ({ useNavigation: () => ({ navigate: state.navigate }) }));
 vi.mock('@/state/swaps/swapsStore', () => ({
+  swapsStore: (select: (s: unknown) => unknown) => select({ outputAsset: null }),
   useSwapsStore: (select: (s: unknown) => unknown) =>
     select({ rewardsEstimate: { eligible: true }, inputAsset: { chainId: state.chainId } }),
 }));

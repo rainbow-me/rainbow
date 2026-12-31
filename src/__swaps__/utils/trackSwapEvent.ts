@@ -1,14 +1,22 @@
+import { type BigNumberish } from '@ethersproject/bignumber';
+
+import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { analytics } from '@/analytics';
 import { type EventProperties } from '@/analytics/event';
 import { ChainId } from '@/features/network/types/backendNetworks';
-import { type RapSwapActionParameters } from '@/raps/references';
 import { useSwapsStore } from '@/state/swaps/swapsStore';
 
 type SwapEventTypes = typeof analytics.event.swapsSubmitted | typeof analytics.event.swapsFailed;
 
 type SwapEventParameters<T extends SwapEventTypes> = {
+  /** Defaults to the user's preference. */
+  degenMode?: boolean;
   isHardwareWallet: boolean;
-  parameters: Omit<RapSwapActionParameters<'swap' | 'crosschainSwap'>, 'gasFeeParamsBySpeed' | 'gasParams' | 'selectedGasFee'>;
+  parameters: {
+    assetToBuy: Pick<SwapTokenListAsset, 'address' | 'chainId'>;
+    assetToSell: Pick<SwapTokenListAsset, 'mainnetAddress'>;
+    quote: { sellAmount: BigNumberish; buyAmount: BigNumberish; tradeAmountUSD: number | undefined };
+  };
   type: 'crosschainSwap' | 'swap';
 } & (T extends typeof analytics.event.swapsSubmitted
   ? {
@@ -20,9 +28,9 @@ type SwapEventParameters<T extends SwapEventTypes> = {
 
 export function trackSwapEvent<T extends SwapEventTypes>(
   event: T,
-  { errorMessage, isHardwareWallet, parameters, type }: SwapEventParameters<T>
+  { degenMode = useSwapsStore.getState().degenMode, errorMessage, isHardwareWallet, parameters, type }: SwapEventParameters<T>
 ): void {
-  const { degenMode, inputAsset, outputAsset } = useSwapsStore.getState();
+  const { inputAsset, outputAsset } = useSwapsStore.getState();
   const isBridge =
     !!inputAsset?.networks && !!inputAsset.chainId && inputAsset.networks[inputAsset.chainId]?.address === outputAsset?.address;
 

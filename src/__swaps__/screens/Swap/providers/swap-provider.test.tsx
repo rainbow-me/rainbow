@@ -8,10 +8,13 @@ import { type SwapTokenListAsset } from '@/__swaps__/types/search';
 import { SwapAssetType } from '@/__swaps__/types/swap';
 import { type getQuotePrice } from '@/__swaps__/utils/swaps';
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
+import { SOLANA_CHAIN_ID } from '@/features/solana/core/chainId';
 import { toRouteAsset } from '@/features/solana/core/swap';
+import Routes from '@/navigation/routesNames';
 import { type AssetBalance } from '@/resources/assets/assetBalance';
 import { swapsStore } from '@/state/swaps/swapsStore';
 
+import { SwapWarningType } from '../hooks/useSwapWarning';
 import { useSwapController } from './swap-provider';
 
 type Effect = () => void | (() => void);
@@ -20,11 +23,17 @@ type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: () => void }
 // Run the controller's hooks without mounting native views (same approach as the EVM lifecycle tests).
 const hooks = vi.hoisted(() => ({ slots: [] as Slot[], cursor: 0, dirty: false, effects: [] as (() => void)[] }));
 const sharedWrites = vi.hoisted(() => ({ deferred: false, pending: [] as (() => void)[] }));
+// Reanimated updates derived values after the worklet that changed their inputs. When on, they only update on the next render.
+const derived = vi.hoisted(() => ({ lags: false }));
 const mocks = vi.hoisted(() => ({
   prepare: vi.fn(),
   execute: vi.fn(),
   holdings: {} as Record<string, AssetBalance>,
   navigate: vi.fn(),
+  handleAction: vi.fn(),
+  previousRoute: 'WalletScreen',
+  track: vi.fn(),
+  defaultSlippage: vi.fn((_chainId: number) => '0.5'),
   addRecentSwap: vi.fn(),
   feeFormat: vi.fn(() => '$0.00'),
   queued: undefined as { status: string } | undefined,
@@ -96,11 +105,14 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-reanimated', () => ({
   default: { View: 'AnimatedView' },
   useAnimatedRef: () => useRef(null),
-  useDerivedValue: (fn: () => unknown) => ({
-    get value() {
-      return fn();
-    },
-  }),
+  useDerivedValue: (fn: () => unknown) =>
+    derived.lags
+      ? { value: fn() }
+      : {
+          get value() {
+            return fn();
+          },
+        },
   useAnimatedStyle: (fn: () => unknown) => fn(),
   runOnJS: (fn: unknown) => fn,
   runOnUI: (fn: unknown) => fn,
@@ -207,6 +219,8 @@ vi.mock('@/__swaps__/screens/Swap/constants', () => ({
   SLIDER_ROUND_THRESHOLD_START: 0.01,
   SLIDER_ROUND_THRESHOLD_END: 0.99,
   snappySpringConfig: {},
+  highPriceImpactThreshold: 0.05,
+  severePriceImpactThreshold: 0.1,
 }));
 vi.mock('@/design-system', () => ({
   Box: 'Box',
@@ -233,12 +247,21 @@ vi.mock('@/helpers/utilities', () => ({
   handleSignificantDecimalsWorklet: (amount: string) => amount,
 }));
 vi.mock('@/logger', () => ({ logger: { warn: vi.fn(), debug: vi.fn() } }));
-vi.mock('@/navigation/Navigation', () => ({ default: { goBack: mocks.navigate } }));
+vi.mock('@/navigation/Navigation', () => ({
+  default: {
+    getActiveRoute: () => ({ name: 'Swap' }),
+    getState: () => ({ index: 1, routes: [{ name: mocks.previousRoute }, { name: 'Swap' }] }),
+    goBack: mocks.navigate,
+    handleAction: mocks.handleAction,
+  },
+}));
 vi.mock('@/__swaps__/screens/Swap/hooks/useAnimatedSwapStyles', () => ({ useAnimatedSwapStyles: () => ({}) }));
 vi.mock('@/__swaps__/screens/Swap/hooks/useSwapTextStyles', () => ({ useSwapTextStyles: () => ({}) }));
 
 vi.mock('@/languages', async () => ({ t: (key: string) => key, l: (await import('@/languages/en_US.json')).default.translation }));
-vi.mock('@/analytics', () => ({ analytics: { track: vi.fn(), event: {} } }));
+vi.mock('@/analytics', () => ({
+  analytics: { track: mocks.track, event: { swapsSubmitted: 'swaps.submitted', swapsFailed: 'swaps.failed' } },
+}));
 vi.mock('@/features/config/stores/remoteConfig', () => ({ getRemoteConfig: () => ({ default_slippage_bips_chainId: {} }) }));
 vi.mock('@/features/network/stores/backendNetworksStore', () => {
   const state = {
@@ -271,7 +294,6 @@ vi.mock('@/state/wallets/walletsStore', () => ({
 }));
 vi.mock('@/resources/assets/assetBalance', () => ({
   getAssetBalance: (asset: { uniqueId: string }) => mocks.holdings[asset.uniqueId],
-  useAssetBalance: (asset: { uniqueId: string } | null) => (asset ? mocks.holdings[asset.uniqueId] : undefined),
 }));
 vi.mock('@/handlers/imgix', () => ({
   getSizedImageUrl: (url: string | undefined, size: number) =>
@@ -288,7 +310,7 @@ vi.mock('@/__swaps__/utils/swaps', () => ({
   stripNonDecimalNumbers: (value: string) => value.replace(/[^0-9.]/g, ''),
   getCrossChainTimeEstimateWorklet: () => null,
   getQuoteServiceTimeWorklet: () => null,
-  getDefaultSlippageWorklet: () => '0.5',
+  getDefaultSlippageWorklet: mocks.defaultSlippage,
   getQuotePrice: mocks.quotePrice,
   buildQuoteParams: (v: unknown) => v,
   niceIncrementFormatter: ({ inputAssetBalance, percentageToSwap }: { inputAssetBalance: string; percentageToSwap: number }) =>
@@ -428,6 +450,11 @@ beforeEach(() => {
   mocks.prepare.mockReset().mockImplementation(async () => quote());
   mocks.execute.mockReset();
   mocks.navigate.mockReset();
+  mocks.handleAction.mockReset();
+  mocks.previousRoute = 'WalletScreen';
+  mocks.track.mockReset();
+  mocks.defaultSlippage.mockReset().mockReturnValue('0.5');
+  derived.lags = false;
   mocks.evmExecute.mockReset();
   mocks.quotePrice.mockReset().mockReturnValue(null);
   mocks.evmQuote
@@ -489,7 +516,7 @@ it('prepares selected tokens and their opposite asset together, including cleari
   expect(current.internalSelectedOutputAsset.value).toMatchObject({ swapIconUrls: expectedIcons(SOLANA_ICON) });
 });
 
-it('retains prepared icons when flipping assets and refreshing balances', () => {
+it('retains prepared icons when flipping assets', () => {
   selection.inputAsset = { ...TEST_SWAP_ASSETS['base-eth'], icon_url: EVM_ICON };
   selection.outputAsset = { ...TEST_SWAP_ASSETS.sol, icon_url: SOLANA_ICON };
   mount();
@@ -497,9 +524,6 @@ it('retains prepared icons when flipping assets and refreshing balances', () => 
   render();
   expect(current.internalSelectedInputAsset.value).toMatchObject({ swapIconUrls: expectedIcons(SOLANA_ICON) });
   expect(current.internalSelectedOutputAsset.value).toMatchObject({ swapIconUrls: expectedIcons(EVM_ICON) });
-  mocks.holdings[TEST_SWAP_ASSETS.sol.uniqueId] = { symbol: 'SOL', balance: { amount: '20', display: '20 SOL' }, nativePrice: 100 };
-  render();
-  expect(current.internalSelectedInputAsset.value).toMatchObject({ balance: { amount: '20' }, swapIconUrls: expectedIcons(SOLANA_ICON) });
 });
 
 it('rebuilds icon URLs during a wallet selection refresh and supports a missing icon', () => {
@@ -580,23 +604,27 @@ it('does not select Solana when the enabled account gate is closed', () => {
   render();
   expect(swapsStore.getState().outputAsset?.uniqueId).toBe(TEST_SWAP_ASSETS['base-usdc'].uniqueId);
 });
-it('updates SDK Max from cached balances without invalidating an unchanged quote', async () => {
+it('keeps quoting the Max shown when the balance grows, and reads the new balance on the next selection', async () => {
+  selection.inputAsset = TEST_SWAP_ASSETS.usdc;
   mount();
   await advance();
-  const trade = current.sdk.trade;
-  mocks.holdings[TEST_SWAP_ASSETS['base-eth'].uniqueId] = {
-    symbol: 'ETH',
-    balance: { amount: '20', display: '20 ETH' },
-    nativePrice: 2000,
-  };
-  render();
-  expect(current.sdk.trade).toBe(trade);
-  expect(current.confirmButtonProps.value.disabled).toBe(false);
   current.SwapInputController.setValueToMaxSwappableAmount();
   render();
   await advance();
-  expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('20');
-  expect(mocks.prepare).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '20');
+  const holding = mocks.holdings[TEST_SWAP_ASSETS.usdc.uniqueId];
+  mocks.holdings[TEST_SWAP_ASSETS.usdc.uniqueId] = { ...holding, balance: { amount: '20', display: '20 USDC' } };
+  render();
+  const quotes = mocks.prepare.mock.calls.length;
+  await advance(12000);
+  expect(mocks.prepare).toHaveBeenCalledTimes(quotes + 1);
+  expect(mocks.prepare).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '10');
+  expect(current.SwapInputController.inputValues.value.inputAmount).toBe('10');
+
+  current.selectListAsset(TEST_SWAP_ASSETS.bonk, false);
+  render();
+  current.selectListAsset(TEST_SWAP_ASSETS.usdc, false);
+  render();
+  expect(current.internalSelectedInputAsset.value).toMatchObject({ balance: { amount: '20' }, maxSwappableAmount: '20' });
 });
 it('discards a late preparation after an amount change', async () => {
   let finish!: (q: ReturnType<typeof quote>) => void;
@@ -920,7 +948,7 @@ it('flips an SDK pair during review and requires a new quote', async () => {
   expect(mocks.prepare).toHaveBeenLastCalledWith(
     expect.objectContaining(TEST_SWAP_ASSETS.sol),
     expect.objectContaining(TEST_SWAP_ASSETS['base-eth']),
-    '0.040000000'
+    '0.04'
   );
   expect(current.configProgress.value).toBe(4);
   expect(current.sdk.trade).toBeNull();
@@ -1269,21 +1297,15 @@ describe('unsponsored SDK swaps', () => {
     expect(mocks.prepare).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '9.97');
   });
 
-  it('keeps the gas reserve when the balance refreshes, and drops it once gas is no longer paid by the wallet', async () => {
+  it('drops the gas reserve once gas is no longer paid by the wallet', async () => {
     selection.inputAsset = TEST_SWAP_ASSETS['mainnet-eth'];
     mocks.prepare.mockImplementation(async () => walletPaid(TEST_SWAP_ASSETS['mainnet-eth'], FEE));
     mount();
     await advance();
-    mocks.holdings[TEST_SWAP_ASSETS['mainnet-eth'].uniqueId] = {
-      symbol: 'ETH',
-      balance: { amount: '20', display: '20 ETH' },
-      nativePrice: undefined,
-    };
-    render();
-    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('19.985');
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('9.985');
     mocks.prepare.mockImplementation(async () => quote());
     await advance(12000);
-    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('20');
+    expect(current.internalSelectedInputAsset.value?.maxSwappableAmount).toBe('10');
   });
 
   it('leaves the full balance swappable when gas is paid in another token', async () => {
@@ -1379,5 +1401,125 @@ describe('unsponsored SDK swaps', () => {
     expect(current.sdk.trade?.networkFee).toBe(FEE + 1n);
     await current.sdk.submit(old);
     expect(mocks.execute).not.toHaveBeenCalled();
+  });
+});
+
+describe('SDK swaps share the EVM behavior', () => {
+  it('converts a flipped amount once, in the new input token', async () => {
+    derived.lags = true;
+    mocks.holdings[TEST_SWAP_ASSETS['base-eth'].uniqueId].nativePrice = 2000;
+    mocks.holdings[TEST_SWAP_ASSETS.sol.uniqueId].nativePrice = 100;
+    mount();
+    await advance();
+    changeAmount('0.002');
+    await advance();
+    current.handleFlipAssets();
+    expect(Number(current.SwapInputController.inputValues.value.inputAmount)).toBe(0.04);
+    expect(Number(current.SwapInputController.inputValues.value.inputNativeValue)).toBe(4);
+    render();
+    await advance();
+    current.handleFlipAssets();
+    expect(Number(current.SwapInputController.inputValues.value.inputAmount)).toBe(0.002);
+    expect(Number(current.SwapInputController.inputValues.value.inputNativeValue)).toBe(4);
+  });
+
+  it('quotes the selected EVM pair before the derived assets catch up', async () => {
+    derived.lags = true;
+    selection.outputAsset = TEST_SWAP_ASSETS.sol;
+    mount();
+    await advance();
+    current.internalSelectedOutputAsset.value = selected(TEST_SWAP_ASSETS['base-usdc']);
+    const quotes = mocks.prepare.mock.calls.length;
+    current.SwapInputController.fetchQuote();
+    expect(mocks.evmQuote).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        inputAsset: expect.objectContaining({ uniqueId: TEST_SWAP_ASSETS['base-eth'].uniqueId }),
+        outputAsset: expect.objectContaining({ uniqueId: TEST_SWAP_ASSETS['base-usdc'].uniqueId }),
+      })
+    );
+    expect(mocks.prepare).toHaveBeenCalledTimes(quotes);
+  });
+
+  it('follows the default slippage of the input chain through Solana, unless the user changed it', () => {
+    mocks.defaultSlippage.mockImplementation(chainId => ({ 1: '1', 8453: '0.5' })[chainId] ?? '2');
+    selection.outputAsset = TEST_SWAP_ASSETS['base-usdc'];
+    mount();
+    const slippageAfterSelecting = (asset: SwapTokenListAsset) => {
+      current.selectListAsset(asset, false);
+      render();
+      return swapsStore.getState().slippage;
+    };
+    expect(slippageAfterSelecting(TEST_SWAP_ASSETS.bonk)).toBe('2');
+    expect(slippageAfterSelecting(TEST_SWAP_ASSETS['mainnet-eth'])).toBe('1');
+    current.SwapSettings.slippage.value = '3';
+    slippageAfterSelecting(TEST_SWAP_ASSETS.bonk);
+    expect(current.SwapSettings.slippage.value).toBe('3');
+  });
+
+  it.each([
+    { name: 'a severe loss', inputPrice: 2000, amountUsd: 1, warning: 'severe' },
+    { name: 'a high loss', inputPrice: 2000, amountUsd: 1.86, warning: 'high' },
+    { name: 'a fair price', inputPrice: 2000, amountUsd: 1.99, warning: 'none' },
+    { name: 'an unknown price', inputPrice: undefined, amountUsd: 1.99, warning: 'unknown' },
+  ])('warns about $name', async ({ inputPrice, amountUsd, warning }) => {
+    mocks.holdings[TEST_SWAP_ASSETS['base-eth'].uniqueId].nativePrice = inputPrice;
+    const next = quote();
+    Object.assign(next.prepared.review.output, { amountUsd });
+    mocks.prepare.mockImplementation(async () => next);
+    mount();
+    await advance();
+    expect(current.SwapWarning.swapWarning.value.type).toBe(warning);
+    current.selectListAsset(TEST_SWAP_ASSETS.usdc, true);
+    render();
+    expect(current.SwapWarning.swapWarning.value.type).toBe('none');
+  });
+
+  it('says when no quote is available and keeps retrying', async () => {
+    mocks.prepare.mockRejectedValue(new Error('No route'));
+    mount();
+    await advance();
+    expect(current.SwapWarning.swapWarning.value.type).toBe(SwapWarningType.no_quote_available);
+    mocks.prepare.mockImplementation(async () => quote());
+    await advance(12000);
+    expect(current.sdk.trade).not.toBeNull();
+  });
+
+  it.each([
+    { previousRoute: 'WalletScreen', dismissed: 'goBack' },
+    { previousRoute: Routes.EXPANDED_ASSET_SHEET_V2, dismissed: 'wallet' },
+  ])('tracks a submission and leaves for $dismissed when opened from $previousRoute', async ({ previousRoute, dismissed }) => {
+    mocks.previousRoute = previousRoute;
+    mocks.execute.mockImplementation(async () => {
+      mocks.queued = { status: 'pending' };
+    });
+    mount();
+    await advance();
+    current.SwapNavigation.handleSwapAction();
+    current.SwapNavigation.handleSwapAction();
+    await advance(0);
+    expect(mocks.navigate).toHaveBeenCalledTimes(dismissed === 'goBack' ? 1 : 0);
+    expect(mocks.handleAction.mock.calls).toEqual(dismissed === 'wallet' ? [[Routes.WALLET_SCREEN]] : []);
+    expect(mocks.track).toHaveBeenLastCalledWith(
+      'swaps.submitted',
+      expect.objectContaining({
+        type: 'crosschainSwap',
+        inputAssetChainId: 8453,
+        outputAssetChainId: SOLANA_CHAIN_ID,
+        inputAssetAmount: 1e15,
+        degenMode: false,
+        errorMessage: null,
+      })
+    );
+  });
+
+  it('tracks a failed swap and stays on the screen', async () => {
+    mocks.execute.mockRejectedValue(new Error('Relay refused'));
+    mount();
+    await advance();
+    current.SwapNavigation.handleSwapAction();
+    current.SwapNavigation.handleSwapAction();
+    await advance(0);
+    expect(mocks.track).toHaveBeenCalledWith('swaps.failed', expect.objectContaining({ errorMessage: 'Relay refused' }));
+    expect(mocks.navigate).not.toHaveBeenCalled();
   });
 });
