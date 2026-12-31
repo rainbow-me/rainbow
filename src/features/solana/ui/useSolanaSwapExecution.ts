@@ -30,6 +30,11 @@ export type SdkSwapQuote = {
   expiresAt: number;
   outputAssetId: string;
   outputPrice: number | null;
+  hasEnoughFundsForGas: boolean;
+  /** Network fee the wallet pays out of the input asset, in whole units. */
+  inputGasFee: string;
+  /** Account rent and minimum balance the wallet needs besides the fee, when it pays them in the input asset, in whole units. */
+  inputAccountReserve: string;
 };
 export type SwapQuote = Quote | CrosschainQuote | SdkSwapQuote;
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Unable to complete the swap.');
@@ -103,6 +108,9 @@ export function useSolanaSwapExecution({
           expiresAt: Number(next.prepared.review.expiresAt) * 1000,
           outputAssetId: destination.uniqueId,
           outputPrice,
+          hasEnoughFundsForGas: next.hasEnoughFundsForGas,
+          inputGasFee: source.isNativeAsset ? formatUnits(next.networkFee, source.decimals) : '0',
+          inputAccountReserve: source.isNativeAsset ? formatUnits(next.accountReserve, source.decimals) : '0',
         };
         if (mounted.current && currentRequest === requestId.current) prepared.current.set(data.executionId, next);
         return { data, outputAmount, outputPrice };
@@ -147,7 +155,8 @@ export function useSolanaSwapExecution({
 
   const submit = useLatestCallback(async (executionId: RelayExecutionId) => {
     const execution = accepted.current;
-    if (!active || !execution || execution.prepared.executionId !== executionId || !mounted.current) {
+    // A new quote can be accepted before React shows it. Only submit the one on screen, so the user has seen who pays for gas.
+    if (!active || !execution || execution !== trade || execution.prepared.executionId !== executionId || !mounted.current) {
       isSwapping.value = false;
       return;
     }
@@ -170,7 +179,9 @@ export function useSolanaSwapExecution({
   });
   const canExecute = (quote: SwapQuote | QuoteError | null) => {
     'worklet';
-    return !!quote && 'executionId' in quote && quote.request === uiRequestId.value && quote.expiresAt > Date.now();
+    return (
+      !!quote && 'executionId' in quote && quote.request === uiRequestId.value && quote.hasEnoughFundsForGas && quote.expiresAt > Date.now()
+    );
   };
   return { trade, quoteAdapter, invalidate, canExecute, submit };
 }
