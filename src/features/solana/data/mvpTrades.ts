@@ -32,7 +32,6 @@ import erc20ABI from '@/references/erc20-abi.json';
 import { nonceActions } from '@/state/nonces';
 import {
   execute,
-  ManagedExecutionFailedError,
   RelayExecutionStatus,
   type ExecutionStatus,
   type PreparedRouteExecution,
@@ -79,8 +78,6 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
     submitted.add(trade.prepared);
   };
   const stopTrackingSubmission = onSolanaMvpSubmission(trade.prepared.executionId, () => trackRelayV2Swap(trade));
-  const setSubmissionStatus = (status: RelayExecutionStatus) =>
-    updateRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId, { status });
   try {
     if (trade.sourceChain === 'evm') {
       const chainId = trade.inputAsset.chainId;
@@ -135,12 +132,11 @@ export async function executeMvpTrade(trade: PreparedSwap): Promise<void> {
       });
     }
     // The SDK can also finish without learning whether the relay accepted the submission; the watcher resolves the outcome.
-    setSubmissionStatus(RelayExecutionStatus.Pending);
+    updateRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId, { status: RelayExecutionStatus.Pending });
   } catch (error) {
-    if (error instanceof ManagedExecutionFailedError && error.executionId === trade.prepared.executionId) {
-      setSubmissionStatus(RelayExecutionStatus.Failed);
-    } else if (getRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId)) {
-      // The relay may have rejected the submission or only its response was lost. If this check also fails, the watcher retries.
+    if (getRelayV2Transaction(trade.account.sourceEvmAddress, trade.prepared.executionId)) {
+      // The relay may have rejected the submission, or only its response was lost. SDK errors also omit the hash of a swap that
+      // landed and then failed, so always ask the relay. If this check also fails, the watcher retries.
       await checkMvpExecution(trade.account.sourceEvmAddress, trade.prepared.executionId).catch(() => undefined);
     }
     throw error;

@@ -355,28 +355,33 @@ describe('swap execution lifecycle', () => {
   });
 
   it.each(['base-eth', 'sol', 'bonk'] as const)(
-    'records a definitive SDK failure for %s without requiring a status request',
+    'removes a %s swap that the relay reports as failed before it reached the chain',
     async route => {
       const trade = await prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001');
       const error = new ManagedExecutionFailedError(executionId, { code: 'INSUFFICIENT_SPONSOR_BALANCE', message: 'Sponsor unavailable' });
       mocks.relayExecute.mockRejectedValueOnce(error);
+      mocks.status.mockResolvedValueOnce({ status: RelayExecutionStatus.Failed, updatedAtMs: 1 });
       await expect(executeMvpTrade(trade)).rejects.toBe(error);
       expect(getAttempt()).toBeNull();
       expect(rainbowToastsActions.handleTransaction).toHaveBeenCalledWith(
         expect.objectContaining({ relayExecutionId: executionId, status: 'failed' })
       );
-      expect(mocks.status).not.toHaveBeenCalled();
       await expect(prepareSwapTrade(TEST_SWAP_ASSETS[route], TEST_SWAP_ASSETS.usdc, '0.001')).resolves.toBeDefined();
       await expect(executeMvpTrade(trade)).rejects.toThrow('already submitted');
     }
   );
 
-  it('does not mark the current attempt failed for a different SDK execution', async () => {
-    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001');
-    mocks.relayExecute.mockRejectedValueOnce(new ManagedExecutionFailedError(`0x${'02'.repeat(32)}`, { code: 'FAILED' }));
-    await expect(executeMvpTrade(trade)).rejects.toThrow();
-    expect(getAttempt()).toMatchObject({ executionId, status: 'SUBMISSION_UNCERTAIN' });
-    await expect(prepareSwapTrade(TEST_SWAP_ASSETS['base-eth'], TEST_SWAP_ASSETS.sol, '0.001')).resolves.toBeDefined();
+  it('keeps a Solana swap that landed and then failed, although the SDK error has no signature', async () => {
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS['base-eth'], '0.001');
+    const error = new ManagedExecutionFailedError(executionId, { code: 'ROUTE_FAILED' });
+    mocks.relayExecute.mockRejectedValueOnce(error);
+    mocks.status.mockResolvedValueOnce({
+      status: RelayExecutionStatus.Failed,
+      updatedAtMs: 1,
+      onchain: { source: { kind: 'solana', cluster: 'mainnet-beta', signatures: ['landed-signature'] } },
+    });
+    await expect(executeMvpTrade(trade)).rejects.toBe(error);
+    expect(getRelayV2Transaction(account.sourceEvmAddress, executionId)).toMatchObject({ hash: 'landed-signature', status: 'failed' });
   });
 
   it('preserves confirmation across an SDK relay retry and completion', async () => {
