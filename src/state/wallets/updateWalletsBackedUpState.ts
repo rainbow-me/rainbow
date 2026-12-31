@@ -1,8 +1,9 @@
+import { parseTimestampFromBackupFile } from '@/features/backup/backupFile';
 import { type AllRainbowWallets } from '@/features/wallet/types';
 import walletBackupTypes from '@/helpers/walletBackupTypes';
 import { logger } from '@/logger';
 import { initializeWallet } from '@/state/wallets/initializeWallet';
-import { loadWallets, setAllWalletsWithIdsAsBackedUp, setSelectedWallet } from '@/state/wallets/walletsStore';
+import { getWallets, loadWallets, setSelectedWallet, updateWallets } from '@/state/wallets/walletsStore';
 
 export async function updateWalletsBackedUpState({
   filename,
@@ -11,38 +12,42 @@ export async function updateWalletsBackedUpState({
   filename?: string;
   prevWalletsState?: AllRainbowWallets | void;
 } = {}) {
-  // NOTE: Marking the restored wallets as backed up
-  const newWalletsState = await loadWallets();
-  const walletIdsToUpdate = Object.keys(newWalletsState || {}).filter(walletId => !(prevWalletsState || {})[walletId]);
+  const loadedWallets = await loadWallets();
+  if (!loadedWallets) return;
+
+  const wallets = { ...getWallets() };
+  const walletIds = Object.keys(loadedWallets);
+  const restoredIds: string[] = [];
+  const restoredBackup = {
+    backedUp: true,
+    backupType: walletBackupTypes.cloud,
+    backupFile: filename,
+    backupDate: parseTimestampFromBackupFile(filename ?? null) ?? Date.now(),
+  };
+  const firstId = walletIds[0];
+  let firstWallet = loadedWallets[firstId];
+
+  for (const id of walletIds) {
+    const previous = prevWalletsState?.[id];
+    if (!previous) restoredIds.push(id);
+
+    // Re-import can reset backup details. Restore just those fields on both the store and the wallet we select.
+    const source = previous && !previous.backedUp ? wallets[id] : (previous ?? restoredBackup);
+    const { backedUp, backupType, backupFile, backupDate } = source;
+    const backup = { backedUp, backupType, backupFile, backupDate };
+    wallets[id] = { ...wallets[id], ...backup };
+    if (id === firstId) firstWallet = { ...firstWallet, ...backup };
+  }
 
   logger.debug('[RestoreCloudStep]: Updating backup state of wallets with ids', {
-    walletIds: JSON.stringify(walletIdsToUpdate),
+    walletIds: JSON.stringify(restoredIds),
   });
   logger.debug(`[RestoreCloudStep]: Selected backup name: ${filename}`);
 
-  await setAllWalletsWithIdsAsBackedUp(walletIdsToUpdate, walletBackupTypes.cloud, filename);
-
-  const oldCloudIds: string[] = [];
-  const oldManualIds: string[] = [];
-  // NOTE: Looping over previous wallets and restoring backup state of that wallet
-  Object.values(prevWalletsState || {}).forEach(wallet => {
-    // NOTE: This handles cloud and manual backups
-    if (wallet.backedUp && wallet.backupType === walletBackupTypes.cloud) {
-      oldCloudIds.push(wallet.id);
-    } else if (wallet.backedUp && wallet.backupType === walletBackupTypes.manual) {
-      oldManualIds.push(wallet.id);
-    }
-  });
-
-  await setAllWalletsWithIdsAsBackedUp(oldCloudIds, walletBackupTypes.cloud, filename);
-  await setAllWalletsWithIdsAsBackedUp(oldManualIds, walletBackupTypes.manual, filename);
-
-  const walletKeys = Object.keys(newWalletsState || {});
-  const firstWallet = walletKeys.length > 0 ? (newWalletsState || {})[walletKeys[0]] : undefined;
-  const firstAddress = firstWallet ? (firstWallet.addresses || [])[0].address : undefined;
+  await updateWallets(wallets);
 
   if (firstWallet) {
-    await setSelectedWallet(firstWallet, firstAddress);
+    await setSelectedWallet(firstWallet, firstWallet.addresses[0].address);
     await initializeWallet({
       shouldRunMigrations: false,
       overwrite: false,
