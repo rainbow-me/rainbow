@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { DEFAULT_HD_PATH, WalletLibraryType } from '@/features/wallet/core/walletLibrary';
 import { hasPreviousTransactions } from '@/features/wallet/data/hasPreviousTransactions';
 import { getAllWallets, saveAllWallets, saveKeyForWallet } from '@/features/wallet/data/walletKeychain';
+import { EncryptionType, type RainbowWallet } from '@/features/wallet/types';
 import { EthereumWalletType } from '@/helpers/walletTypes';
 import { deriveAccountFromBluetoothHardwareWallet } from '@/utils/wallet';
 
@@ -14,6 +15,7 @@ vi.mock('@/analytics', () => ({ analytics: { track: vi.fn(), event: {} } }));
 vi.mock('@/features/hardware-wallet/state/hardwareWalletTxState', () => ({}));
 vi.mock('@/features/local-auth/keychain', () => ({ maybeAuthenticateWithPINAndCreateIfNeeded: vi.fn() }));
 vi.mock('@/features/local-auth/legacyKeychain', () => ({}));
+vi.mock('@/features/wallet/data/enableSolanaAccount', () => ({ setUpSolanaAccounts: vi.fn() }));
 vi.mock('@/features/wallet/data/hasPreviousTransactions', () => ({ hasPreviousTransactions: vi.fn() }));
 vi.mock('@/features/wallet/data/initializeWalletProfilePreference', () => ({ initializeWalletProfilePreference: vi.fn() }));
 vi.mock('@/features/wallet/data/loadWallet', () => ({}));
@@ -35,7 +37,7 @@ vi.mock('@/logger', () => ({
   ensureError: (error: unknown) => error,
 }));
 vi.mock('@/notifications/settings/initialization', () => ({ initializeNotificationSettingsForAddresses: vi.fn() }));
-vi.mock('@/state/wallets/walletsStore', () => ({ setWalletDamaged: vi.fn() }));
+vi.mock('@/state/wallets/walletsStore', () => ({ getIsDamagedWallet: () => false, setWalletDamaged: vi.fn() }));
 vi.mock('@/utils/profileUtils', () => ({ addressHashedColorIndex: () => 0 }));
 vi.mock('@/utils/signingUtils', () => ({}));
 vi.mock('@/utils/wallet', () => ({ deriveAccountFromBluetoothHardwareWallet: vi.fn() }));
@@ -94,3 +96,70 @@ test.each([EthereumWalletType.bluetooth, EthereumWalletType.mnemonic])(
     );
   }
 );
+
+function savedWallet(id: string, type: EthereumWalletType, indices: number[], primary = false): RainbowWallet {
+  return {
+    addresses: indices.map(index => ({
+      address: accounts[index].address,
+      avatar: null,
+      color: 4,
+      image: null,
+      index,
+      label: `Saved ${index}`,
+      visible: true,
+    })),
+    backedUp: false,
+    color: 0,
+    encryptionType: EncryptionType.none,
+    id,
+    imported: true,
+    name: id,
+    primary,
+    type,
+  };
+}
+
+async function importPhrase(savedWallets: RainbowWallet[], activeIndices: number[]) {
+  vi.mocked(getAllWallets).mockResolvedValue({
+    version: 1,
+    wallets: Object.fromEntries(savedWallets.map(wallet => [wallet.id, wallet])),
+  });
+  vi.mocked(hasPreviousTransactions).mockImplementation(async address => activeIndices.some(index => accounts[index].address === address));
+  await createWallet({
+    seed: 'test-wallet',
+    checkedWallet: {
+      address: accounts[0].address,
+      hdnode: null,
+      isHDWallet: true,
+      root,
+      type: EthereumWalletType.mnemonic,
+      wallet: root.deriveChild(0).getWallet(),
+      walletType: WalletLibraryType.bip39,
+    },
+  });
+  return vi.mocked(saveAllWallets).mock.calls[0][0];
+}
+
+test('discovery keeps another wallet when its account is inactive and not imported', async () => {
+  const inactive = savedWallet('inactive', EthereumWalletType.privateKey, [2]);
+  const wallets = await importPhrase([inactive], [1]);
+
+  expect(wallets.inactive).toEqual(inactive);
+  const imported = Object.values(wallets).find(wallet => wallet.type === EthereumWalletType.mnemonic);
+  expect(imported?.addresses.map(account => account.index)).toEqual([0, 1]);
+});
+
+test('discovery replaces another wallet when its active account is imported', async () => {
+  const wallets = await importPhrase([savedWallet('active', EthereumWalletType.privateKey, [2])], [2]);
+
+  expect(wallets.active).toBeUndefined();
+  const [imported] = Object.values(wallets);
+  expect(imported.addresses[1]).toMatchObject({ address: accounts[2].address, color: 4, index: 2, label: 'Saved 2' });
+});
+
+test('importing a saved phrase again keeps it as the primary wallet', async () => {
+  const wallets = await importPhrase([savedWallet('same', EthereumWalletType.mnemonic, [0, 1], true)], []);
+
+  expect(Object.keys(wallets)).toEqual(['same']);
+  expect(wallets.same.primary).toBe(true);
+});

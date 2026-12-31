@@ -607,11 +607,12 @@ export const createWallet = async ({
         });
 
         // Remove any discovered wallets if they already exist
-        // and copy over label and color if account was visible
+        // and copy over label and color if account was visible.
+        // Keep another wallet when its account is inactive, because this import does not add that account.
         let colorIndexForWallet = addressHashedColorIndex(nextWallet.address) || 0;
         let label = '';
 
-        if (discoveredAccount && discoveredWalletId) {
+        if (discoveredAccount && discoveredWalletId && (hasTxHistory || discoveredWalletId === id)) {
           if (discoveredAccount.visible) {
             colorIndexForWallet = discoveredAccount.color;
             label = discoveredAccount.label ?? '';
