@@ -1,7 +1,6 @@
 import React, { forwardRef, type ForwardRefRenderFunction } from 'react';
 import { type SectionList } from 'react-native';
 
-import type { SearchAsset } from '@/__swaps__/types/search';
 import { EmptyAssetList } from '@/components/asset-list/EmptyAssetList';
 import ExchangeAssetList, { type EnrichedExchangeAsset } from '@/components/ExchangeAssetList';
 import { Centered } from '@/components/layout';
@@ -21,7 +20,7 @@ interface CurrencySelectionListProps {
     showBalance: boolean;
     showFavoriteButton: boolean;
   };
-  listItems: { data: (EnrichedExchangeAsset | SearchAsset)[]; title: string }[];
+  listItems: { data: EnrichedExchangeAsset[]; title: string }[];
   loading: boolean;
   onL2?: boolean;
   query: string;
@@ -57,7 +56,7 @@ const CurrencySelectionList: ForwardRefRenderFunction<SectionList, CurrencySelec
           <ExchangeAssetList
             footerSpacer={footerSpacer}
             itemProps={itemProps}
-            items={listItems as unknown as { data: EnrichedExchangeAsset[]; title: string }[]}
+            items={listItems}
             keyboardDismissMode={keyboardDismissMode}
             query={query}
             ref={ref}

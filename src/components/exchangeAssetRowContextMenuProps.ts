@@ -4,16 +4,15 @@ import { startCase } from 'lodash';
 import { triggerHaptics } from 'react-native-turbo-haptics';
 
 import { formatAddressForDisplay } from '@/features/address/core/formatAddress';
-import { useBackendNetworksStore } from '@/features/network/stores/backendNetworksStore';
-import { type ChainId } from '@/features/network/types/backendNetworks';
+import { type SupportedChainId } from '@/features/network/types/supportedChainId';
+import { getBlockExplorer, openTokenInBlockExplorer } from '@/features/network/utils/blockExplorer';
 import { showActionSheetWithOptions } from '@/framework/ui/utils/actionsheet';
 import { setClipboard } from '@/hooks/useClipboard';
 import * as i18n from '@/languages';
-import ethereumUtils from '@/utils/ethereumUtils';
 
-const buildBlockExplorerAction = (chainId: ChainId) => {
+const buildBlockExplorerAction = (chainId: SupportedChainId) => {
   const blockExplorerText = i18n.t(i18n.l.exchange.coin_row.view_on, {
-    blockExplorerName: startCase(ethereumUtils.getBlockExplorer({ chainId })),
+    blockExplorerName: startCase(getBlockExplorer({ chainId })),
   });
   return {
     actionKey: CoinRowActionsEnum.blockExplorer,
@@ -51,7 +50,7 @@ export default function contextMenuProps(item: any, onCopySwapDetailsText: (addr
   };
 
   const onPressAndroid = () => {
-    const blockExplorerText = `View on ${startCase(ethereumUtils.getBlockExplorer({ chainId: useBackendNetworksStore.getState().getChainsIdByName()[item?.network] }))}`;
+    const blockExplorerText = `View on ${startCase(getBlockExplorer({ chainId: item.chainId }))}`;
     const androidContractActions = [i18n.t(i18n.l.wallet.action.copy_contract_address), blockExplorerText, i18n.t(i18n.l.button.cancel)];
 
     showActionSheetWithOptions(
@@ -65,16 +64,16 @@ export default function contextMenuProps(item: any, onCopySwapDetailsText: (addr
           handleCopyContractAddress(item?.address);
         }
         if (idx === 1) {
-          ethereumUtils.openTokenEtherscanURL({
+          openTokenInBlockExplorer({
             address: item?.address,
-            chainId: useBackendNetworksStore.getState().getChainsIdByName()[item?.network],
+            chainId: item.chainId,
           });
         }
       }
     );
   };
 
-  const blockExplorerAction = buildBlockExplorerAction(useBackendNetworksStore.getState().getChainsIdByName()[item?.network]);
+  const blockExplorerAction = buildBlockExplorerAction(item.chainId);
   const menuConfig = {
     menuItems: [
       blockExplorerAction,
@@ -90,9 +89,9 @@ export default function contextMenuProps(item: any, onCopySwapDetailsText: (addr
     if (actionKey === CoinRowActionsEnum.copyAddress) {
       handleCopyContractAddress(item?.address);
     } else if (actionKey === CoinRowActionsEnum.blockExplorer) {
-      ethereumUtils.openTokenEtherscanURL({
+      openTokenInBlockExplorer({
         address: item?.address,
-        chainId: useBackendNetworksStore.getState().getChainsIdByName()[item?.network],
+        chainId: item.chainId,
       });
     }
   };

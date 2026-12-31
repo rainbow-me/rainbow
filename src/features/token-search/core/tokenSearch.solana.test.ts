@@ -4,12 +4,7 @@ import { NATIVE_SOL_ADDRESS, WRAPPED_SOL_ADDRESS } from '@/features/solana/const
 import { TEST_SWAP_ASSETS } from '@/features/solana/core/__fixtures__/swapAssets';
 import { SOLANA_MAINNET_CHAIN } from '@/features/solana/core/chainId';
 import { toRouteAsset, validateSwapReview, type SwapReview } from '@/features/solana/core/swap';
-import {
-  toSearchAssetDeployments,
-  toSwapSearchAssetDeployments,
-  type TokenSearchItem,
-  type TokenSearchToken,
-} from '@/features/token-search/core/tokenSearch';
+import { toSwapSearchAssetDeployments, type TokenSearchItem, type TokenSearchToken } from '@/features/token-search/core/tokenSearch';
 
 const mint = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
 function token(overrides: Partial<TokenSearchToken> = {}): TokenSearchItem {
@@ -119,7 +114,7 @@ it.each([undefined, { primary: '#9945FF', fallback: '#2775CA' }, { fallback: '#2
   }
 );
 
-it('shares mixed-chain deployments in backend order without enabling Solana in Discover', () => {
+it('shares mixed-chain deployments in backend order and drops Solana when it is unavailable', () => {
   const evmAddress = '0x0000000000000000000000000000000000000001';
   const nativeAssets = { 1: { address: 'eth' as const, decimals: 18 } };
   const item = token({
@@ -136,7 +131,4 @@ it('shares mixed-chain deployments in backend order without enabling Solana in D
       1399811149: { address: mint, decimals: 6 },
     });
   expect(toSwapSearchAssetDeployments(item, nativeAssets, false).map(asset => asset.address)).toEqual([evmAddress]);
-  expect(
-    toSearchAssetDeployments({ sections: [{ type: 'SECTION_TYPE_TOKENS', items: [item] }] }, nativeAssets).map(asset => asset.address)
-  ).toEqual([evmAddress]);
 });

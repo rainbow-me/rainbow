@@ -1,12 +1,18 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 
 import { isAddress } from '@ethersproject/address';
 import { rankings } from 'match-sorter';
 
 import { useDiscoverSearchStore } from '@/__swaps__/screens/Swap/resources/search/searchV2';
-import { type SearchAsset, type TokenSearchAssetKey, type TokenSearchThreshold } from '@/__swaps__/types/search';
-import { useDiscoverSearchQueryStore } from '@/features/discover/stores/discoverSearchQueryStore';
+import { type SwapTokenListAsset, type TokenSearchAssetKey, type TokenSearchThreshold } from '@/__swaps__/types/search';
+import {
+  useDiscoverSearchChainId,
+  useDiscoverSearchChainIds,
+  useDiscoverSearchQueryStore,
+} from '@/features/discover/stores/discoverSearchQueryStore';
 import { ChainId } from '@/features/network/types/backendNetworks';
+import { isSolanaAddress } from '@/features/solana/core/address';
+import { useTokenSearchV2EnabledStore } from '@/features/token-search/data/tokenSearch';
 import { addHexPrefix } from '@/handlers/web3';
 import tokenSectionTypes from '@/helpers/tokenSectionTypes';
 import * as i18n from '@/languages';
@@ -26,14 +32,23 @@ const abcSort = (list: any[], key?: string) => {
 };
 
 export const useSearchCurrencyList = () => {
-  const searchQuery = useDiscoverSearchQueryStore(state => state.searchQuery.trim().toLowerCase());
+  const searchQuery = useDiscoverSearchQueryStore(state => state.searchQuery.trim());
+  const selectedChainId = useDiscoverSearchChainId();
+  const chainIds = useDiscoverSearchChainIds(chains => chains.join(','));
+  const tokenSearchV2 = useTokenSearchV2EnabledStore();
   const searching = useMemo(() => searchQuery !== '', [searchQuery]);
 
   const { favoritesMetadata: favoriteMap } = useFavorites();
-  const unfilteredFavorites = useMemo<SearchAsset[]>(() => getFavoriteAssets(favoriteMap, ChainId.mainnet), [favoriteMap]);
+  const unfilteredFavorites = useMemo<SwapTokenListAsset[]>(
+    () => getFavoriteAssets(favoriteMap, selectedChainId ?? ChainId.mainnet),
+    [favoriteMap, selectedChainId]
+  );
+
+  // EVM addresses match in any letter case; Solana addresses only in their own
+  const evmAddressQuery = isAddress(searchQuery.toLowerCase()) ? addHexPrefix(searchQuery).toLowerCase() : undefined;
 
   const memoizedData = useMemo(() => {
-    const queryIsAddress = isAddress(searchQuery);
+    const queryIsAddress = !!evmAddressQuery || isSolanaAddress(searchQuery);
     const keys: TokenSearchAssetKey[] = queryIsAddress ? ['address'] : ['name', 'symbol'];
     const threshold: TokenSearchThreshold = queryIsAddress ? 'CASE_SENSITIVE_EQUAL' : 'CONTAINS';
     const enableUnverifiedSearch = searchQuery.length > 2;
@@ -44,30 +59,34 @@ export const useSearchCurrencyList = () => {
       threshold,
       enableUnverifiedSearch,
     };
-  }, [searchQuery]);
+  }, [evmAddressQuery, searchQuery]);
 
   const favoriteAssets = useMemo(() => {
     if (searchQuery === '') {
       return unfilteredFavorites;
     } else {
-      return filterList(
-        unfilteredFavorites || [],
-        memoizedData.queryIsAddress ? addHexPrefix(searchQuery).toLowerCase() : searchQuery,
-        memoizedData.keys,
-        {
-          threshold: memoizedData.queryIsAddress ? rankings.CASE_SENSITIVE_EQUAL : rankings.CONTAINS,
-        }
-      );
+      return filterList(unfilteredFavorites || [], evmAddressQuery ?? searchQuery, memoizedData.keys, {
+        threshold: memoizedData.queryIsAddress ? rankings.CASE_SENSITIVE_EQUAL : rankings.CONTAINS,
+      });
     }
-  }, [memoizedData.keys, memoizedData.queryIsAddress, searchQuery, unfilteredFavorites]);
+  }, [evmAddressQuery, memoizedData.keys, memoizedData.queryIsAddress, searchQuery, unfilteredFavorites]);
 
   const { colors } = useTheme();
 
-  const searchResultAssets = useDiscoverSearchStore(state => state.getData());
+  const answer = useDiscoverSearchStore(
+    state => state.getCacheEntry({ query: searchQuery, chainId: selectedChainId, chainIds, tokenSearchV2 })?.data
+  );
+  const failed = useDiscoverSearchStore(state => state.getStatus('isError'));
+  // While a query loads, the previous list stays, but only within the same networks
+  const scope = `${selectedChainId ?? 'all'}:${chainIds}:${tokenSearchV2}`;
+  const lastAnswer = useRef<{ scope: string; data: NonNullable<typeof answer> } | null>(null);
+  if (answer) lastAnswer.current = { scope, data: answer };
+  else if (lastAnswer.current?.scope !== scope) lastAnswer.current = null;
+  const searchResultAssets = answer ?? (failed ? undefined : lastAnswer.current?.data);
   const loading = useDiscoverSearchStore(state => state.getStatus('isLoading'));
 
   const removeFavoritesAndEnforceResultsLimit = useCallback(
-    (assets: SearchAsset[] | undefined, maxResults: number) => {
+    (assets: SwapTokenListAsset[] | undefined, maxResults: number) => {
       return (assets || []).filter(asset => !favoriteAssets.some(fav => fav.uniqueId === asset.uniqueId)).slice(0, maxResults);
     },
     [favoriteAssets]
