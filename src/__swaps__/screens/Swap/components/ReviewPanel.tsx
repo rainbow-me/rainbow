@@ -13,6 +13,7 @@ import Animated, {
 
 import { AnimatedChainImage } from '@/__swaps__/screens/Swap/components/AnimatedChainImage';
 import { ReviewGasButton } from '@/__swaps__/screens/Swap/components/GasButton';
+import { useSdkSwapNetworkFee } from '@/__swaps__/screens/Swap/hooks/useSdkSwapNetworkFee';
 import { NavigationSteps } from '@/__swaps__/screens/Swap/hooks/useSwapNavigation';
 import { SPRING_CONFIGS } from '@/components/animations/animationConfigs';
 import { ButtonPressAnimation } from '@/components/animations/ButtonPressAnimation';
@@ -51,7 +52,6 @@ import { type CrosschainQuote, type Quote, type QuoteError } from '@rainbow-me/s
 import { REVIEW_SHEET_ROW_HEIGHT } from '../constants';
 import { useSwapContext } from '../providers/swap-context';
 import { EstimatedSwapGasFee, EstimatedSwapGasFeeSlot } from './EstimatedSwapGasFee';
-import { SdkSwapGasFee } from './SdkSwapGasFee';
 import { UnmountOnAnimatedReaction } from './UnmountOnAnimatedReaction';
 
 const MINIMUM_RECEIVED_LABEL = i18n.t(i18n.l.expanded_state.swap_details_v2.minimum_received);
@@ -406,7 +406,7 @@ export function ReviewPanel() {
           {shouldShowGasRow && (
             <>
               <Separator color={{ custom: opacity(separator, 0.03) }} thickness={THICK_BORDER_WIDTH} />
-              {isSdkRoute ? <SdkSwapGasFee review /> : <ReviewGasRow />}
+              <ReviewGasRow />
             </>
           )}
         </Box>
@@ -417,21 +417,24 @@ export function ReviewPanel() {
 
 function ReviewGasRow() {
   const { navigate } = useNavigation();
-  const { configProgress } = useSwapContext();
+  const { configProgress, isSdkRoute } = useSwapContext();
+  const { willDelegate: sdkWillDelegate } = useSdkSwapNetworkFee();
   const labelTertiary = useForegroundColor('labelTertiary');
 
   const openGasExplainer = useCallback(async () => {
     const chainsNativeAsset = backendNetworksActions.getChainsNativeAsset();
     const chainId = swapsStore.getState().inputAsset?.chainId ?? ChainId.mainnet;
     const nativeAsset = chainsNativeAsset[chainId];
-    const decision = await willExecuteDelegation({ address: getAccountAddress(), chainId });
+    const { willDelegate } = isSdkRoute
+      ? { willDelegate: sdkWillDelegate }
+      : await willExecuteDelegation({ address: getAccountAddress(), chainId });
 
     navigate(Routes.EXPLAIN_SHEET, {
       chainId,
-      type: decision.willDelegate ? 'smart_wallet_activation' : 'gas',
+      type: willDelegate ? 'smart_wallet_activation' : 'gas',
       nativeAsset,
     });
-  }, [navigate]);
+  }, [isSdkRoute, navigate, sdkWillDelegate]);
 
   return (
     <Inline horizontalSpace="10px" alignVertical="center" alignHorizontal="justify" wrap={false}>
@@ -456,13 +459,13 @@ function ReviewGasRow() {
             >
               <Inline horizontalSpace="4px">
                 <EstimatedGasFee />
-                <EstimatedArrivalTime />
+                {!isSdkRoute && <EstimatedArrivalTime />}
               </Inline>
             </UnmountOnAnimatedReaction>
           </Inline>
 
           <Inline wrap={false} alignHorizontal="left" alignVertical="center" horizontalSpace="4px">
-            <GasLabel />
+            {isSdkRoute ? <GasLabel willDelegate={sdkWillDelegate} /> : <EvmGasLabel />}
             <Text align="center" color={{ custom: opacity(labelTertiary, 0.24) }} size="icon 13px" weight="semibold">
               􀅴
             </Text>
@@ -470,18 +473,22 @@ function ReviewGasRow() {
         </Stack>
       </ButtonPressAnimation>
 
-      <Inline alignVertical="center" horizontalSpace="8px">
-        <ReviewGasButton />
-      </Inline>
+      {!isSdkRoute && (
+        <Inline alignVertical="center" horizontalSpace="8px">
+          <ReviewGasButton />
+        </Inline>
+      )}
     </Inline>
   );
 }
 
-function GasLabel() {
+function EvmGasLabel() {
   const accountAddress = useAccountAddress();
   const inputChainId = useSwapsStore(s => s.inputAsset?.chainId ?? ChainId.mainnet);
-  const willDelegate = useWillExecuteDelegation(accountAddress, inputChainId);
+  return <GasLabel willDelegate={useWillExecuteDelegation(accountAddress, inputChainId)} />;
+}
 
+function GasLabel({ willDelegate }: { willDelegate: boolean }) {
   return (
     <Text color="labelTertiary" size="13pt" weight="bold">
       {willDelegate ? i18n.t(i18n.l.expanded_state.swap_details_v2.smart_wallet_activation_fee) : i18n.t(i18n.l.gas.network_fee)}
