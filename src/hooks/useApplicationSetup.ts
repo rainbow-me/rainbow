@@ -26,7 +26,7 @@ export function useApplicationSetup() {
 async function runSetup(setInitialRoute: (route: InitialRoute) => void): Promise<void> {
   const address = await loadAddress();
 
-  Promise.all([initWalletConnectListeners(), saveFCMToken()]).then(() => {
+  Promise.all([initWalletConnectListeners(), saveFCMToken({ waitForAPNs: true })]).then(() => {
     initWalletConnectPushNotifications();
   });
 

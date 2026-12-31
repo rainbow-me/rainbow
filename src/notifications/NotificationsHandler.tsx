@@ -182,7 +182,7 @@ export const NotificationsHandler = () => {
     };
 
     setupAndroidChannels();
-    saveFCMToken();
+    saveFCMToken({ waitForAPNs: true });
     trackWalletsSubscribedForNotifications();
     subscriptionChangesListener.current = registerNotificationSubscriptionChangesListener();
     onTokenRefreshListener.current = registerTokenRefreshListener();
