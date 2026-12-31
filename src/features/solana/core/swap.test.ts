@@ -12,12 +12,13 @@ function trade(
     inputAsset,
     outputAsset,
     input: 123n,
+    requestedGasless: true,
     prepared: {
       kind: 'route.managed',
       executionId: `0x${'01'.repeat(32)}`,
       review: {
         inputAmount: 123n,
-        gasless: toRouteAsset(inputAsset).location === 'evm',
+        gasless: true,
         sponsorship: 'full',
         expiresAt: BigInt(Math.floor(Date.now() / 1000) + 60),
         output: { asset: toRouteAsset(outputAsset), decimals: outputAsset.decimals, amount: 200n, minimumAmount: 190n },
@@ -37,14 +38,12 @@ describe('normal Solana swap constraints', () => {
   it.each(Object.values(TEST_SWAP_ASSETS))('rejects %s identity swaps', asset => {
     expect(() => validateSwapReview(trade(asset, asset))).toThrow();
   });
-  it('rejects changed output identities, decimals, amounts, sponsorship and expired quotes', () => {
+  it('rejects changed output identities, decimals, amounts, unrequested network fees and expired quotes', () => {
     const valid = trade();
     expect(() => validateSwapReview({ ...valid, input: 0n })).toThrow();
     for (const change of [
       { inputAmount: 124n },
       { gasless: false },
-      { sponsorship: 'partial' },
-      { sponsorship: 'none' },
       { expiresAt: 1n },
       { output: { ...valid.prepared.review.output, asset: toRouteAsset(TEST_SWAP_ASSETS.usdc) } },
       { output: { ...valid.prepared.review.output, asset: { ...toRouteAsset(TEST_SWAP_ASSETS.bonk), cluster: 'devnet' } } },
@@ -59,6 +58,23 @@ describe('normal Solana swap constraints', () => {
       ).toThrow();
   });
 });
+
+it.each(['full', 'partial', 'none'] as const)(
+  'accepts %s sponsorship, and a network fee only when gasless was not requested',
+  sponsorship => {
+    const valid = trade();
+    const withGasless = (gasless: boolean, requestedGasless: boolean) =>
+      ({
+        ...valid,
+        requestedGasless,
+        prepared: { ...valid.prepared, review: { ...valid.prepared.review, sponsorship, gasless } },
+      }) as SwapReview;
+    expect(() => validateSwapReview(withGasless(true, true))).not.toThrow();
+    expect(() => validateSwapReview(withGasless(true, false))).not.toThrow();
+    expect(() => validateSwapReview(withGasless(false, false))).not.toThrow();
+    expect(() => validateSwapReview(withGasless(false, true))).toThrow('unexpected network fee');
+  }
+);
 
 it('validates EVM output chain, kind and address, independently of display IDs', () => {
   const valid = trade(TEST_SWAP_ASSETS.sol, TEST_SWAP_ASSETS['base-usdc']);

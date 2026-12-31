@@ -11,10 +11,16 @@ import { useWalletsStore } from '@/state/wallets/walletsStore';
 import { configure, delegation, type RelayExecutionId, type RelayServiceClient } from '@rainbow-me/solana-sdk';
 
 let configuredRelay: RelayServiceClient | undefined;
+type WalletStep = Awaited<ReturnType<RelayServiceClient['prepare']>>['walletProgram'][number];
+export type WalletTransaction = Extract<WalletStep, { kind: 'sendTransaction' }>['transaction'];
+
 const SUBMISSION_CALLBACKS = new Map<RelayExecutionId, () => void>();
 
 // shortcut: the preview SDK hides wallet steps; retain review facts until it exposes them on PreparedRouteExecution.
-const routeReviewDetails = new Map<RelayExecutionId, { willDelegate: boolean; solanaMessage?: TransactionMessageBytesBase64 }>();
+const routeReviewDetails = new Map<
+  RelayExecutionId,
+  { willDelegate: boolean; walletTransactions: WalletTransaction[]; solanaMessage?: TransactionMessageBytesBase64 }
+>();
 
 export function onSolanaMvpSubmission(executionId: RelayExecutionId, callback: () => void): () => void {
   SUBMISSION_CALLBACKS.set(executionId, callback);
@@ -77,6 +83,7 @@ export function configureSolanaMvpSdk(): RelayServiceClient {
           const step = prepared.walletProgram[0];
           routeReviewDetails.set(prepared.executionId, {
             willDelegate: prepared.walletProgram.some(step => step.kind === 'signAuthorization'),
+            walletTransactions: prepared.walletProgram.flatMap(step => (step.kind === 'sendTransaction' ? [step.transaction] : [])),
             solanaMessage:
               step?.kind === 'signTransaction'
                 ? (getBase64Decoder().decode(step.transaction.messageBytes) as TransactionMessageBytesBase64)
