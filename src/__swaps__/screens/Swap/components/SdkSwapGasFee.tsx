@@ -30,12 +30,11 @@ export function SdkSwapGasFee({ review = false }: { review?: boolean }) {
   const nativeAsset = useBackendNetworksStore(state => state.getChainsNativeAsset()[chainId]);
   const nativeBalance = useAssetBalance(nativeAsset ? { uniqueId: getUniqueId(nativeAsset.address, chainId) } : null);
   const nativePrice = new BigNumber(nativeBalance?.nativePrice ?? 0);
-  const sponsored = !!trade && !fetching && !stale && trade.prepared.review.gasless && trade.prepared.review.sponsorship === 'full';
+  // Gas is free whenever the user doesn't pay it separately, even if the provider takes it out of the quote.
+  const sponsored = !!trade && !fetching && !stale && trade.prepared.review.gasless;
   const getNetworkFee = () => {
     if (!trade || fetching || stale) return '--';
     if (sponsored) return convertAmountToNativeDisplayWorklet('0', currency);
-    // The provider sends the swap and takes its gas out of the quoted output.
-    if (trade.prepared.review.gasless) return i18n.t(i18n.l.swap.gas.included_in_quote);
     if (!nativeAsset) return '--';
     const fee = formatUnits(trade.networkFee, nativeAsset.decimals);
     return nativePrice.gt(0)

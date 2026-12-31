@@ -208,10 +208,10 @@ it.each([undefined, 2000])('shows the ETH gas cost of a wallet-paid mainnet swap
   expect(find(bottom, 'SelectedGasView')).toBeUndefined();
   expect(required(bottom, 'GasFeeRow').props.children.props.children).toBe(expected);
 });
-it.each(['none', 'partial'])('never shows a gasless swap with %s sponsorship as free', sponsorship => {
+it.each(['none', 'partial', 'full'])('shows a gasless swap with %s sponsorship as free', sponsorship => {
   state.trade = { ...SPONSORED, prepared: { review: { gasless: true, sponsorship } } };
-  expect(find(SdkSwapGasFee({}), 'SelectedGasView')).toBeUndefined();
-  expect(required(SdkSwapGasFee({ review: true }), 'Inline').props.children[1].props.children).toBe('Included in quote');
+  expect(required(SdkSwapGasFee({}), 'SelectedGasView').props.sponsored).toBe(true);
+  expect(required(SdkSwapGasFee({ review: true }), 'Inline').props.children[1].props.children).toBe('$0');
 });
 
 function renderedText(node: unknown): string[] {
