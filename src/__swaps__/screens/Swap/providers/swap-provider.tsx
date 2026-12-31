@@ -388,8 +388,7 @@ export function useSwapController() {
 
   // Close the review when a refreshed quote changes who pays for gas, so the user reviews the new cost before confirming.
   const sdkReview = sdk.trade?.prepared.review;
-  // Partial and no sponsorship count as the same payer: either way, gas comes out of the quote.
-  const sdkGasPayer = sdkReview && (sdkReview.gasless ? `relay:${sdkReview.sponsorship === 'full'}` : 'wallet');
+  const sdkGasPayer = sdkReview && (sdkReview.gasless ? 'relay' : 'wallet');
   const lastSdkGasPayer = useRef(sdkGasPayer);
   useEffect(() => {
     if (!sdkGasPayer) return;
