@@ -63,12 +63,14 @@ export async function watchAssetUpdates({
   try {
     const now = Date.now();
     const timedOutHashes: string[] = [];
+    let didSolanaWatchTimeOut = false;
     const activeWatches = watchedTransactions.filter(watch => {
       const pollingDuration = now - watch.pollingStartedAt;
       const isTimedOut = pollingDuration >= ASSET_DETECTION_TIMEOUT;
       if (!isTimedOut) return true;
 
       timedOutHashes.push(watch.transaction.hash);
+      didSolanaWatchTimeOut ||= Object.keys(watch.baselineQuantitiesByAssetId).some(isSolanaAssetId);
 
       if (hasMinedAt(watch.transaction)) {
         analytics.track(event.minedTransactionAssetsTimedOut, {
@@ -87,7 +89,6 @@ export async function watchAssetUpdates({
 
     const expectedAssetIds = new Set<string>();
     const watchedChainIds = new Set<number>();
-    let someExpectedChangesSeen = false;
     let completedHashes: string[] = [];
 
     if (activeWatches.length) {
@@ -133,41 +134,43 @@ export async function watchAssetUpdates({
       const evmAssetIds = Array.from(expectedAssetIds).filter(assetId => !isSolanaAssetId(assetId));
       const forcedTokens = [...evmAssetIds, ...staleBalanceTokenIds].map(tokenId => tokenId.split('_').join(':'));
 
-      const [assetsResponse, solanaBalances] = await Promise.all([
-        chainIdsToFetch.length
-          ? getPlatformClient().get<GetAssetsResponse>('/assets/GetAssetUpdates', {
-              params: {
-                currency,
-                chainIds: chainIdsToFetch.join(','),
-                address,
-                ...(forcedTokens.length ? { forcedTokens: forcedTokens.join(',') } : undefined),
-              },
-              timeout: time.seconds(20),
-            })
-          : null,
-        watchesSolana ? useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 }) : null,
-      ]);
+      const solanaBalancesRequest = watchesSolana ? useSolanaBalancesStore.getState().fetch(undefined, { staleTime: 0 }) : null;
+
+      const assetsResponse = chainIdsToFetch.length
+        ? await getPlatformClient().get<GetAssetsResponse>('/assets/GetAssetUpdates', {
+            params: {
+              currency,
+              chainIds: chainIdsToFetch.join(','),
+              address,
+              ...(forcedTokens.length ? { forcedTokens: forcedTokens.join(',') } : undefined),
+            },
+            timeout: time.seconds(20),
+          })
+        : null;
 
       const newAssets = assetsResponse?.data.result ?? EMPTY_ASSETS;
-      completedHashes = activeWatches.flatMap(watch => {
-        let watchSawAnyChange = false;
 
+      // Apply EVM changes before waiting for Solana, so a slow or failed Solana request cannot hold them back.
+      const someEvmChangesSeen = activeWatches.some(watch =>
+        Object.entries(watch.baselineQuantitiesByAssetId).some(
+          ([assetId, baselineQuantity]) => !isSolanaAssetId(assetId) && readFetchedRawQuantity(assetId, newAssets) !== baselineQuantity
+        )
+      );
+      if (someEvmChangesSeen && assetsResponse) {
+        updateUserAssets({ address, newAssets, chainIds: assetChainIds });
+      }
+
+      const solanaBalances = await solanaBalancesRequest;
+      completedHashes = activeWatches.flatMap(watch => {
         const didComplete = Object.entries(watch.baselineQuantitiesByAssetId).every(([assetId, baselineQuantity]) => {
           const quantity = isSolanaAssetId(assetId)
             ? readSolanaRawQuantity(assetId, solanaBalances)
             : readFetchedRawQuantity(assetId, newAssets);
-          const didChange = quantity !== null && quantity !== baselineQuantity;
-          if (didChange) watchSawAnyChange = true;
-          return didChange;
+          return quantity !== null && quantity !== baselineQuantity;
         });
 
-        if (watchSawAnyChange) someExpectedChangesSeen = true;
         return didComplete ? [watch.transaction.hash] : [];
       });
-
-      if (someExpectedChangesSeen && assetsResponse) {
-        updateUserAssets({ address, newAssets, chainIds: assetChainIds });
-      }
     }
 
     const removedHashes = [...timedOutHashes, ...completedHashes];
@@ -193,6 +196,7 @@ export async function watchAssetUpdates({
 
     await Promise.all([
       ...(timedOutHashes.length ? [useUserAssetsStore.getState(address).fetch(undefined, { force: true })] : []),
+      ...(didSolanaWatchTimeOut ? [useSolanaBalancesStore.getState().fetch(undefined, { force: true })] : []),
       refetchOtherAssets({ address }),
     ]);
   } catch (e) {
