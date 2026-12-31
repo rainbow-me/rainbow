@@ -1035,6 +1035,7 @@ describe('unsponsored swaps', () => {
     value: 0n,
     gas: 100_000n,
     maxFeePerGas: 1_000_000_000n,
+    maxPriorityFeePerGas: 100_000_000n,
   } satisfies WalletTransaction;
   const depositFee = 100_000_000_000_000n;
   const getBlock = vi.fn();
@@ -1093,7 +1094,7 @@ describe('unsponsored swaps', () => {
   ])('estimates the fee with the gas values from the quote: %s', async (_, block, gasPrice) => {
     if (block) getBlock.mockResolvedValue(block);
     else getBlock.mockRejectedValue(new Error('offline'));
-    useWalletPaidRoute([{ ...deposit, maxPriorityFeePerGas: 100_000_000n }]);
+    useWalletPaidRoute();
     mocks.baseBalance.mockResolvedValue(1_000_000_000_000_000n + depositFee - 1n);
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['mainnet-eth'], TEST_SWAP_ASSETS.sol, '0.001');
     // The balance check still covers the most the wallet can pay.
@@ -1140,12 +1141,22 @@ describe('unsponsored swaps', () => {
       estimateFeesPerGas: vi.fn().mockResolvedValue({ maxFeePerGas: 2_000_000_000n, maxPriorityFeePerGas: 1n }),
     };
     vi.mocked(createDelegationPublicClient).mockReturnValue(publicClient as unknown as PublicClient);
-    useWalletPaidRoute([{ ...deposit, gas: undefined, maxFeePerGas: undefined }, deposit]);
+    useWalletPaidRoute([{ ...deposit, gas: undefined, maxFeePerGas: undefined, maxPriorityFeePerGas: undefined }, deposit]);
     const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['mainnet-eth'], TEST_SWAP_ASSETS.sol, '0.001');
     expect(trade.networkFee).toBe(60_000n * 2_000_000_000n + depositFee);
-    // The quote has no priority fee for the swap transaction, so its estimate stays at the maximum.
-    expect(trade.estimatedNetworkFee).toBe(60_000n * 400_000_001n + depositFee);
+    expect(trade.estimatedNetworkFee).toBe(60_000n * 400_000_001n + 100_000n * 500_000_000n);
     expect(publicClient.estimateGas).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['the priority fee the SDK would use', { maxFeePerGas: 9_000_000_000n, maxPriorityFeePerGas: 200_000_000n }, 600_000_000n],
+    ['the maximum when that fails to load', null, 1_000_000_000n],
+  ])('estimates a quote that only leaves out the priority fee with %s', async (_, fees, gasPrice) => {
+    const estimateFeesPerGas = fees ? vi.fn().mockResolvedValue(fees) : vi.fn().mockRejectedValue(new Error('offline'));
+    vi.mocked(createDelegationPublicClient).mockReturnValue({ getBlock, estimateFeesPerGas } as unknown as PublicClient);
+    useWalletPaidRoute([{ ...deposit, maxPriorityFeePerGas: undefined }]);
+    const trade = await prepareSwapTrade(TEST_SWAP_ASSETS['mainnet-eth'], TEST_SWAP_ASSETS.sol, '0.001');
+    expect(trade).toMatchObject({ networkFee: depositFee, estimatedNetworkFee: 100_000n * gasPrice });
   });
 
   it('refuses a route that would fail after the approval because the swap has no gas limit', async () => {
