@@ -209,17 +209,18 @@ async function getEvmNetworkCost(
     transactions.map(async ({ to, data, value, gas, maxFeePerGas, maxPriorityFeePerGas }, index) => {
       // The SDK would send the approval and then refuse the swap, so don't offer a route that can't finish.
       if (index > 0 && gas === undefined) throw new Error('The swap provider did not estimate gas for every transaction.');
-      const [gasLimit, fees] = await Promise.all([
+      const [gasLimit, maxFee, priorityFee] = await Promise.all([
         gas ?? publicClient.estimateGas({ account, to, data, value }).then(estimate => (estimate * 120n) / 100n),
-        maxFeePerGas === undefined ? publicClient.estimateFeesPerGas() : { maxFeePerGas, maxPriorityFeePerGas },
+        maxFeePerGas ?? publicClient.estimateFeesPerGas().then(estimate => estimate.maxFeePerGas),
+        // Like the base fee, this only affects the displayed estimate.
+        maxPriorityFeePerGas ??
+          publicClient.estimateFeesPerGas().then(
+            estimate => estimate.maxPriorityFeePerGas,
+            () => null
+          ),
       ]);
-      const priorityFeePerGas = maxPriorityFeePerGas ?? fees.maxPriorityFeePerGas;
-      const expectedFeePerGas =
-        baseFeePerGas == null || priorityFeePerGas === undefined ? fees.maxFeePerGas : baseFeePerGas + priorityFeePerGas;
-      return {
-        max: gasLimit * fees.maxFeePerGas,
-        estimated: gasLimit * (expectedFeePerGas < fees.maxFeePerGas ? expectedFeePerGas : fees.maxFeePerGas),
-      };
+      const expectedFee = baseFeePerGas == null || priorityFee == null ? maxFee : baseFeePerGas + priorityFee;
+      return { max: gasLimit * maxFee, estimated: gasLimit * (expectedFee < maxFee ? expectedFee : maxFee) };
     })
   );
   return {
