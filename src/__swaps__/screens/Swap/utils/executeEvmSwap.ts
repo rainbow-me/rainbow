@@ -20,8 +20,6 @@ import { WrappedAlert as Alert } from '@/helpers/alert';
 import { type useAnimatedInterval } from '@/hooks/reanimated/useAnimatedInterval';
 import * as i18n from '@/languages';
 import { logger, RainbowError } from '@/logger';
-import Navigation from '@/navigation/Navigation';
-import Routes from '@/navigation/routesNames';
 import { walletExecuteRap } from '@/raps/execute';
 import { type RapSwapActionParameters } from '@/raps/references';
 import { useConnectedToAnvilStore } from '@/state/connectedToAnvil';
@@ -29,6 +27,8 @@ import { getNextNonce } from '@/state/nonces';
 import { executeFn, Screens, TimeToSignOperation } from '@/state/performance/performance';
 import { getPreparedSponsoredSwap } from '@/state/swaps/sponsoredSwapStore';
 import { swapsStore } from '@/state/swaps/swapsStore';
+
+import { dismissSwapSheet } from './dismissSwapSheet';
 
 export async function executeEvmSwap({
   type,
@@ -154,31 +154,12 @@ export async function executeEvmSwap({
     clearCustomGasSettings(chainId);
     NotificationManager?.postNotification('rapCompleted');
 
-    const dismissSheet = () => {
-      if (goBackOnSwapSubmit) {
-        Navigation.goBack();
-        return;
-      }
-
-      const navState = Navigation.getState();
-      const activeRoute = Navigation.getActiveRoute();
-      if (
-        navState?.index === 0 ||
-        navState?.routes[navState.index - 1].name === Routes.EXPANDED_ASSET_SHEET_V2 ||
-        activeRoute?.name === Routes.PAIR_HARDWARE_WALLET_AGAIN_SHEET
-      ) {
-        Navigation.handleAction(Routes.WALLET_SCREEN);
-      } else {
-        Navigation.goBack();
-      }
-    };
-
-    executeFn(dismissSheet, {
+    executeFn(dismissSwapSheet, {
       screen: Screens.SWAPS,
       operation: TimeToSignOperation.SheetDismissal,
       isEndOfFlow: true,
       metadata: { degenMode },
-    })();
+    })(goBackOnSwapSubmit);
 
     trackSwapEvent(analytics.event.swapsSubmitted, {
       isHardwareWallet,

@@ -384,7 +384,7 @@ type SwapEventParameters<T extends 'swap' | 'crosschainSwap'> = {
   outputAssetType: string;
   outputAssetAmount: number;
   mainnetAddress: string | undefined;
-  tradeAmountUSD: number;
+  tradeAmountUSD: number | undefined;
   degenMode: boolean;
   isSwappingToPopularAsset: boolean;
   isHardwareWallet: boolean;

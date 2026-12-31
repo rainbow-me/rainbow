@@ -12,6 +12,7 @@ import { useSharedValueState } from '@/hooks/reanimated/useSharedValueState';
 import * as i18n from '@/languages';
 import { useAssetBalance } from '@/resources/assets/assetBalance';
 import { userAssetsStoreManager } from '@/state/assets/userAssetsStoreManager';
+import { swapsStore } from '@/state/swaps/swapsStore';
 
 import { useSwapContext } from '../providers/swap-context';
 import { GasFeeRow, SelectedGasView } from './GasButton';
@@ -21,8 +22,8 @@ export function SdkSwapGasFee({ review = false }: { review?: boolean }) {
     sdk: { trade },
     isFetching,
     isQuoteStale,
-    internalSelectedOutputAsset,
   } = useSwapContext();
+  const buyTokenColor = swapsStore(s => s.outputAsset?.highContrastColor);
   const fetching = useSharedValueState(isFetching);
   const stale = useSharedValueState(isQuoteStale);
   const currency = userAssetsStoreManager(state => state.currency);
@@ -56,7 +57,7 @@ export function SdkSwapGasFee({ review = false }: { review?: boolean }) {
   return (
     <Box gap={12}>
       {sponsored ? (
-        <SelectedGasView sponsored buyTokenColor={internalSelectedOutputAsset.value?.highContrastColor} />
+        <SelectedGasView sponsored buyTokenColor={buyTokenColor} />
       ) : (
         <Text color="label" size="15pt" weight="heavy">
           {i18n.t(i18n.l.swap.gas.network_fee)}

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 
+import BigNumber from 'bignumber.js';
 import { runOnJS, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { formatUnits } from 'viem';
 
 import { type SwapQuoteAdapter } from '@/__swaps__/screens/Swap/hooks/useSwapInputState';
+import { dismissSwapSheet } from '@/__swaps__/screens/Swap/utils/dismissSwapSheet';
 import { type SelectedSwapAsset } from '@/__swaps__/types/assets';
+import { trackSwapEvent } from '@/__swaps__/utils/trackSwapEvent';
+import { analytics } from '@/analytics';
 import { TransactionStatus } from '@/entities/transactions/transaction';
 import { useCurrencyConversionStore } from '@/features/currency/stores/currencyConversionStore';
 import { type NativeCurrencyKey } from '@/features/currency/types';
@@ -14,7 +18,6 @@ import { WrappedAlert as Alert } from '@/helpers/alert';
 import useLatestCallback from '@/hooks/useLatestCallback';
 import * as i18n from '@/languages';
 import { logger } from '@/logger';
-import Navigation from '@/navigation/Navigation';
 import { swapsStore } from '@/state/swaps/swapsStore';
 import { type RelayExecutionId } from '@rainbow-me/solana-sdk';
 import { type CrosschainQuote, type Quote, type QuoteError } from '@rainbow-me/swaps';
@@ -28,6 +31,7 @@ export type SdkSwapQuote = {
   executionId: RelayExecutionId;
   request: number;
   expiresAt: number;
+  inputAssetId: string;
   outputAssetId: string;
   outputPrice: number | null;
   hasEnoughFundsForGas: boolean;
@@ -44,12 +48,14 @@ export function useSolanaSwapExecution({
   currentCurrency,
   solanaAddress,
   isSwapping,
+  goBackOnSwapSubmit,
   onRetry,
 }: {
   active: boolean;
   currentCurrency: NativeCurrencyKey;
   solanaAddress: string | null;
   isSwapping: SharedValue<boolean>;
+  goBackOnSwapSubmit?: boolean;
   onRetry: () => void;
 }) {
   const [trade, setTrade] = useState<PreparedSwap | null>(null);
@@ -92,7 +98,8 @@ export function useSolanaSwapExecution({
       uiRequestId.value = currentRequest;
       try {
         const [next, conversion] = await Promise.all([
-          prepareSwapTrade(source, destination, String(inputAmount)),
+          // Slider and flipped amounts can have more decimals than the token. Round down so the swap never exceeds the amount shown.
+          prepareSwapTrade(source, destination, new BigNumber(inputAmount).decimalPlaces(source.decimals, BigNumber.ROUND_DOWN).toFixed()),
           useCurrencyConversionStore.getState().fetch({ toCurrency: currentCurrency }),
         ]);
         const outputAmount = formatUnits(next.prepared.review.output.amount, destination.decimals);
@@ -106,6 +113,7 @@ export function useSolanaSwapExecution({
           executionId: next.prepared.executionId,
           request: currentRequest,
           expiresAt: Number(next.prepared.review.expiresAt) * 1000,
+          inputAssetId: source.uniqueId,
           outputAssetId: destination.uniqueId,
           outputPrice,
           hasEnoughFundsForGas: next.hasEnoughFundsForGas,
@@ -160,21 +168,43 @@ export function useSolanaSwapExecution({
       isSwapping.value = false;
       return;
     }
+    let errorMessage: string | undefined;
+    const isSubmitted = () => {
+      const queued = getRelayV2Transaction(execution.account.sourceEvmAddress, execution.prepared.executionId);
+      return !!queued && queued.status !== TransactionStatus.failed;
+    };
     try {
       validateSwapReview(execution);
       await executeMvpTrade(execution);
       swapsStore.getState().addRecentSwap(execution.outputAsset);
     } catch (error) {
-      const queued = getRelayV2Transaction(execution.account.sourceEvmAddress, execution.prepared.executionId);
-      if (mounted.current && (!queued || queued.status === TransactionStatus.failed))
-        Alert.alert(i18n.t(i18n.l.swap.error_executing_swap), messageOf(error));
+      errorMessage = messageOf(error);
+      if (mounted.current && !isSubmitted()) Alert.alert(i18n.t(i18n.l.swap.error_executing_swap), errorMessage);
     } finally {
+      const submitted = isSubmitted();
       if (mounted.current) {
-        const queued = getRelayV2Transaction(execution.account.sourceEvmAddress, execution.prepared.executionId);
-        if (queued && queued.status !== TransactionStatus.failed) Navigation.goBack();
+        if (submitted) dismissSwapSheet(goBackOnSwapSubmit);
         else onRetry();
       }
       isSwapping.value = false;
+
+      const { inputAsset, outputAsset, input, prepared } = execution;
+      const event = {
+        degenMode: false,
+        isHardwareWallet: false,
+        parameters: {
+          assetToBuy: outputAsset,
+          assetToSell: inputAsset,
+          quote: {
+            sellAmount: input.toString(),
+            buyAmount: prepared.review.output.amount.toString(),
+            tradeAmountUSD: prepared.review.output.amountUsd,
+          },
+        },
+        type: inputAsset.chainId === outputAsset.chainId ? ('swap' as const) : ('crosschainSwap' as const),
+      };
+      if (submitted) trackSwapEvent(analytics.event.swapsSubmitted, event);
+      else trackSwapEvent(analytics.event.swapsFailed, { ...event, errorMessage: errorMessage ?? 'The swap was not submitted.' });
     }
   });
   const canExecute = (quote: SwapQuote | QuoteError | null) => {
