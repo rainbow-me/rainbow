@@ -2,10 +2,13 @@ import type { Address } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type ParsedSearchAsset } from '@/__swaps__/types/assets';
+import { analytics } from '@/analytics';
+import { event } from '@/analytics/event';
 import { getUniqueId } from '@/entities/assetId';
 import { TransactionDirection } from '@/entities/transactions';
 import { usePositionsStore } from '@/features/positions/stores/positionsStore';
 import { useRewardsBalanceStore } from '@/features/rnbw-rewards/stores/rewardsBalanceStore';
+import { logger, RainbowError } from '@/logger';
 import { invalidateAddressNftsQueries } from '@/resources/nfts';
 import { type UserAsset } from '@/state/assets/types';
 import { useUserAssetsStore } from '@/state/assets/userAssets';
@@ -209,9 +212,9 @@ describe('watchAssetUpdates', () => {
     mockGetAssetUpdates.mockClear();
 
     await watchAssetUpdates({
+      abortController: new AbortController(),
       address: TEST_ADDRESS,
       currency: 'ETH',
-      staleBalances: undefined,
       watchedTransactions: useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? [],
     });
 
@@ -315,9 +318,9 @@ describe('watchAssetUpdates', () => {
       });
 
     await watchAssetUpdates({
+      abortController: new AbortController(),
       address: TEST_ADDRESS,
       currency: 'ETH',
-      staleBalances: undefined,
       watchedTransactions: useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? [],
     });
 
@@ -332,9 +335,9 @@ describe('watchAssetUpdates', () => {
     expect(userAssets.get(getUniqueId(OPTIMISM_TOKEN_ADDRESS, 10))?.balance.amount).toBe('2');
 
     await watchAssetUpdates({
+      abortController: new AbortController(),
       address: TEST_ADDRESS,
       currency: 'ETH',
-      staleBalances: undefined,
       watchedTransactions: useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? [],
     });
 
@@ -384,9 +387,9 @@ describe('watchAssetUpdates', () => {
     mockGetAssetUpdates.mockImplementation(async () => response.promise);
 
     const watchPromise = watchAssetUpdates({
+      abortController: new AbortController(),
       address: TEST_ADDRESS,
       currency: 'ETH',
-      staleBalances: undefined,
       watchedTransactions: useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? [],
     });
 
@@ -495,9 +498,9 @@ describe('watchAssetUpdates', () => {
     });
 
     await watchAssetUpdates({
+      abortController: new AbortController(),
       address: TEST_ADDRESS,
       currency: 'ETH',
-      staleBalances: undefined,
       watchedTransactions: useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? [],
     });
 
@@ -570,9 +573,9 @@ describe('watchAssetUpdates', () => {
     });
 
     await watchAssetUpdates({
+      abortController: new AbortController(),
       address: TEST_ADDRESS,
       currency: 'ETH',
-      staleBalances: undefined,
       watchedTransactions: useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? [],
     });
 
@@ -588,6 +591,88 @@ describe('watchAssetUpdates', () => {
     expect(mockClaimablesFetch).toHaveBeenCalledWith(undefined, { force: true });
     expect(mockRewardsFetch).toHaveBeenCalledWith(undefined, { force: true });
     expect(invalidateAddressNftsQueries).toHaveBeenCalledWith(TEST_ADDRESS);
+  });
+
+  it('expires timed-out watches once while failed polls leave live watches and balances untouched', async () => {
+    const loggerError = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const loggerWarn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    seedUserAssets([
+      buildParsedSearchAsset({
+        address: BASE_TOKEN_ADDRESS,
+        balanceAmount: '5',
+        chainId: 8453,
+        name: 'Token A',
+        network: 'Base',
+        symbol: 'TKNA',
+      }),
+      buildParsedSearchAsset({
+        address: OPTIMISM_TOKEN_ADDRESS,
+        balanceAmount: '3',
+        chainId: 10,
+        name: 'Token B',
+        network: 'Optimism',
+        symbol: 'TKNB',
+      }),
+    ]);
+    const initialUserAssets = useUserAssetsStore.getState(TEST_ADDRESS).userAssets;
+
+    const timedOutTransaction = { ...buildAssetUpdateTransaction({ hash: '0xa' }), minedAt: Math.floor(Date.now() / 1000) };
+    const liveTransaction = { ...buildAssetUpdateTransaction({ hash: '0xb' }), minedAt: timedOutTransaction.minedAt + 31 };
+    const addedInFlightTransaction = buildAssetUpdateTransaction({ hash: '0xc' });
+    const { addWatchedTransactions } = useAssetUpdatesStore.getState();
+
+    addWatchedTransactions({ address: TEST_ADDRESS, transactions: [timedOutTransaction] });
+    vi.setSystemTime(Date.now() + 31_000);
+    addWatchedTransactions({ address: TEST_ADDRESS, transactions: [liveTransaction] });
+
+    const liveStaleBalance = { address: OPTIMISM_TOKEN_ADDRESS, expirationTime: Date.now() + 60_000, transactionHash: '0xb' };
+    staleBalancesStore.setState({
+      staleBalances: {
+        [TEST_ADDRESS]: {
+          8453: { [BASE_TOKEN_ADDRESS]: { address: BASE_TOKEN_ADDRESS, expirationTime: Date.now() - 1, transactionHash: '0xa' } },
+          10: { [OPTIMISM_TOKEN_ADDRESS]: liveStaleBalance },
+        },
+      },
+    });
+
+    const firstError = new Error('first request failed');
+    const secondError = new Error('second request failed');
+    mockGetAssetUpdates
+      .mockImplementationOnce(async () => {
+        addWatchedTransactions({ address: TEST_ADDRESS, transactions: [addedInFlightTransaction] });
+        throw firstError;
+      })
+      .mockRejectedValueOnce(secondError);
+
+    const poll = () =>
+      watchAssetUpdates({
+        abortController: new AbortController(),
+        address: TEST_ADDRESS,
+        currency: 'ETH',
+        watchedTransactions: useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS] ?? [],
+      });
+    await poll();
+    await poll();
+
+    expect(useAssetUpdatesStore.getState().watchedTransactions[TEST_ADDRESS]?.map(watch => watch.transaction.hash)).toEqual([
+      liveTransaction.hash,
+      addedInFlightTransaction.hash,
+    ]);
+    expect(staleBalancesStore.getState().staleBalances[TEST_ADDRESS]).toEqual({
+      8453: {},
+      10: { [OPTIMISM_TOKEN_ADDRESS]: liveStaleBalance },
+    });
+    expect(useUserAssetsStore.getState(TEST_ADDRESS).userAssets).toBe(initialUserAssets);
+
+    expect(loggerWarn).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(analytics.track).mock.calls).toEqual([[event.minedTransactionAssetsTimedOut, { chainId: 8453, type: 'swap' }]]);
+    for (const refresh of [mockUserAssetsFetch, mockPositionsFetch, mockClaimablesFetch, mockRewardsFetch]) {
+      expect(refresh.mock.calls).toEqual([[undefined, { force: true }]]);
+    }
+    expect(vi.mocked(invalidateAddressNftsQueries).mock.calls).toEqual([[TEST_ADDRESS]]);
+
+    const errorMessage = '[watchAssetUpdates]: Polling GetAssetUpdates failed';
+    expect(loggerError.mock.calls).toEqual([[new RainbowError(errorMessage, firstError)], [new RainbowError(errorMessage, secondError)]]);
   });
 });
 
