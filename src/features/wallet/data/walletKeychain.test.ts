@@ -5,11 +5,14 @@ import { addressKey, allWalletsKey } from '@/features/local-auth/keychainConstan
 import * as legacyKeychain from '@/features/local-auth/legacyKeychain';
 import { EncryptionType, type AllRainbowWallets } from '@/features/wallet/types';
 import { EthereumWalletType } from '@/helpers/walletTypes';
+import Navigation from '@/navigation/Navigation';
+import Routes from '@/navigation/routesNames';
 
 import {
   checkWalletsDamagedState,
   getAllWallets,
   getPrivateKey,
+  getSeedPhrase,
   loadAddress,
   migrateWalletSecrets,
   saveAllWallets,
@@ -38,11 +41,11 @@ vi.mock('@/features/local-auth/legacyKeychain', () => ({
 }));
 
 vi.mock('@/navigation/Navigation', () => ({
-  default: { handleAction: vi.fn() },
+  default: { getActiveRouteName: vi.fn(), handleAction: vi.fn() },
 }));
 
 vi.mock('@/navigation/routesNames', () => ({
-  default: { WALLET_ERROR_SHEET: 'WalletErrorSheet' },
+  default: { ENABLE_SOLANA_SHEET: 'EnableSolanaSheet', WALLET_ERROR_SHEET: 'WalletErrorSheet', WALLET_SCREEN: 'WalletScreen' },
 }));
 
 vi.mock('@/utils/wallet', () => ({
@@ -110,6 +113,21 @@ describe('walletKeychain', () => {
 
     await expect(getPrivateKey(ADDRESS)).resolves.toBe(kc.ErrorType.UserCanceled);
   });
+
+  it.each([kc.ErrorType.NotAuthenticated, kc.ErrorType.Unavailable])(
+    'leaves recovery phrase error %s to the Enable Solana sheet but opens the wallet error sheet elsewhere',
+    async error => {
+      vi.mocked(kc.getObject).mockResolvedValue({ value: undefined, error });
+
+      vi.mocked(Navigation.getActiveRouteName).mockReturnValue(Routes.ENABLE_SOLANA_SHEET);
+      await expect(getSeedPhrase('wallet_1')).resolves.toBeNull();
+      expect(Navigation.handleAction).not.toHaveBeenCalled();
+
+      vi.mocked(Navigation.getActiveRouteName).mockReturnValue(Routes.WALLET_SCREEN);
+      await expect(getSeedPhrase('wallet_1')).resolves.toBeNull();
+      expect(Navigation.handleAction).toHaveBeenCalledExactlyOnceWith(Routes.WALLET_ERROR_SHEET);
+    }
+  );
 
   it.each([kc.ErrorType.UserCanceled, kc.ErrorType.NotAuthenticated])(
     'does not complete legacy migration after keychain error %s',

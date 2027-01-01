@@ -62,6 +62,7 @@ import { RnbwRewardsEstimateSheet } from '@/features/rnbw-rewards/screens/rnbw-r
 import { RnbwStakingLearnScreen } from '@/features/rnbw-staking/screens/rnbw-staking-learn-screen/RnbwStakingLearnScreen';
 import { RnbwStakingScreen } from '@/features/rnbw-staking/screens/rnbw-staking-screen/RnbwStakingScreen';
 import { RnbwUnstakeSheet } from '@/features/rnbw-staking/screens/rnbw-unstake-sheet/RnbwUnstakeSheet';
+import { EnableSolanaSheet } from '@/features/solana/ui/EnableSolanaSheet';
 import { useShowSportsTab } from '@/features/sports/ui/useShowSportsTab';
 import { SpotPnlExcludedTokensSheet } from '@/features/spot-pnl/ui/SpotPnlExcludedTokensSheet';
 import { SpotPnlSheet } from '@/features/spot-pnl/ui/SpotPnlSheet';
@@ -270,6 +271,7 @@ function BSNavigator() {
       <BSStack.Screen component={NetworkSelector} name={Routes.NETWORK_SELECTOR} />
       <BSStack.Screen component={ClaimClaimablePanel} name={Routes.CLAIM_CLAIMABLE_PANEL} />
       <BSStack.Screen component={RevokeDelegationPanel} name={Routes.REVOKE_DELEGATION_PANEL} />
+      <BSStack.Screen component={EnableSolanaSheet} name={Routes.ENABLE_SOLANA_SHEET} />
       <BSStack.Screen component={ChangeWalletSheet} name={Routes.CHANGE_WALLET_SHEET} options={{ ...bottomSheetPreset }} />
       <BSStack.Screen component={SwapScreen} name={Routes.SWAP} options={swapSheetPreset} />
       <BSStack.Screen component={PerpsDepositScreen} name={Routes.PERPS_DEPOSIT_SCREEN} {...swapSheetPreset} />

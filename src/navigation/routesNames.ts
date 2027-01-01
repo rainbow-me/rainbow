@@ -24,6 +24,7 @@ const Routes = {
   SWAP: 'Swap',
   DIAGNOSTICS_SHEET: 'DiagnosticsSheet',
   DISCOVER_SCREEN: 'DiscoverScreen',
+  ENABLE_SOLANA_SHEET: 'EnableSolanaSheet',
   ENS_ADDITIONAL_RECORDS_SHEET: 'ENSAdditionalRecordsSheet',
   ENS_ASSIGN_RECORDS_SHEET: 'ENSAssignRecordsSheet',
   ENS_CONFIRM_REGISTER_SHEET: 'ENSConfirmRegisterSheet',

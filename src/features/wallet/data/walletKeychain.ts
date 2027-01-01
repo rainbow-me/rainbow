@@ -219,7 +219,8 @@ export async function getSeedPhrase(
 
     if (error === kc.ErrorType.UserCanceled) return null;
     if (!value) {
-      Navigation.handleAction(Routes.WALLET_ERROR_SHEET);
+      // The Enable Solana sheet stays open during setup and shows this failure itself.
+      if (Navigation.getActiveRouteName() !== Routes.ENABLE_SOLANA_SHEET) Navigation.handleAction(Routes.WALLET_ERROR_SHEET);
       return null;
     }
     return value;

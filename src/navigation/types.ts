@@ -757,6 +757,7 @@ type ParamsByRoute = {
     trades?: WalletTokenTrades;
     entryPoint: SpotPnlSheetEntryPoint;
   };
+  [Routes.ENABLE_SOLANA_SHEET]: undefined;
   [Routes.REVOKE_DELEGATION_PANEL]: {
     address: Address;
     delegationsToRevoke: Array<{

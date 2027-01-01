@@ -3709,6 +3709,22 @@
       "nothing_to_show": "No PnL to show",
       "nothing_to_show_description": "This wallet received these tokens rather than buying them, so PnL can’t be calculated."
     },
+    "enable_solana_sheet": {
+      "title": "Enable Solana",
+      "description": "Add a Solana address to this wallet. It uses the same recovery phrase, so there’s nothing new to back up.",
+      "confirm": "Enable Solana",
+      "not_now": "Not Now",
+      "error_title": "Couldn’t Enable Solana",
+      "error_description": "Your wallet hasn’t changed. Try again and approve the request to unlock it.",
+      "retry": "Try Again",
+      "enabled_title": "Solana Is Enabled",
+      "enabled_description": "This wallet’s Solana address is %{address}.",
+      "done": "Done",
+      "unsupported_title": "This Wallet Doesn’t Support Solana",
+      "unsupported_description": "Solana needs a wallet with a recovery phrase. Create or import one to get started.",
+      "add_wallet": "Add a Wallet",
+      "close": "Close"
+    },
     "rnbw_rewards_estimate_sheet": {
       "earning_rewards": "Earning Rewards",
       "this_transaction_will_earn": "This transaction will earn approximately "
