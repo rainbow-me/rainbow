@@ -46,8 +46,8 @@ The engine uses the token’s onchain symbol for `asset.label`, sanitizing it fo
 
 Approval effects report the **resulting permission**:
 
-- **ERC-20:** An allowance increase is `approve`, a decrease to a positive limit is `reduceApproval`, and clearing a positive allowance is `revoke`. The quantity is the new spending limit, not the amount added or removed. Unchanged limits are omitted. Only the `uint256` maximum is `'unlimited'`. EIP-2612 permits submitted onchain are covered through their `Approval` events; offchain signatures are not simulated.
-- **NFTs:** A single-token grant names the spender and token ID. Revoking it returns `spender: null` because no individual approval remains for that ID. An operator grant names the operator as `spender`, with `asset.kind: 'collection'` and `quantity: 'all'` scoped to that collection.
+- **ERC-20:** An increase in spending authority is `approve`. A transfer can consume an allowance and emit `Approval`. The engine reports a decrease only when the wallet’s calls request the resulting limit for that spender. It recognizes `approve`, onchain EIP-2612 `permit`, `increaseAllowance`, and `decreaseAllowance`. A lower positive limit is `reduceApproval`; zero is `revoke`. Unchanged limits are omitted. Only the `uint256` maximum is `'unlimited'`.
+- **NFTs:** Unchanged permissions are omitted. A transfer clears the previous owner’s grant, so the wallet starts with no individual approval for an NFT it receives. A single-token grant names the spender and token ID. Revoking it returns `spender: null` because no individual approval remains for that ID. An operator grant names the operator as `spender`, with `asset.kind: 'collection'` and `quantity: 'all'` scoped to that collection.
 - **Permit2:** A spender’s allowance through Permit2 (`via: 'permit2'`) is reported separately from the ERC-20 allowance granted to Permit2 itself. Active grants report both their cap and `expiresAt`, the last valid Unix second or `null` for maximum duration. Even an `'unlimited'` cap (the `uint160` maximum) can expire.
 
   The engine compares the initial and final Permit2 allowances at the simulated timestamp, counting expired grants as zero. Loss of an active grant is `revoke`. A lower positive cap is `reduceApproval` only if the expiry is not extended. Any other change to the cap or expiry that leaves the grant active is `approve` with the resulting terms.
@@ -56,21 +56,21 @@ Approval effects report the **resulting permission**:
 
 The engine pins the latest block by hash and simulates the transaction with native transfer tracing enabled. The RPC trace and protocol transfer events can report the same native movement. When the protocol reports movement for the wallet, the engine uses its net amount instead of the trace. ERC-721 transfers are netted in event order. For ERC-20 and ERC-1155 balances, events identify which balances to inspect; the amounts come from comparing balances before and after execution, not from event arguments. A token balance or permission that no matching event identifies is not read.
 
-| Wallet activity   | What identifies it                                           | What determines the effect                                       |
-| ----------------- | ------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Native transfer   | Protocol transfer events or RPC trace                        | Net value sent or received                                       |
-| ERC-20 balance    | `Transfer`, WETH-style `Deposit` or `Withdrawal`             | Change in `balanceOf(wallet)`                                    |
-| ERC-721 transfer  | `Transfer` with an indexed token ID                          | Net movement of that ID in the transfer events                   |
-| ERC-1155 balance  | `TransferSingle` or `TransferBatch`                          | Change in `balanceOf(wallet, id)`                                |
-| ERC-20 allowance  | `Approval`, including from an onchain `permit`               | Change in `allowance(owner, spender)`                            |
-| NFT approval      | `Approval` or `ApprovalForAll`                               | Final `getApproved(id)` or `isApprovedForAll(owner, operator)`   |
-| Permit2 allowance | `Approval`, `Permit`, or `Lockdown` at the candidate address | Change in `allowance(owner, token, spender)` (amount and expiry) |
+| Wallet activity   | What identifies it                                           | What determines the effect                                         |
+| ----------------- | ------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Native transfer   | Protocol transfer events or RPC trace                        | Net value sent or received                                         |
+| ERC-20 balance    | `Transfer`, WETH-style `Deposit` or `Withdrawal`             | Change in `balanceOf(wallet)`                                      |
+| ERC-721 transfer  | `Transfer` with an indexed token ID                          | Net movement of that ID in the transfer events                     |
+| ERC-1155 balance  | `TransferSingle` or `TransferBatch`                          | Change in `balanceOf(wallet, id)`                                  |
+| ERC-20 allowance  | `Approval`, including from an onchain `permit`               | `allowance(owner, spender)`; decreases must match a wallet call    |
+| NFT approval      | `Approval` or `ApprovalForAll`                               | Change in `getApproved(id)` or `isApprovedForAll(owner, operator)` |
+| Permit2 allowance | `Approval`, `Permit`, or `Lockdown` at the candidate address | Change in `allowance(owner, token, spender)` (amount and expiry)   |
 
 Set `nativeAsset.erc20Address` when an ERC-20 contract shares the native balance. Its transfers count toward the native balance only; its allowances use the contract’s decimals. If native funds move through that interface without a protocol transfer event for the wallet, the native balance change is unavailable: the RPC trace may omit that movement.
 
 [Discovery](./internal/transactionLogs.ts) processes ERC-721 events in order because a transfer clears any preceding individual approval for that token ID.
 
-Initial and final reads use the same parent hash and simulated timestamp so neither a new block nor the passage of time can change the comparison. The two batches run in parallel: the initial batch executes the reader alone, while the final batch replays the unchanged transaction followed by the reader in the same block. Empty batches make no RPC call. ERC-721 transfers or operator approvals alone need no initial batch; native-only transfers and ERC-721 round trips with no other token activity need neither.
+Initial and final reads run in parallel in separate simulated blocks with the same parent hash and timestamp. The initial block contains only reader calls. The final block executes the original transaction once, before all reader calls. Each block needs just one RPC request, even when the [EIP-3860 initcode limit](https://eips.ethereum.org/EIPS/eip-3860) requires multiple reader calls. The engine skips blocks with no reads. ERC-721 transfers alone need no initial reads; native-only transfers and ERC-721 round trips with no other token activity need neither block.
 
 The [reader](./internal/ContractReader.sol) batches gas-capped `STATICCALL`s in a constructor that reverts with their results, so no deployed helper is needed. Even a reverted creation advances the sender’s nonce: running the reader before the transaction in the same simulation could change the address of a contract the wallet creates.
 

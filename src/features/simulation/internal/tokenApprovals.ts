@@ -3,9 +3,10 @@ import * as Address from 'ox/Address';
 
 import { formatAmount } from '../tokenDisplay';
 import type { Asset, Effect } from '../types';
+import type { AllowanceRequest } from './allowanceRequests';
 import { addRead, decodeValue, type ContractResult, type StateQueries } from './contractReader';
 import { preparePermit2Changes } from './permit2';
-import { getNftAsset, type TokenEffectReader } from './tokenMetadata';
+import { getNftAsset, type TokenEffectReader, type TokenMetadata } from './tokenMetadata';
 import type { TokenActivity } from './transactionLogs';
 
 const ALLOWANCE = AbiFunction.from('function allowance(address owner, address spender) view returns (uint256)');
@@ -16,7 +17,7 @@ const MAX_ALLOWANCE = 2n ** 256n - 1n;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 /**
- * Prepares allowance comparisons and final NFT permissions, retaining each read's subject.
+ * Queues the reads needed to compare the wallet’s permissions before and after execution.
  */
 export function prepareApprovalChanges(
   activity: TokenActivity,
@@ -27,59 +28,80 @@ export function prepareApprovalChanges(
   const target = activity.address;
   if (activity.permit2) preparePermit2Changes(activity.permit2, wallet, target, queries, effects);
 
-  activity.allowances?.forEach(spender => {
+  activity.allowances?.forEach((request, spender) => {
     const query = { target, data: AbiFunction.encodeData(ALLOWANCE, [wallet, spender]) };
     const before = addRead(queries, 'before', query, decodeInitialAllowance);
     const after = addRead(queries, 'after', query, decodeAllowance);
-    effects.push((results, { asset, decimals }) => getAllowanceChange(asset, spender, before(results), after(results), decimals));
+
+    effects.push((results, token) => getAllowanceChange(token, spender, request, before(results), after(results)));
   });
 
   activity.tokenApprovals?.forEach(id => {
     const query = { target, data: AbiFunction.encodeData(GET_APPROVED, [id]) };
-    const spender = addRead(queries, 'after', query, result => decodeValue(GET_APPROVED, result));
-    effects.push((results, token) => getNftApproval(getNftAsset(token.asset, id), spender(results)));
+    const received = activity.erc721Transfers?.has(id);
+    const before = received ? undefined : addRead(queries, 'before', query, decodeInitialSpender);
+    const after = addRead(queries, 'after', query, decodeSpender);
+
+    effects.push((results, token) => getNftApproval(getNftAsset(token.asset, id), before ? before(results) : ZERO_ADDRESS, after(results)));
   });
 
   activity.operatorApprovals?.forEach(spender => {
     const query = { target, data: AbiFunction.encodeData(IS_APPROVED_FOR_ALL, [wallet, spender]) };
-    const approved = addRead(queries, 'after', query, result => decodeValue(IS_APPROVED_FOR_ALL, result));
-    effects.push((results, { asset }) => getOperatorApproval({ ...asset, kind: 'collection' }, spender, approved(results)));
+    const before = addRead(queries, 'before', query, decodeInitialOperator);
+    const after = addRead(queries, 'after', query, decodeOperator);
+
+    effects.push((results, { asset }) => getOperatorApproval({ ...asset, kind: 'collection' }, spender, before(results), after(results)));
   });
 }
 
 // ============ Permission Interpretation ====================================== //
 
 function getAllowanceChange(
-  asset: Asset<'token'>,
+  { asset, decimals }: TokenMetadata,
   spender: Address.Address,
+  request: AllowanceRequest | undefined,
   before: bigint | null,
-  after: bigint | null,
-  decimals: number | null
+  after: bigint | null
 ): Effect | null {
   if (before === null || after === null) return { action: 'unavailable', subject: 'approval', asset, spender };
   if (after === before) return null;
 
-  if (after === 0n) return { action: 'revoke', asset, spender };
-  if (after < before) return { action: 'reduceApproval', asset, spender, quantity: formatAmount(after, decimals) };
+  if (after > before) {
+    const quantity = after === MAX_ALLOWANCE ? 'unlimited' : formatAmount(after, decimals);
+    return { action: 'approve', asset, spender, quantity };
+  }
 
-  return { action: 'approve', asset, spender, quantity: after === MAX_ALLOWANCE ? 'unlimited' : formatAmount(after, decimals) };
+  if (!request) return null;
+
+  const requestedLimit = 'limit' in request ? request.limit : before + request.delta;
+  if (after !== requestedLimit) return null;
+
+  if (after === 0n) return { action: 'revoke', asset, spender };
+  return { action: 'reduceApproval', asset, spender, quantity: formatAmount(after, decimals) };
 }
 
-function getNftApproval(asset: Asset<'nft'>, spender: Address.Address | null): Effect {
-  if (spender === null) return { action: 'unavailable', subject: 'approval', asset, spender };
+function getNftApproval(asset: Asset<'nft'>, before: Address.Address | null, spender: Address.Address | null): Effect | null {
+  if (before === null || spender === null) return { action: 'unavailable', subject: 'approval', asset, spender: null };
+  if (Address.isEqual(before, spender)) return null;
   if (Address.isEqual(spender, ZERO_ADDRESS)) return { action: 'revoke', asset, spender: null };
 
   return { action: 'approve', asset, spender, quantity: { value: '1', unit: 'token' } };
 }
 
-function getOperatorApproval(asset: Asset<'collection'>, spender: Address.Address, approved: boolean | null): Effect {
-  if (approved === null) return { action: 'unavailable', subject: 'approval', asset, spender };
+function getOperatorApproval(
+  asset: Asset<'collection'>,
+  spender: Address.Address,
+  before: boolean | null,
+  approved: boolean | null
+): Effect | null {
+  if (before === null || approved === null) return { action: 'unavailable', subject: 'approval', asset, spender };
+  if (before === approved) return null;
   if (!approved) return { action: 'revoke', asset, spender };
 
   return { action: 'approve', asset, spender, quantity: 'all' };
 }
 
-// ============ Allowance Reads ================================================ //
+// ============ Approval Reads ================================================= //
 
 function decodeAllowance(result: ContractResult): bigint | null {
   return decodeValue(ALLOWANCE, result);
@@ -87,4 +109,20 @@ function decodeAllowance(result: ContractResult): bigint | null {
 
 function decodeInitialAllowance(result: ContractResult): bigint | null {
   return result.exists ? decodeAllowance(result) : 0n;
+}
+
+function decodeSpender(result: ContractResult): Address.Address | null {
+  return decodeValue(GET_APPROVED, result);
+}
+
+function decodeInitialSpender(result: ContractResult): Address.Address | null {
+  return result.exists ? decodeSpender(result) : ZERO_ADDRESS;
+}
+
+function decodeOperator(result: ContractResult): boolean | null {
+  return decodeValue(IS_APPROVED_FOR_ALL, result);
+}
+
+function decodeInitialOperator(result: ContractResult): boolean | null {
+  return result.exists ? decodeOperator(result) : false;
 }

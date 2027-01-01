@@ -1,7 +1,7 @@
 import { encodeAbiParameters, encodeFunctionData, erc20Abi, erc721Abi, erc1155Abi, maxUint256, pad, parseEther, zeroAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 
-import { effects, event, nativeAsset, peer, spender, token, transaction, wallet, word } from '../__fixtures__/walletActivity';
+import { approve, effects, event, nativeAsset, peer, spender, token, transaction, wallet, word } from '../__fixtures__/walletActivity';
 import type { Amount } from '../types';
 import { collectWalletActivity, getDiscoveredAssets } from './transactionLogs';
 
@@ -74,14 +74,22 @@ describe('wallet attribution and net movement', () => {
   it('nets an NFT round trip and clears only approvals made before the transfer', async () => {
     const grant = event(token, approval, [wallet, spender, 42n]);
     const outbound = event(token, transfer, [wallet, peer, 42n]);
-    const roundTrip = [outbound, event(token, transfer, [peer, wallet, 42n])];
+    const inbound = event(token, transfer, [peer, wallet, 42n]);
+    const roundTrip = [outbound, inbound];
 
     expect(await effects([outbound], { [token]: { after: symbolResult } })).toEqual([
       { action: 'send', asset: nft42, quantity: tokenUnits('1') },
     ]);
     expect(await effects([grant, ...roundTrip])).toEqual([]);
-    expect(await effects([...roundTrip, grant], { [token]: { after: { ...symbolResult, [approvedFor42]: pad(spender) } } })).toEqual([
-      { action: 'approve', asset: nft42, spender, quantity: tokenUnits('1') },
+
+    const before = { [approvedFor42]: pad(peer) };
+    const after = { ...symbolResult, [approvedFor42]: pad(spender) };
+    const approvalEffect = { action: 'approve', asset: nft42, spender, quantity: tokenUnits('1') };
+
+    expect(await effects([...roundTrip, grant], { [token]: { before, after } })).toEqual([approvalEffect]);
+    expect(await effects([inbound, grant], { [token]: { after } })).toEqual([
+      { action: 'receive', asset: nft42, quantity: tokenUnits('1') },
+      approvalEffect,
     ]);
   });
 });
@@ -134,9 +142,31 @@ describe('final spending authority', () => {
     { before: 0n, after: maxUint256, change: { action: 'approve', quantity: 'unlimited' } },
     { before: 0n, after: maxUint256 - 1n, change: { action: 'approve', quantity: tokenUnits(String(maxUint256 - 1n)) } },
   ])('compares an allowance of $before with its final value $after', async ({ before, after, change }) => {
-    const changes = await effects([grant], { [token]: { before: { [allowance]: before }, after: { ...metadata, [allowance]: after } } });
+    const state = { [token]: { before: { [allowance]: before }, after: { ...metadata, [allowance]: after } } };
+    const changes = await effects([grant], state, [approve(after)]);
 
     expect(changes).toEqual(change ? [{ asset: tokenAsset, spender, ...change }] : []);
+  });
+
+  it('distinguishes spending an allowance from revoking it alongside a transfer', async () => {
+    const cleared = event(token, approval, [wallet, spender], word(0n));
+    const sent = event(token, transfer, [wallet, peer], word(5n));
+    const logs = [cleared, sent];
+
+    const state = {
+      [token]: {
+        before: { [balance]: 5n, [allowance]: 5n },
+        after: { ...metadata, [balance]: 0n, [allowance]: 0n },
+      },
+    };
+    const send = { action: 'send', asset: tokenAsset, quantity: tokenUnits('5') };
+
+    expect(await effects(logs, state)).toEqual([send]);
+    expect(await effects(logs, state, [approve(0n)])).toEqual([send, { action: 'revoke', asset: tokenAsset, spender }]);
+
+    const renewed = event(token, approval, [wallet, spender], word(5n));
+    const reset = [approve(0n), approve(5n)];
+    expect(await effects([cleared, renewed, ...logs], state, reset)).toEqual([send]);
   });
 
   it('distinguishes a cleared token approval from authority over the whole collection', async () => {
@@ -150,8 +180,11 @@ describe('final spending authority', () => {
     expect(discovered.collections).toEqual([token]);
     expect(discovered.nfts).toEqual([{ address: token, tokenId: '42' }]);
 
-    const changes = await effects(logs, { [token]: { after: { ...symbolResult, [approvedFor42]: pad(zeroAddress), [operator]: 1n } } });
+    const before = { [approvedFor42]: pad(peer), [operator]: 0n };
+    const after = { ...symbolResult, [approvedFor42]: pad(zeroAddress), [operator]: 1n };
+    const changes = await effects(logs, { [token]: { before, after } });
 
+    expect(await effects(logs, { [token]: { before: after, after } })).toEqual([]);
     expect(changes).to.have.deep.members([
       { action: 'revoke', asset: nft42, spender: null },
       { action: 'approve', asset: { kind: 'collection', address: token, label: 'TOK' }, spender, quantity: 'all' },
@@ -160,6 +193,15 @@ describe('final spending authority', () => {
 });
 
 describe('missing evidence', () => {
+  it('distinguishes a new collection from an unreadable token approval', async () => {
+    const grant = event(token, approval, [wallet, spender, 42n]);
+    const after = { ...symbolResult, [approvedFor42]: pad(spender) };
+    const read = (initial: 'absent' | 'revert') => effects([grant], { [token]: { before: { [approvedFor42]: initial }, after } });
+
+    expect(await read('absent')).toEqual([{ action: 'approve', asset: nft42, spender, quantity: tokenUnits('1') }]);
+    expect(await read('revert')).toEqual([{ action: 'unavailable', subject: 'approval', asset: nft42, spender: null }]);
+  });
+
   it.each([
     { phase: 'before', before: 'revert', after: 5n },
     { phase: 'after', before: 5n, after: 'revert' },
